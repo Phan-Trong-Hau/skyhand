@@ -14,6 +14,8 @@ screen as a continuous stream, and it moves the mouse, clicks and types on the d
 - Runs on the owner's machine: Pop!_OS 24.04, COSMIC, Wayland.
 - Costs nothing: Gemini Live API free tier.
 
+- A polished, modern web UI (owner's request).
+
 ## Non-goals (assumption)
 Multi-monitor, macOS/Windows, several users, remote access, packaging, saved history,
 a second "planner" model.
@@ -44,6 +46,9 @@ Server → tool calls → safety guard → uinput virtual pointer/keyboard.
 
 The browser does the media work because it already provides echo cancellation and the
 Wayland screen-share portal. The API key stays on the server.
+
+The UI is React + TypeScript + Tailwind + shadcn/ui + Motion, built to static files that
+the Python server serves. **(assumption)**: dark theme, Vietnamese copy, an audio-reactive orb.
 
 ## Safety
 - Server binds to 127.0.0.1 only; WebSocket requires a per-run token and a matching Origin.
