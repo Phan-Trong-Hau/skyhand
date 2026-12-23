@@ -1399,3 +1399,29 @@ async def test_model_speech_blocks_only_the_request_it_followed(bench, rig):
     await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: len(session.responses) == 2)
     assert session.responses[1].response == {"ok": True}
+
+
+# --- the model cannot click Allow itself ---
+
+@pytest.mark.parametrize("same_message", [True, False])
+async def test_nothing_runs_while_a_confirmation_is_open(bench, rig, same_message):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    b.countdown.clear()
+    if same_message:
+        session.say(calls(ENTER, click("c")))
+    else:
+        session.say(calls(ENTER))
+        await until(lambda: b.of("confirm_request"))
+        session.say(calls(click("c")))
+    await until(lambda: b.of("confirm_request") and session.received == 2 - same_message)
+    await asyncio.sleep(0.01)
+    assert not rig.log and not session.responses  # pending
+    b.bridge.confirm("r", True)
+    await until(lambda: 3 in b.sleeps)
+    await asyncio.sleep(0.01)
+    assert not rig.log and not session.responses  # counting down
+    b.countdown.set()
+    await until(lambda: len(session.responses) == 2)
+    assert [r.id for r in session.responses] == ["r", "c"]
