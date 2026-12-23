@@ -66,9 +66,12 @@ nói "dừng" hoặc "stop", hoặc phím tắt ở trên.
 
 `make setup` in ra lệnh cài `deploy/skyhand.service` làm dịch vụ systemd của người dùng. Khi
 đó mã truy cập không vào log: link được ghi vào `$XDG_RUNTIME_DIR/skyhand/url` (chỉ bạn đọc
-được) và `make open` mở nó. Mã đổi mỗi lần dịch vụ khởi động lại. Xem log bằng
-`journalctl --user -u skyhand`: mỗi sự kiện một dòng (trạng thái phiên, tên thao tác, kết
-quả, độ trễ), không có key, mã, tiếng, hình hay chữ đã gõ. `GET /healthz` trả `{"ok":true}`.
+được). `make open` đợi dịch vụ tối đa 10 giây rồi mở trang qua file `open.html` cùng thư mục,
+để mã không lộ trong danh sách tiến trình; nếu trình duyệt không đọc được file đó (ví dụ bản
+Flatpak/Snap) thì tự chép link trong file `url`. Cả hai file bị xóa khi dịch vụ dừng, và mã
+đổi mỗi lần dịch vụ khởi động lại. Xem log bằng `journalctl --user -u skyhand`:
+mỗi sự kiện một dòng (trạng thái phiên, tên thao tác, kết quả, độ trễ), không có key, mã,
+tiếng, hình hay chữ đã gõ. `GET /healthz` trả `{"ok":true}`.
 
 ## Duyệt thao tác rủi ro
 

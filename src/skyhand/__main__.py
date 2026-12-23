@@ -1,9 +1,12 @@
 """Entry point: `skyhand` or `python -m skyhand`."""
 
+import html
 import logging
 import os
 import secrets
+import signal
 import sys
+from contextlib import suppress
 from pathlib import Path
 from typing import NoReturn
 
@@ -59,16 +62,32 @@ def _fail(message: str) -> NoReturn:
     sys.exit(1)
 
 
-def write_url_file(runtime_dir: Path, url: str) -> Path:
-    """Put the URL, and so the token, where only this user can read it."""
+def url_files(runtime_dir: Path) -> tuple[Path, Path]:
+    """The URL as text, and as a page that leads a browser to it."""
+    directory = runtime_dir / "skyhand"
+    return directory / "url", directory / "open.html"
+
+
+def write_url_files(runtime_dir: Path, url: str) -> None:
+    """Put the URL, and so the token, where only this user can read it.
+
+    `make open` hands the browser the page's path: command lines are visible to
+    every user of the machine, so the URL itself must not be in one.
+    """
     directory = runtime_dir / "skyhand"
     directory.mkdir(mode=0o700, exist_ok=True)
     directory.chmod(0o700)
-    path = directory / "url"
-    path.unlink(missing_ok=True)  # a new file, never one with looser permissions
-    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
-        file.write(url + "\n")
-    return path
+    link = html.escape(url)
+    page = (
+        '<!doctype html><meta charset="utf-8"><title>skyhand</title>'
+        '<meta name="referrer" content="no-referrer">'
+        f'<meta http-equiv="refresh" content="0;url={link}">'
+        f'<a href="{link}">skyhand</a>\n'
+    )
+    for path, text in zip(url_files(runtime_dir), (url + "\n", page), strict=True):
+        path.unlink(missing_ok=True)  # a new file, never one with looser permissions
+        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+            file.write(text)
 
 
 def main() -> None:
@@ -82,12 +101,14 @@ def main() -> None:
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
     if service and not runtime_dir:
         _fail("XDG_RUNTIME_DIR is not set, so there is nowhere private to write the URL")
+    # uvicorn raises SIGTERM again after shutting down. Its default would end the
+    # process there and skip the cleanup below.
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         desktop = open_desktop()  # blocks, so it comes before the event loop
     except (PermissionError, UInputError):
         _fail(_UINPUT_HELP)
     guard = Guard(settings.max_actions)
-    url_file = None
     try:
         connect = gemini_connect(settings)
         token = secrets.token_urlsafe(24)
@@ -101,16 +122,21 @@ def main() -> None:
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"
         if service:
-            url_file = write_url_file(Path(runtime_dir), url)
-            print(f"URL written to {url_file}; open it with `make open`", flush=True)
+            write_url_files(Path(runtime_dir), url)
+            print(
+                f"URL written to {url_files(Path(runtime_dir))[0]}; open it with `make open`",
+                flush=True,
+            )
         else:
             print(f"Open {url}", flush=True)
         uvicorn.run(app, **server_options(settings))
     finally:
         guard.stop()
         desktop.close()
-        if url_file:
-            url_file.unlink(missing_ok=True)
+        if service:
+            for path in url_files(Path(runtime_dir)):
+                with suppress(OSError):  # one failure must not keep the other
+                    path.unlink()
 
 
 if __name__ == "__main__":

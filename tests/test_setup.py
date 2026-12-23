@@ -4,6 +4,7 @@ import configparser
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -91,3 +92,49 @@ def test_make_targets(target):
         env={**os.environ, "XDG_RUNTIME_DIR": "/nowhere"},
     )
     assert done.returncode == 0, done.stderr
+
+
+def start_open(tmp_path, *args):
+    """`make open` with a stand-in xdg-open that records its arguments."""
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    stub = bin_dir / "xdg-open"
+    stub.write_text(f'#!/bin/sh\nprintf "%s\\n" "$@" > "{tmp_path}/opened"\n')
+    stub.chmod(0o755)
+    runtime = tmp_path / "run time"
+    (runtime / "skyhand").mkdir(parents=True)
+    process = subprocess.Popen(
+        ["make", "-s", "open", *args],
+        cwd=ROOT,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        env={
+            **os.environ,
+            "PATH": f"{bin_dir}:{os.environ['PATH']}",
+            "XDG_RUNTIME_DIR": str(runtime),
+        },
+    )
+    return process, runtime / "skyhand" / "open.html"
+
+
+def test_make_open_waits_for_the_service_and_keeps_the_token_out_of_argv(tmp_path):
+    process, page = start_open(tmp_path)
+    time.sleep(0.5)
+    assert process.poll() is None  # still waiting
+    page.write_text("http://127.0.0.1:8765/#sekrit-token")
+    output, _ = process.communicate(timeout=10)
+    assert process.returncode == 0, output
+    assert (tmp_path / "opened").read_text() == f"{page}\n"
+    assert "sekrit-token" not in output
+
+
+def test_make_open_gives_up_when_the_service_is_not_running(tmp_path):
+    process, _ = start_open(tmp_path, "OPEN_WAIT=1")
+    output, _ = process.communicate(timeout=10)
+    assert process.returncode != 0 and "not running" in output
+    assert not (tmp_path / "opened").exists()
+
+
+def test_make_open_waits_ten_seconds_by_default():
+    assert "OPEN_WAIT = 10\n" in (ROOT / "Makefile").read_text()

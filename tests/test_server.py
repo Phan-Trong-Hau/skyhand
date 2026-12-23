@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import signal
 import socket
 from contextlib import asynccontextmanager, contextmanager
 
@@ -775,7 +776,11 @@ def launched(monkeypatch, tmp_path, desktop, key=KEY):
     monkeypatch.setattr(entry, "open_desktop", desktop)
     monkeypatch.setattr(entry, "gemini_connect", lambda settings: "connect")
     monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))
-    yield calls
+    previous = signal.getsignal(signal.SIGTERM)  # main() replaces it
+    try:
+        yield calls
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 class FakeDesktop:
@@ -946,15 +951,18 @@ def test_service_writes_the_url_privately_and_never_prints_it(
     monkeypatch, tmp_path, capfd, service, stale
 ):
     url_file = service / "skyhand" / "url"
+    page = service / "skyhand" / "open.html"
     if stale:  # left behind, and too open
         url_file.parent.mkdir(mode=0o755)
-        url_file.write_text("old" * 100)
-        url_file.chmod(0o644)
+        for file in (url_file, page):
+            file.write_text("old" * 100)
+            file.chmod(0o644)
     seen = {}
 
     def run(app, **options):
         seen["url"] = url_file.read_text()
-        seen["modes"] = (url_file.stat().st_mode & 0o777, url_file.parent.stat().st_mode & 0o777)
+        seen["page"] = page.read_text()
+        seen["modes"] = [p.stat().st_mode & 0o777 for p in (url_file, page, page.parent)]
 
     with launched(monkeypatch, tmp_path, FakeDesktop):
         monkeypatch.setattr(entry.uvicorn, "run", run)
@@ -963,11 +971,39 @@ def test_service_writes_the_url_privately_and_never_prints_it(
             entry.main()
         finally:
             os.umask(previous)
-    assert seen == {"url": "http://127.0.0.1:8765/#sekrit-token\n", "modes": (0o600, 0o700)}
+    assert seen["url"] == "http://127.0.0.1:8765/#sekrit-token\n"
+    # No script, so that no browser setting for local files gets in the way.
+    refresh = '<meta http-equiv="refresh" content="0;url=http://127.0.0.1:8765/#sekrit-token">'
+    assert refresh in seen["page"] and "<script" not in seen["page"]
+    assert seen["modes"] == [0o600, 0o600, 0o700]
     captured = capfd.readouterr()
     assert "sekrit-token" not in captured.out + captured.err
     assert str(url_file) in captured.out
-    assert not url_file.exists()  # the token dies with the process
+    assert not url_file.exists() and not page.exists()  # the token dies with the process
+
+
+def test_sigterm_still_cleans_up(monkeypatch, tmp_path, service):
+    desktop = FakeDesktop()
+
+    def run(app, **options):  # uvicorn raises the signal again once it has shut down
+        assert (service / "skyhand" / "url").exists()
+        if signal.getsignal(signal.SIGTERM) == signal.SIG_DFL:
+            pytest.fail("SIGTERM would kill the process here")
+        signal.raise_signal(signal.SIGTERM)
+
+    with launched(monkeypatch, tmp_path, lambda: desktop):
+        monkeypatch.setattr(entry.uvicorn, "run", run)
+        with pytest.raises(SystemExit) as stopped:
+            entry.main()
+    assert not stopped.value.code and desktop.closed
+    assert list((service / "skyhand").iterdir()) == []
+
+
+def test_a_failed_url_file_leaves_nothing_behind(monkeypatch, tmp_path, service):
+    (service / "skyhand" / "open.html").mkdir(parents=True)  # cannot be replaced
+    with launched(monkeypatch, tmp_path, FakeDesktop) as calls, pytest.raises(OSError):
+        entry.main()
+    assert calls == {} and not (service / "skyhand" / "url").exists()
 
 
 def test_service_without_a_runtime_dir_stops(monkeypatch, tmp_path, capsys, service):
