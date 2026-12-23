@@ -121,6 +121,9 @@ class Bench:
         self.events, self.sleeps = [], []
         self.now = 100.0
         self.expire = False
+        self.quiet = asyncio.Event()  # set to let the user's pause elapse
+        self.countdown = asyncio.Event()  # clear to hold the 3 s delay
+        self.countdown.set()
         self.bridge = LiveBridge(self.connect, rig.desktop, self.guard, self.emit,
                                  clock=lambda: self.now, sleep=self.sleep)
         self.task = None
@@ -129,9 +132,14 @@ class Bench:
         self.events.append(event)
 
     async def sleep(self, seconds):
-        self.sleeps.append(seconds)
+        if seconds != 1.5:  # the pause in speech is not part of any assertion
+            self.sleeps.append(seconds)
         if seconds == 30 and not self.expire:
             await asyncio.Event().wait()
+        if seconds == 1.5:
+            await self.quiet.wait()
+        if seconds == 3:
+            await self.countdown.wait()
         await asyncio.sleep(0)
 
     def of(self, kind):
@@ -780,11 +788,15 @@ def test_confirm_events():
     *(("press_keys", {"keys": keys}) for keys in (
         ["enter"], ["ENTER"], ["Return"], ["shift", "enter"], ["delete"], ["Del"],
         ["kpdot"], ["KPDecimal"], ["kpdelete"],
+        ["ctrl", "v"], ["RCTRL", "V"], ["ctrl", "shift", "v"], ["shift", "insert"],
+        ["RightShift", "Insert"],
         *([ctrl, letter] for ctrl in ("ctrl", "Control", "ctl", "leftctrl", "lctrl",
                                       "rightctrl", "RCTRL") for letter in ("j", "M")),
     )),
     ("type_text", {"text": "rm -rf x\n"}),
     ("type_text", {"text": "a\rb"}),
+    ("type_text", {"text": "ls\x0f"}),  # ctrl+o as a character
+    ("type_text", {"text": "a\x04"}),
 ])
 async def test_risky_call_waits_for_approval(bench, rig, name, args):
     b, session = await asked(bench, rig, ("r", name, args))
@@ -801,6 +813,7 @@ async def test_risky_call_waits_for_approval(bench, rig, name, args):
 @pytest.mark.parametrize("name,args", [
     ("move", {"x": 1, "y": 2}),
     ("type_text", {"text": "hello"}),
+    ("type_text", {"text": "a\tb xin chào"}),
     ("press_keys", {"keys": ["ctrl", "c"]}),
     ("press_keys", {"keys": ["j"]}),
     ("press_keys", {"keys": ["ctrl", "alt", "delete"]}),  # blocked, not asked
@@ -882,10 +895,9 @@ async def test_stop_denies(bench, rig, how):
     await assert_denied(b, rig, session)
 
 
-@pytest.mark.parametrize("message", [content(interrupted=True), cancellation("r")])
-async def test_withdrawn_call_is_denied(bench, rig, message):
+async def test_withdrawn_call_is_denied(bench, rig):
     b, session = await asked(bench, rig)
-    session.say(message)
+    session.say(cancellation("r"))
     await assert_denied(b, rig, session, responded=False)
 
 
@@ -971,3 +983,175 @@ async def test_repeated_cancel_still_closes_the_confirmation(bench, rig, again):
         await asyncio.sleep(0)
     release.set()
     await assert_denied(b, rig, session, responded=False)
+
+
+# --- voice approval ---
+
+async def say_and_pause(b, session, *deltas):
+    seen = len(b.of("transcript"))
+    for delta in deltas:
+        session.say(heard(delta))
+    await until(lambda: len(b.of("transcript")) == seen + len(deltas))
+    await asyncio.sleep(0.005)
+    b.quiet.set()
+    await asyncio.sleep(0.005)
+    b.quiet.clear()
+
+
+@pytest.mark.parametrize("deltas", [
+    ["cho phép"], ["Cho", " phép."], ["đồng ", "ý"], [unicodedata.normalize("NFD", "Đồng ý!")],
+])
+async def test_voice_approves_without_delay(bench, rig, deltas):
+    b, session = await asked(bench, rig)
+    await say_and_pause(b, session, *deltas)
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True} and pressed(rig)
+    assert b.of("confirm_closed") == [protocol.confirm_closed("r", True)]
+    assert 3 not in b.sleeps
+
+
+@pytest.mark.parametrize("deltas", [["không"], ["Từ", " chối."]])
+async def test_voice_denies(bench, rig, deltas):
+    b, session = await asked(bench, rig)
+    await say_and_pause(b, session, *deltas)
+    await assert_denied(b, rig, session)
+
+
+@pytest.mark.parametrize("deltas", [
+    ["đừng cho phép"], ["đừng ", "cho phép"], ["cho phép", " đâu"], ["tôi đồng ý"],
+    ["cho phép" + "." * 200 + " đâu"], ["chophép"],
+])
+async def test_other_words_do_not_approve(bench, rig, deltas):
+    b, session = await asked(bench, rig)
+    await say_and_pause(b, session, *deltas)
+    assert not b.of("confirm_closed") and not rig.log
+
+
+async def test_nothing_is_decided_before_the_pause(bench, rig):
+    b, session = await asked(bench, rig)
+    session.say(heard("cho phép"))
+    await asyncio.sleep(0.01)
+    assert not b.of("confirm_closed")
+
+
+async def test_model_speech_never_approves(bench, rig):
+    b, session = await asked(bench, rig)
+    session.say(content(output_transcription=types.Transcription(text="cho phép")))
+    await until(lambda: b.of("transcript"))
+    b.quiet.set()
+    await asyncio.sleep(0.01)
+    assert not b.of("confirm_closed") and not rig.log
+
+
+@pytest.mark.parametrize("before", ["đừng ", "cho phép"])
+async def test_utterance_begun_before_the_request_does_not_count(bench, rig, before):
+    session = FakeSession([heard(before)])
+    b = bench(session)
+    await b.start()
+    await until(lambda: b.of("transcript"))
+    session.say(calls(ENTER))
+    await until(lambda: b.of("confirm_request"))
+    await say_and_pause(b, session, "cho phép")
+    assert not b.of("confirm_closed")
+    await say_and_pause(b, session, "cho phép")  # a new utterance does
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
+
+
+async def test_interruption_by_the_answer_does_not_deny(bench, rig):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    session.say(calls(ENTER, move("queued")))
+    await until(lambda: b.of("confirm_request"))
+    session.say(content(interrupted=True))
+    await until(lambda: b.of("interrupted"))
+    assert not b.of("confirm_closed")
+    await say_and_pause(b, session, "cho phép")
+    await until(lambda: session.responses)
+    assert [(r.id, r.response) for r in session.responses] == [("r", {"ok": True})]
+
+
+# --- button approval waits 3 s ---
+
+async def clicked(bench, rig):
+    b, session = await asked(bench, rig)
+    b.countdown.clear()
+    b.bridge.confirm("r", True)
+    await until(lambda: 3 in b.sleeps)
+    return b, session
+
+
+async def test_button_approval_waits_3s(bench, rig):
+    b, session = await clicked(bench, rig)
+    assert b.of("confirm_closed") == [protocol.confirm_closed("r", True)]
+    await asyncio.sleep(0.01)
+    assert not rig.log
+    b.countdown.set()
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True} and pressed(rig)
+
+
+@pytest.mark.parametrize("how", [
+    "stop", "stop_then_rearm", "stop_word", "disarm", "interrupted", "cancelled",
+    "reconnect", "close"])
+async def test_countdown_is_cancellable(bench, rig, how):
+    b, session = await clicked(bench, rig)
+    if how == "stop_word":
+        session.say(heard("dừng"))
+    elif how == "disarm":
+        b.guard.armed = False
+    elif how == "interrupted":
+        session.say(content(interrupted=True))
+    elif how == "cancelled":
+        session.say(cancellation("r"))
+    elif how == "reconnect":
+        session.say(GOAWAY)
+    elif how == "close":
+        await asyncio.wait_for(b.bridge.close(), 2)
+    else:
+        b.guard.stop()
+        if how == "stop_then_rearm":
+            b.guard.arm()
+    if how != "close":
+        await until(lambda: b.of("action"))
+        assert b.of("action")[0]["result"] == DENIED
+    b.countdown.set()
+    await asyncio.sleep(0.01)
+    assert not rig.log
+
+
+# --- only a short list of ctrl chords runs unasked ---
+
+@pytest.mark.parametrize("name,args", [
+    *(("press_keys", {"keys": keys}) for keys in (
+        ["ctrl", "o"], ["ctrl", "d"], ["ctrl", "alt", "t"], ["ctrl", "shift", "c"],
+        ["ctrl", "shift", "t"], ["ctrl", "alt", "c"], ["ctrl", "c", "a"], ["ctrl", "insert"],
+        ["ctrl", "shift", "alt", "tab"], ["ctrl"], ["ctrl", "f4"],
+        ["super"], ["meta", "a"], ["win", "r"], ["rightmeta", "c"], ["super", "ctrl", "c"],
+    )),
+    ("click", {"x": 1, "y": 2, "button": "middle"}),
+])
+async def test_other_chords_and_middle_click_need_approval(bench, rig, name, args):
+    b, session = await asked(bench, rig, ("r", name, args))
+    assert not rig.log
+    b.bridge.confirm("r", False)
+    await assert_denied(b, rig, session)
+
+
+@pytest.mark.parametrize("name,args", [
+    *(("press_keys", {"keys": ["ctrl", key]}) for key in "cafltzy"),
+    ("press_keys", {"keys": ["CTRL", "Tab"]}),
+    ("press_keys", {"keys": ["rctrl", "shift", "tab"]}),
+    ("press_keys", {"keys": ["alt", "tab"]}),
+    ("press_keys", {"keys": ["shift", "o"]}),
+    ("click", {"x": 1, "y": 2}),
+    ("click", {"x": 1, "y": 2, "button": "right"}),
+])
+async def test_listed_chords_and_other_clicks_run_unasked(bench, rig, name, args):
+    session = FakeSession([calls(("s", name, args))])
+    b = bench(session)
+    await b.start()
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True} and pressed(rig)
+    assert not b.of("confirm_request")

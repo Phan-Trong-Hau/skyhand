@@ -40,13 +40,22 @@ _FATAL = ("RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED
 _STOPPED = {"error": "stopped"}
 _DENIED = {"error": "user did not approve"}
 _CONFIRM_TIMEOUT = 30
+_BUTTON_DELAY = 3  # for the user to click back into the target window
+_PHRASE_GAP = 1.5  # this much silence ends a spoken answer
+_MAX_PHRASE = 100
+_YES = {"cho phép", "đồng ý"}
+_NO = {"không", "từ chối"}
 _GUARD_POLL = 0.05
 _ABNORMAL_CLOSURE = 1006  # how the SDK reports a dropped network connection
 # Keys that can submit or destroy. Compared as codes, so every spelling counts.
 _SUBMIT_KEYS = {ecodes.KEY_ENTER, ecodes.KEY_KPENTER, ecodes.KEY_DELETE,
                 ecodes.KEY_KPDOT}  # keypad dot is Delete with NumLock off
 _CTRL_KEYS = {ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL}
-_CTRL_SUBMIT_KEYS = {ecodes.KEY_J, ecodes.KEY_M}  # newline and return in terminals
+_META_KEYS = {ecodes.KEY_LEFTMETA, ecodes.KEY_RIGHTMETA}
+# Chords with ctrl can run, paste or close things, so only these go unasked.
+_PLAIN_CTRL_KEYS = {ecodes.KEY_C, ecodes.KEY_A, ecodes.KEY_F, ecodes.KEY_L, ecodes.KEY_T,
+                    ecodes.KEY_Z, ecodes.KEY_Y, ecodes.KEY_TAB}
+_SHIFT_KEYS = {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}
 
 Connect = Callable[[types.LiveConnectConfig], AbstractAsyncContextManager]
 
@@ -90,17 +99,31 @@ def _code(name: str) -> int | None:
 
 
 def _is_risky(name: str, args: dict | None, guard: Guard) -> bool:
-    """Whether the call needs the user's click. Refused calls do not."""
+    """Whether the call needs the user's approval. Refused calls do not."""
     args = args or {}
+    if name == "click":  # the middle button pastes the primary selection
+        return args.get("button") == "middle"
     if name == "type_text":
         text = args.get("text")
-        return isinstance(text, str) and ("\n" in text or "\r" in text)
+        # Any control character but tab: a terminal acts on a pasted newline,
+        # and on others as it would on the matching ctrl chord.
+        return isinstance(text, str) and any(
+            c != "\t" and unicodedata.category(c) == "Cc" for c in text)
     keys = args.get("keys")
     if (name != "press_keys" or not isinstance(keys, (list, tuple))
             or not all(isinstance(key, str) for key in keys) or guard.check_keys(keys)):
         return False
     codes = {_code(key) for key in keys}
-    return bool(codes & _SUBMIT_KEYS or (codes & _CTRL_KEYS and codes & _CTRL_SUBMIT_KEYS))
+    if codes & (_SUBMIT_KEYS | _META_KEYS):
+        return True
+    if codes & _SHIFT_KEYS and ecodes.KEY_INSERT in codes:
+        return True
+    if not codes & _CTRL_KEYS:
+        return False
+    others = codes - _CTRL_KEYS
+    if others & _SHIFT_KEYS:  # only ctrl+shift+tab
+        return others - _SHIFT_KEYS != {ecodes.KEY_TAB}
+    return len(others) != 1 or not others <= _PLAIN_CTRL_KEYS
 
 
 class _GoAway(Exception):
@@ -121,7 +144,8 @@ class _Link:
         # The call being dispatched, and whether the model withdrew it.
         self.running: tuple[types.FunctionCall, asyncio.Task] | None = None
         self.withdrawn = False
-        self.unapproved = False  # the running call still needs the user's click
+        self.unapproved = False  # the running call may not be dispatched yet
+        self.unanswered = False  # and the user has not said or clicked anything
         self.tasks: set[asyncio.Task] = set()
 
     def spawn(self, coroutine) -> asyncio.Task:
@@ -138,11 +162,11 @@ class _Link:
         if not task.cancelled():
             task.exception()  # reported by the session, or handled inside
 
-    def cancel_calls(self, ids: set | None = None) -> None:
+    def cancel_calls(self, ids: set | None = None, spare_running: bool = False) -> None:
         """Drop queued and running calls; all of them when ids is None."""
         kept = [item for item in self.calls if ids is not None and item[0].id not in ids]
         self.calls = deque(kept)
-        if self.running and (ids is None or self.running[0].id in ids):
+        if self.running and not spare_running and (ids is None or self.running[0].id in ids):
             self.withdrawn = True
             if not self.running[1].cancelling():  # once: it may be cleaning up
                 self.running[1].cancel()
@@ -164,11 +188,17 @@ class LiveBridge:
         self._handle: str | None = None
         self._failures = 0
         self._received = False  # by the current connection
-        # The open confirmation request: call id and the user's answer.
+        # The open confirmation request: call id and how it was approved
+        # ("voice" or "button"), None for a refusal.
         self._confirming: tuple[str, asyncio.Future] | None = None
         self._last_frame = float("-inf")
         self._utterance = ""
         self._stops_seen = 0
+        # What the user is saying since their last pause, the request that was
+        # open when they started, and the timer waiting for the next pause.
+        self._phrase = ""
+        self._phrase_answers: asyncio.Future | None = None
+        self._pause: asyncio.Task | None = None
 
     async def run(self) -> None:
         """Serve sessions until close() or a fatal error."""
@@ -201,7 +231,7 @@ class LiveBridge:
     def confirm(self, id: str, allow: bool) -> None:
         """Answer a confirm_request; unknown or already closed ids are ignored."""
         if self._confirming and self._confirming[0] == id and not self._confirming[1].done():
-            self._confirming[1].set_result(allow is True)
+            self._confirming[1].set_result("button" if allow is True else None)
 
     async def close(self) -> None:
         self._closed = True
@@ -285,6 +315,7 @@ class LiveBridge:
     async def _drop(self, link: _Link) -> None:
         self._link = None
         self._utterance, self._stops_seen = "", 0
+        self._phrase = ""
         running = link.running
         link.calls.clear()
         if running and not running[1].cancelling():
@@ -332,9 +363,12 @@ class LiveBridge:
     async def _handle_content(self, link: _Link, content: types.LiveServerContent) -> None:
         heard = content.input_transcription
         if heard and heard.text:
-            await self._heard(heard.text)
+            await self._heard(link, heard.text)
         if content.interrupted:
-            link.cancel_calls()
+            # The user starting to answer a confirmation also interrupts, so
+            # that alone must not refuse it.
+            answered = self._confirming and self._confirming[1].done()
+            link.cancel_calls(spare_running=link.unanswered and not answered)
             self._end_utterance()
             await self._emit(protocol.interrupted())
         if content.model_turn:
@@ -348,8 +382,30 @@ class LiveBridge:
             self._end_utterance()
             await self._emit(protocol.turn_complete())
 
-    async def _heard(self, delta: str) -> None:
+    def _listen_for_answer(self, link: _Link, delta: str) -> None:
+        """Collect microphone speech up to a pause, to read it as a whole."""
+        if not self._phrase:
+            self._phrase_answers = self._confirming[1] if self._confirming else None
+        self._phrase = (self._phrase + delta)[:_MAX_PHRASE + 1]
+        if self._pause:
+            self._pause.cancel()
+        self._pause = link.spawn(self._end_phrase())
+
+    async def _end_phrase(self) -> None:
+        await self._sleep(_PHRASE_GAP)
+        phrase, self._phrase = self._phrase, ""
+        # Only speech begun after the request can answer it.
+        answers = self._phrase_answers
+        if (not answers or answers.done() or len(phrase) > _MAX_PHRASE
+                or not self._confirming or self._confirming[1] is not answers):
+            return
+        said = " ".join(_words(phrase))
+        if said in _YES or said in _NO:
+            answers.set_result("voice" if said in _YES else None)
+
+    async def _heard(self, link: _Link, delta: str) -> None:
         self._guard.user_spoke()
+        self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
         # delta and the joined utterance are matched: either may stop. Only a
         # new stop word counts, so an old one cannot undo a later arm().
@@ -400,7 +456,7 @@ class LiveBridge:
                 await self._emit_action(call, _STOPPED)
                 await self._respond(link, [(call, _STOPPED)])
                 continue
-            link.unapproved = _is_risky(call.name, call.args, self._guard)
+            link.unapproved = link.unanswered = _is_risky(call.name, call.args, self._guard)
             child = asyncio.create_task(self._perform(link, call, generation))
             link.running, link.withdrawn = (call, child), False
             # wait() leaves the child to _drop if this worker is cancelled.
@@ -419,33 +475,46 @@ class LiveBridge:
             # A risky call never reaches dispatch unasked, even if armed just now.
             if not self._guard.armed:
                 return {"error": "control is off"}
-            if not await self._ask(call, generation):
+            approval = await self._ask(call, generation)
+            link.unanswered = False
+            if not approval:
                 return _DENIED
-            link.unapproved = False
+            if approval == "button":
+                await self._unless_stopped(self._sleep(_BUTTON_DELAY), generation)
             # STOP may have come since the answer. No await before dispatch.
             if not self._still_allowed(generation):
                 return _DENIED
+            link.unapproved = False
         return await dispatch(call.name, call.args, self._desktop, self._guard)
 
-    async def _ask(self, call: types.FunctionCall, generation: int) -> bool:
-        """Wait for the user's click. Everything but a timely yes is a no."""
+    async def _unless_stopped(self, awaitable, generation: int) -> None:
+        """Wait for it, but no longer than control stays allowed."""
+        tasks = [asyncio.ensure_future(awaitable),
+                 asyncio.create_task(self._until_stopped(generation))]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:
+                task.cancel()
+
+    async def _ask(self, call: types.FunctionCall, generation: int) -> str | None:
+        """Wait for "voice" or "button" approval. Everything else is a refusal."""
         answer = asyncio.get_running_loop().create_future()
         self._confirming = (call.id, answer)
         timeout = asyncio.create_task(self._sleep(_CONFIRM_TIMEOUT))
-        stopped = asyncio.create_task(self._until_stopped(generation))
-        allowed = False
+        approval = None
         try:
             await self._emit(protocol.confirm_request(call.id, call.name, dict(call.args or {})))
-            await asyncio.wait([answer, timeout, stopped], return_when=asyncio.FIRST_COMPLETED)
-            allowed = answer.done() and answer.result() and self._still_allowed(generation)
+            await self._unless_stopped(
+                asyncio.wait([answer, timeout], return_when=asyncio.FIRST_COMPLETED), generation)
+            if answer.done() and self._still_allowed(generation):
+                approval = answer.result()
         finally:  # also reached when the call is cancelled
             self._confirming = None
             timeout.cancel()
-            stopped.cancel()
             # Emitted before any other await, which a cancellation could cut short.
-            await self._emit(protocol.confirm_closed(call.id, allowed))
-            await asyncio.gather(timeout, stopped, return_exceptions=True)
-        return allowed
+            await self._emit(protocol.confirm_closed(call.id, approval is not None))
+        return approval
 
     async def _until_stopped(self, generation: int) -> None:
         # The guard has no callbacks, and STOP can come from outside the bridge.
@@ -464,6 +533,9 @@ class LiveBridge:
             log.warning("tool response not sent: %s", type(exc).__name__)
 
 
+def _words(speech: str) -> list[str]:
+    return re.findall(r"\w+", unicodedata.normalize("NFC", speech).casefold())
+
+
 def _count_stops(utterance: str) -> int:
-    words = re.findall(r"\w+", unicodedata.normalize("NFC", utterance).casefold())
-    return sum(word in _STOP_WORDS for word in words)
+    return sum(word in _STOP_WORDS for word in _words(utterance))
