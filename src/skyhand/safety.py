@@ -33,14 +33,9 @@ class Guard:
         self._used = 0
 
     def arm(self) -> None:
-        """Turn control on; a no-op when it already is.
-
-        The model moves the mouse, so it can click the page's switch: that must
-        not give it a new action budget.
-        """
-        if not self.armed:
-            self.armed = True
-            self._used = 0
+        # The action budget is left alone: the model moves the mouse, so it can
+        # click the page's switch. Only user_spoke() resets it.
+        self.armed = True
 
     def stop(self) -> None:
         self.armed = False

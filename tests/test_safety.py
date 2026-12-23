@@ -69,15 +69,16 @@ def test_disarmed_and_refused_actions_are_not_counted():
     assert g.check_action() is None
 
 
-def test_arming_after_a_stop_resets_budget():
-    g = Guard(1); g.arm(); g.check_action(); g.stop(); g.arm()
-    assert g.check_action() is None
-
-
-def test_arming_again_does_not_reset_budget():
-    # The model can click the page's switch, so arming while armed gains nothing.
-    g = Guard(1); g.arm(); g.check_action(); g.arm()
+@pytest.mark.parametrize("stop_first", [False, True])
+def test_arming_never_resets_budget(stop_first):
+    # The model can click the page's switch, off and on again included.
+    g = Guard(1); g.arm(); g.check_action()
+    if stop_first:
+        g.stop()
+    g.arm()
     assert g.armed and g.check_action() == "action limit reached, ask the user"
+    g.user_spoke()
+    assert g.check_action() is None
 
 
 def test_stop_wins_over_budget_and_speech():
