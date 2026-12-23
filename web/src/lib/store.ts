@@ -23,6 +23,8 @@ export interface Confirm {
   code: string;
   /** Whether saying the code can still approve; if not, only the button can. */
   voice: boolean;
+  /** The phrase was said but ignored, and has to be said again. */
+  repeat: boolean;
   /** "countdown" once the user clicked Allow: the server acts 3 s later. */
   decision: "pending" | "countdown";
 }
@@ -108,7 +110,12 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
     }
     case "confirm_request": {
       const { id, name, args, code, voice } = ev;
-      return { ...state, confirm: { id, name, args, code, voice, decision: "pending" } };
+      return { ...state, confirm: { id, name, args, code, voice, repeat: false, decision: "pending" } };
+    }
+    case "confirm_voice": {
+      if (confirm?.id !== ev.id) return state;
+      const voice = confirm.voice && ev.state !== "off";
+      return { ...state, confirm: { ...confirm, voice, repeat: voice } };
     }
     case "allow_clicked":
       return confirm?.id === ev.id

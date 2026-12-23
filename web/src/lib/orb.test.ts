@@ -10,6 +10,7 @@ const confirm = {
   args: {},
   code: "7",
   voice: true,
+  repeat: false,
   decision: "pending" as const,
 };
 

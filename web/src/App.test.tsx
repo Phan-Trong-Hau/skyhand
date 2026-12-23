@@ -24,6 +24,7 @@ const request: Confirm = {
   args: { text: "rm -rf ~\n\u202egnp.exe", extra: 5 },
   code: "7",
   voice: true,
+  repeat: false,
   decision: "pending",
 };
 const failed = (id: string, error: string) => ({
@@ -281,6 +282,21 @@ test("the spoken phrase shows only while voice can approve", () => {
   view.update({ armed: true, confirm: { ...request, id: "c2", voice: false } });
   expect(sheet().textContent).not.toMatch(/cho phép 7/);
   expect(sheet().textContent).toMatch(/Chỉ nút/);
+});
+
+test("an open request drops the phrase when voice is turned off", () => {
+  const view = show({ armed: true, confirm: request });
+  view.update({ armed: true, confirm: { ...request, voice: false } });
+  expect(sheet().textContent).not.toMatch(/cho phép 7/);
+  expect(document.getElementById("confirm-notice")!.textContent).toMatch(/Chỉ nút/);
+});
+
+test("an ignored spoken yes asks to say it again, or to use the button", () => {
+  show({ armed: true, confirm: { ...request, repeat: true } });
+  const notice = document.getElementById("confirm-notice")!.textContent;
+  expect(notice).toContain("cho phép 7");
+  expect(notice).toMatch(/Chưa nhận/);
+  expect(notice).toMatch(/nói lại.*nút/);
 });
 
 test("reconnecting says that a spoken stop does nothing and what does", () => {

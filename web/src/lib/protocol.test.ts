@@ -18,6 +18,8 @@ describe("parseEvent", () => {
     { type: "status", state: "connected", detail: "" },
     { type: "armed", value: true },
     { type: "confirm_request", id: "1", name: "press_keys", args: { keys: ["enter"] }, code: "5", voice: true },
+    { type: "confirm_voice", id: "1", state: "off" },
+    { type: "confirm_voice", id: "1", state: "repeat" },
     { type: "confirm_closed", id: "1", allowed: false },
   ];
   it.each(valid)("accepts $type", (event) => {
@@ -41,6 +43,8 @@ describe("parseEvent", () => {
     '{"type":"confirm_request","id":"1","name":"a","args":{},"code":5}',
     '{"type":"confirm_request","id":"1","name":"a","args":{},"code":"5"}',
     '{"type":"confirm_request","id":"1","name":"a","args":{},"code":"5","voice":1}',
+    '{"type":"confirm_voice","id":"1","state":"on"}',
+    '{"type":"confirm_voice","state":"off"}',
     '{"type":"confirm_closed","id":"1"}',
   ])("rejects %s", (data) => {
     expect(parseEvent(data)).toBeNull();

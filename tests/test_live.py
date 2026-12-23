@@ -880,6 +880,11 @@ def test_confirm_events():
         "id": "i",
         "allowed": True,
     }
+    assert protocol.confirm_voice("i", "off") == {
+        "type": "confirm_voice",
+        "id": "i",
+        "state": "off",
+    }
 
 
 @pytest.mark.parametrize(
@@ -1439,6 +1444,7 @@ async def test_voice_is_ignored_while_the_model_is_audible(bench, rig):
         b.now = at
         await say_and_pause(b, session, "cho phép {c}")
     assert not b.of("confirm_closed") and not rig.log
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")] * 2
     b.now = 103.0
     await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: session.responses)
@@ -1452,6 +1458,14 @@ async def test_phrase_begun_during_playback_stays_ignored(bench, rig):
     b.now = 110.0
     await say_and_pause(b, session, "{c}")
     assert not b.of("confirm_closed")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")]
+
+
+async def test_other_speech_during_playback_asks_for_nothing(bench, rig):
+    b, session = await playing(bench, rig)
+    await say_and_pause(b, session, "cho phép")
+    await say_and_pause(b, session, "xin chào")
+    assert not b.of("confirm_voice") and not b.of("confirm_closed")
 
 
 async def test_denial_is_heard_during_playback(bench, rig):
@@ -1584,7 +1598,12 @@ async def model_says(b, session, *deltas):
 async def test_model_saying_the_phrase_blocks_voice_approval(bench, rig, deltas):
     b, session = await asked(bench, rig)
     await model_says(b, session, *deltas)
+    # The page is told at once, so it stops offering the spoken phrase.
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "off")]
+    await model_says(b, session, " đồng ý")  # and only once
+    session.say(audio_out(1))  # nor is it asked to repeat what cannot work
     await say_and_pause(b, session, "cho phép {c}")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "off")]
     assert not b.of("confirm_closed") and not rig.log
     b.bridge.confirm("r", True)  # the button still works
     await until(lambda: session.responses)
@@ -1597,9 +1616,25 @@ async def test_phrase_the_model_finishes_after_the_request_blocks(bench, rig):
     await b.start()
     await model_says(b, session, "cho ")
     await ask_again(b, session, "r")
+    assert not b.of("confirm_voice")
     await model_says(b, session, "phép")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "off")]
     await say_and_pause(b, session, "cho phép {c}")
     assert not b.of("confirm_closed") and not rig.log
+
+
+async def test_phrase_without_an_open_request_tells_the_page_nothing(bench, rig):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await model_says(b, session, "cho phép")
+    await ask_again(b, session, "r")
+    b.countdown.clear()
+    b.bridge.confirm("r", True)
+    await until(lambda: 3 in b.sleeps)
+    await model_says(b, session, " đồng ý")  # already answered
+    assert not b.of("confirm_voice")
+    b.countdown.set()
 
 
 async def test_model_speech_blocks_only_the_request_it_followed(bench, rig):

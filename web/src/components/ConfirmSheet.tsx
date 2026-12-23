@@ -68,7 +68,7 @@ function Sheet({ confirm, answer }: { confirm: Confirm } & Pick<Props, "answer">
 }
 
 function Request({
-  confirm: { id, name, args, code, voice, decision },
+  confirm: { id, name, args, code, voice, repeat, decision },
   answer,
   sheet,
 }: { confirm: Confirm; sheet: RefObject<HTMLDivElement | null> } & Pick<Props, "answer">) {
@@ -147,7 +147,7 @@ function Request({
         {decision === "countdown" ? (
           <Countdown />
         ) : (
-          <HowToAnswer voice={voice} phrase={read ? `cho phép ${code}` : null} />
+          <HowToAnswer voice={voice} repeat={repeat} phrase={read ? `cho phép ${code}` : null} />
         )}
       </div>
 
@@ -196,7 +196,13 @@ function useReadToEnd() {
   return { box, content, more, read, onScroll: () => measure(true) };
 }
 
-function HowToAnswer({ voice, phrase }: { voice: boolean; phrase: string | null }) {
+interface HowToAnswerProps {
+  voice: boolean;
+  repeat: boolean;
+  phrase: string | null;
+}
+
+function HowToAnswer({ voice, repeat, phrase }: HowToAnswerProps) {
   const Icon = voice ? Mic : MicOff;
   return (
     <p className="flex items-center gap-3 px-1 text-[13px] text-ink-2">
@@ -206,7 +212,9 @@ function HowToAnswer({ voice, phrase }: { voice: boolean; phrase: string | null 
           <strong className="block text-[17px] font-semibold tracking-[-.01em] text-ink">
             {phrase ? `Nói “${phrase}”` : "Xem hết để hiện câu nói"}
           </strong>
-          Nói xong thì im lặng một chút. Nói “không” để từ chối.
+          {repeat
+            ? "Chưa nhận câu vừa rồi vì skyhand đang nói. Đợi skyhand nói xong rồi nói lại, hoặc bấm nút."
+            : "Nói xong thì im lặng một chút. Nói “không” để từ chối."}
         </span>
       ) : (
         "Không duyệt bằng giọng nói được nữa. Chỉ nút bên dưới mới cho phép được."

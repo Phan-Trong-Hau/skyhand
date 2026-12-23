@@ -22,9 +22,9 @@ const act = (name: string, args: Record<string, unknown>, error?: string): Event
   args,
   result: error ? { error } : { ok: true },
 });
-const ask = (voice = true, text = "git status\nrm -rf ./build\u202e# hsilbup\n"): Event => ({
+const ask = (voice = true, text = "git status\nrm -rf ./build\u202e# hsilbup\n", id = `ask-${calls++}`): Event => ({
   type: "confirm_request",
-  id: `ask-${calls++}`,
+  id,
   name: "type_text",
   args: { text },
   code: "7",
@@ -58,6 +58,7 @@ const SCENES = {
   armed: ARMED,
   confirm: [...ARMED, ask()],
   button: [...ARMED, ask(false)],
+  repeat: [...ARMED, ask(true, "git status\n", "again"), { type: "confirm_voice", id: "again", state: "repeat" }],
   reconnecting: [...ARMED, { type: "status", state: "reconnecting", detail: "" }],
   long: [...ARMED, ask(true, `echo xong${"\n".repeat(60)}rm -rf ~\n`)],
   limit: [...ARMED, act("click", { x: 88, y: 41 }, LIMIT)],

@@ -20,6 +20,8 @@ export type ServerEvent =
       /** False once only the button can approve. */
       voice: boolean;
     }
+  /** "off": only the button can approve now; "repeat": the phrase was ignored, as the model was audible. */
+  | { type: "confirm_voice"; id: string; state: "off" | "repeat" }
   | { type: "confirm_closed"; id: string; allowed: boolean };
 
 export type ClientMessage =
@@ -56,6 +58,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     isObject(e.args) &&
     isString(e.code) &&
     typeof e.voice === "boolean",
+  confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
 };
 

@@ -66,9 +66,22 @@ describe("confirmation", () => {
       args: { keys: ["enter"] },
       code: "5",
       voice: true,
+      repeat: false,
       decision: "pending",
     });
     expect(run([{ ...request, voice: false }]).confirm?.voice).toBe(false);
+  });
+
+  it("follows what the server says of voice approval", () => {
+    const voice = (state: "off" | "repeat", id = "c1"): ServerEvent => ({ type: "confirm_voice", id, state });
+    expect(run([request, voice("repeat")]).confirm).toMatchObject({ voice: true, repeat: true });
+    expect(run([request, voice("repeat"), voice("off")]).confirm).toMatchObject({
+      voice: false,
+      repeat: false,
+    });
+    expect(run([request, voice("off", "x")]).confirm?.voice).toBe(true);
+    expect(run([voice("off")]).confirm).toBeNull();
+    expect(run([request, voice("repeat"), { ...request, id: "c2" }]).confirm?.repeat).toBe(false);
   });
 
   it("closes without a countdown on voice approval", () => {

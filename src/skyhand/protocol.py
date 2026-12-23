@@ -22,7 +22,7 @@ def confirm_request(call_id: str, name: str, args: dict, code: str, voice: bool)
     """Ask the user to approve a risky call, showing exactly what it would do.
 
     code is the digit a spoken approval must end with ("cho phép 5"); voice is
-    False once only the button can approve.
+    False once only the button can approve; see also confirm_voice.
     """
     return {
         "type": "confirm_request",
@@ -32,6 +32,15 @@ def confirm_request(call_id: str, name: str, args: dict, code: str, voice: bool)
         "code": code,
         "voice": voice,
     }
+
+
+def confirm_voice(call_id: str, state: str) -> dict:
+    """What became of voice approval for the open request.
+
+    state is "off" once only the button can approve it, or "repeat" when the
+    phrase was heard but ignored because the model was audible.
+    """
+    return {"type": "confirm_voice", "id": call_id, "state": state}
 
 
 def confirm_closed(call_id: str, allowed: bool) -> dict:

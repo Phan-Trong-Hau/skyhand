@@ -444,7 +444,7 @@ class LiveBridge:
                     await self._emit(part.inline_data.data)
         said = content.output_transcription
         if said and said.text:
-            self._watch_model_speech(said.text)
+            await self._watch_model_speech(said.text)
             await self._emit(protocol.transcript("model", said.text))
         if content.turn_complete:
             self._end_utterance()
@@ -455,13 +455,16 @@ class LiveBridge:
         start = max(self._playing_until, self._clock())
         self._playing_until = start + len(pcm) / _PCM_BYTES_PER_SECOND
 
-    def _watch_model_speech(self, delta: str) -> None:
+    async def _watch_model_speech(self, delta: str) -> None:
         """Note an approval phrase the model completes: the microphone may hear it."""
         before = self._model_text
         text = before + delta
-        if _count_approvals(text) > _count_approvals(before):
-            self._model_said_yes = True
         self._model_text = text[-_MAX_PHRASE:]
+        if self._model_said_yes or _count_approvals(text) <= _count_approvals(before):
+            return
+        self._model_said_yes = True
+        if self._confirming and not self._confirming[1].done() and self._voice_allowed():
+            await self._emit(protocol.confirm_voice(self._confirming[0], "off"))
 
     def _voice_allowed(self) -> bool:
         return self._wrong_codes < _MAX_WRONG_CODES
@@ -499,7 +502,11 @@ class LiveBridge:
                 # One guess per request, whoever spoke it.
                 self._wrong_codes += 1
                 answers.set_result(None)
-            elif not (self._phrase_echo or self._model_said_yes or not self._voice_allowed()):
+            elif self._model_said_yes or not self._voice_allowed():
+                pass  # the page already says that only the button works
+            elif self._phrase_echo:
+                await self._emit(protocol.confirm_voice(self._confirming[0], "repeat"))
+            else:
                 answers.set_result("voice")
 
     async def _heard(self, link: _Link, delta: str) -> None:
