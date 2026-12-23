@@ -304,6 +304,41 @@ describe("media", () => {
     expect(socket().tagged(2)).toHaveLength(1);
   });
 
+  it("warns after 3 frames in a row fail, until one works", async () => {
+    encoder.encode.mockRejectedValue(new Error("boom"));
+    const client = await live();
+    await chunk();
+    await chunk(1100);
+    expect(state(client).warning).toBeNull();
+    await chunk(1100);
+    expect(state(client).warning).toContain("hình màn hình");
+    encoder.encode.mockResolvedValue(new Uint8Array([255, 216, 255]).buffer);
+    await chunk(1100);
+    expect(state(client).warning).toBeNull();
+  });
+
+  it("counts only failures in a row", async () => {
+    const client = await live();
+    for (let i = 0; i < 6; i++) {
+      if (i % 3 !== 2) encoder.encode.mockRejectedValueOnce(new Error("boom"));
+      await chunk(1100);
+    }
+    expect(state(client).warning).toBeNull();
+  });
+
+  it("does not encode a frame grabbed for a session that has ended", async () => {
+    let grabbed!: (bitmap: unknown) => void;
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", () => new Promise((resolve) => (grabbed = resolve)));
+    const client = await live();
+    await chunk();
+    client.end();
+    grabbed({ close });
+    await flush();
+    expect(encoder.encode).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+  });
+
   it("resumes the capture context if the browser suspends it", async () => {
     await live();
     const audio = FakeAudioContext.all[0]!;
@@ -429,6 +464,13 @@ describe("controls", () => {
     client.stop();
     expect(state(client).armed).toBe(false);
     expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
+  });
+
+  it("does not send arm when already armed", async () => {
+    const client = await live();
+    socket().receive({ type: "armed", value: true });
+    client.arm();
+    expect(socket().texts).toEqual([]);
   });
 
   it("counts down only after a click on Allow", async () => {

@@ -20,9 +20,11 @@ const MAX_MESSAGE = 1 << 20;
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // past the server's 15 s teardown
 const TRY_LATER = 1013;
 const TOKEN_KEY = "skyhand-token";
+const MAX_FRAME_FAILURES = 3;
 
 const NO_TOKEN = "Thiếu mã truy cập. Hãy mở đúng link skyhand in ra.";
 const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.";
+const NO_FRAMES = "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.";
 const CHECK_MONITOR =
   "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.";
 
@@ -50,6 +52,7 @@ class Run {
   level = 0; // of the microphone
   lastFrame = -Infinity;
   encoding = false;
+  frameFailures = 0; // in a row
   private readonly cleanups: (() => void)[] = [];
 
   /** Run it on dispose, or at once if that has already happened. */
@@ -131,7 +134,7 @@ export class SkyhandClient {
   };
 
   arm = (): void => {
-    if (this.run?.accepted) this.run.send({ type: "arm" });
+    if (this.run?.accepted && !this.snapshot.state.armed) this.run.send({ type: "arm" });
   };
 
   stop = (): void => {
@@ -226,14 +229,27 @@ export class SkyhandClient {
     run.lastFrame = now;
     const [resizeWidth, resizeHeight] = frameSize(video.videoWidth, video.videoHeight);
     createImageBitmap(video, { resizeWidth, resizeHeight })
-      .then((bitmap) => encoder.encode(bitmap))
-      .then((jpeg) => {
+      .then(async (bitmap) => {
+        if (run.dead) return bitmap.close();
+        const jpeg = await encoder.encode(bitmap);
         if (run.writable && jpeg.byteLength < MAX_MESSAGE) {
           run.socket!.send(frame(FRAME_TAG, jpeg));
         }
+        this.countFrame(run, true);
       })
-      .catch(() => {}) // skip this frame; the next one is a second away
+      .catch(() => this.countFrame(run, false)) // the next frame is a second away
       .finally(() => (run.encoding = false));
+  }
+
+  /** Say so if the model has stopped seeing the screen. */
+  private countFrame(run: Run, ok: boolean): void {
+    if (run.dead) return;
+    run.frameFailures = ok ? 0 : run.frameFailures + 1;
+    if (run.frameFailures === MAX_FRAME_FAILURES) {
+      this.apply({ type: "warning", warning: NO_FRAMES });
+    } else if (ok && this.snapshot.state.warning === NO_FRAMES) {
+      this.apply({ type: "warning", warning: null });
+    }
   }
 
   private connect(run: Run, token: string, attempt: number): void {
