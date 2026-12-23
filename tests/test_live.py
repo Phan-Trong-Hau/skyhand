@@ -120,6 +120,7 @@ class Bench:
         self.guard.arm()
         self.events, self.sleeps = [], []
         self.now = 100.0
+        self.expire = False
         self.bridge = LiveBridge(self.connect, rig.desktop, self.guard, self.emit,
                                  clock=lambda: self.now, sleep=self.sleep)
         self.task = None
@@ -129,6 +130,8 @@ class Bench:
 
     async def sleep(self, seconds):
         self.sleeps.append(seconds)
+        if seconds == 30 and not self.expire:
+            await asyncio.Event().wait()
         await asyncio.sleep(0)
 
     def of(self, kind):
@@ -648,3 +651,323 @@ async def test_error_while_closing_does_not_retry(bench):
     await asyncio.wait_for(b.bridge.close(), 2)
     await asyncio.wait_for(b.task, 2)
     assert b.states() == ["connecting", "connected"] and b.sleeps == []
+
+
+# --- resumption handle ---
+
+def api_error(text="session not found", code=1008):
+    return errors.APIError(code, {"message": text})
+
+
+@pytest.mark.parametrize("rejection", [
+    api_error(), api_error("NOT_FOUND: handle", 404),
+    FakeSession(api_error()),  # on the first receive
+])
+async def test_rejected_handle_is_dropped(bench, rejection):
+    b = bench(FakeSession([resumption("h1"), GOAWAY]), rejection, FakeSession())
+    await b.start()
+    await until(lambda: len(b.connect.configs) == 3 and b.states()[-1] == "connected")
+    assert [c.session_resumption.handle for c in b.connect.configs] == [None, "h1", None]
+    assert "error" not in b.states()
+
+
+async def test_network_error_keeps_handle(bench):
+    b = bench(FakeSession([resumption("h1"), GOAWAY]), OSError("down"), FakeSession())
+    await b.start()
+    await until(lambda: len(b.connect.configs) == 3)
+    assert [c.session_resumption.handle for c in b.connect.configs] == [None, "h1", "h1"]
+
+
+async def test_handle_rejected_on_last_attempt_still_gets_a_fresh_one(bench):
+    b = bench(FakeSession([resumption("h1"), GOAWAY]), *[OSError()] * 3, api_error(),
+              FakeSession())
+    await b.start()
+    await until(lambda: len(b.connect.configs) == 6 and b.states()[-1] == "connected")
+    assert b.connect.configs[-1].session_resumption.handle is None
+    assert b.sleeps == [1, 2, 4, 8, 8]
+
+
+# --- stop word ---
+
+@pytest.mark.parametrize("messages", [
+    [heard("open firefox"), heard("Stop.")],
+    [heard("bật"), heard("dừng")],
+    [heard("d"), content(turn_complete=True), heard("ừng")],
+    [heard("st"), content(turn_complete=True), heard("op")],
+    [heard("d"), content(interrupted=True), heard("ừng")],
+    [heard("x" * 1990), heard(" stop " + "y" * 1500)],
+    [heard("x " * 990), heard("sto"), heard("p" + " y" * 800)],
+])
+async def test_stop_word_fails_towards_stopping(bench, messages):
+    b = bench(FakeSession([*messages, content(turn_complete=True)]))
+    await b.start()
+    await until(lambda: not b.guard.armed)
+    assert b.of("armed") == [protocol.armed(False)]
+
+
+@pytest.mark.parametrize("boundary", ["turn_complete", "interrupted"])
+async def test_old_stop_word_is_forgotten(bench, boundary):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    session.say(heard("stop"), content(**{boundary: True}))
+    await until(lambda: not b.guard.armed)
+    b.guard.arm()
+    session.say(heard(" now"))
+    await until(lambda: len(b.of("transcript")) == 2)
+    assert b.guard.armed and b.bridge._utterance == "stop now"
+
+
+@pytest.mark.parametrize("boundary", ["turn_complete", "interrupted"])
+async def test_finished_words_are_cleared(bench, boundary):
+    b = bench(FakeSession([heard("please go. "), content(**{boundary: True})]))
+    await b.start()
+    await until(lambda: b.of(boundary))
+    assert (b.bridge._utterance, b.bridge._stops_seen) == ("", 0)
+
+
+# --- dead tasks ---
+
+async def test_dead_worker_reconnects(bench, monkeypatch):
+    async def broken(*_args):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(live, "dispatch", broken)
+    first = FakeSession()
+    b = bench(first, FakeSession())
+    await b.start()
+    first.say(calls(move("a")))
+    await until(lambda: b.states().count("connected") == 2)
+    assert b.connect.closed == [first] and b.sleeps == [1]
+
+
+async def test_dead_sender_reconnects(bench):
+    first = FakeSession()
+    b = bench(first, FakeSession())
+    await b.start()
+    await b.bridge.audio(object())  # not bytes: building the Blob fails
+    await until(lambda: b.states().count("connected") == 2)
+    assert b.connect.closed == [first]
+
+
+# --- confirmation gate ---
+
+DENIED = {"error": "user did not approve"}
+ENTER = ("r", "press_keys", {"keys": ["enter"]})
+
+
+def pressed(rig):
+    return [e for e in rig.log if e[0] == ecodes.EV_KEY]
+
+
+async def asked(bench, rig, spec=ENTER):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    session.say(calls(spec))
+    await until(lambda: b.of("confirm_request"))
+    return b, session
+
+
+def test_confirm_events():
+    assert protocol.confirm_request("i", "type_text", {"text": "a\n"}) == {
+        "type": "confirm_request", "id": "i", "name": "type_text", "args": {"text": "a\n"}}
+    assert protocol.confirm_closed("i", True) == {
+        "type": "confirm_closed", "id": "i", "allowed": True}
+
+
+@pytest.mark.parametrize("name,args", [
+    *(("press_keys", {"keys": keys}) for keys in (
+        ["enter"], ["ENTER"], ["Return"], ["shift", "enter"], ["delete"], ["Del"],
+        ["kpdot"], ["KPDecimal"], ["kpdelete"],
+        *([ctrl, letter] for ctrl in ("ctrl", "Control", "ctl", "leftctrl", "lctrl",
+                                      "rightctrl", "RCTRL") for letter in ("j", "M")),
+    )),
+    ("type_text", {"text": "rm -rf x\n"}),
+    ("type_text", {"text": "a\rb"}),
+])
+async def test_risky_call_waits_for_approval(bench, rig, name, args):
+    b, session = await asked(bench, rig, ("r", name, args))
+    assert b.of("confirm_request") == [protocol.confirm_request("r", name, args)]
+    await asyncio.sleep(0.01)
+    assert not rig.log and not rig.clip and not session.responses
+    b.bridge.confirm("r", True)
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
+    assert pressed(rig)
+    assert b.of("confirm_closed") == [protocol.confirm_closed("r", True)]
+
+
+@pytest.mark.parametrize("name,args", [
+    ("move", {"x": 1, "y": 2}),
+    ("type_text", {"text": "hello"}),
+    ("press_keys", {"keys": ["ctrl", "c"]}),
+    ("press_keys", {"keys": ["j"]}),
+    ("press_keys", {"keys": ["ctrl", "alt", "delete"]}),  # blocked, not asked
+    ("press_keys", {"keys": "enter"}),
+    ("press_keys", {"keys": [1]}),
+    ("type_text", {"text": 5}),
+])
+async def test_safe_or_refused_call_is_not_asked(bench, name, args):
+    session = FakeSession([calls(("s", name, args))])
+    b = bench(session)
+    await b.start()
+    await until(lambda: session.responses)
+    assert not b.of("confirm_request") and not b.of("confirm_closed")
+
+
+async def test_kpenter_is_never_sent_unapproved(bench, rig):
+    b, session = await asked(bench, rig, ("r", "press_keys", {"keys": ["KPEnter"]}))
+    b.bridge.confirm("r", False)
+    await until(lambda: session.responses)
+    assert not rig.log
+
+
+async def test_disarmed_is_not_asked(bench, rig):
+    session = FakeSession([calls(ENTER)])
+    b = bench(session)
+    b.guard.stop()
+    await b.start()
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"error": "control is off"}
+    assert not b.of("confirm_request") and not rig.log
+
+
+async def assert_denied(b, rig, session, responded=True):
+    await until(lambda: b.of("confirm_closed") and b.of("action"))
+    assert b.of("confirm_closed") == [protocol.confirm_closed("r", False)]
+    assert b.of("action")[0]["result"] == DENIED
+    b.bridge.confirm("r", True)  # too late
+    await asyncio.sleep(0.01)
+    assert not rig.log
+    assert [r.response for r in session.responses] == ([DENIED] if responded else [])
+
+
+async def test_user_refuses(bench, rig):
+    b, session = await asked(bench, rig)
+    b.bridge.confirm("r", False)
+    await assert_denied(b, rig, session)
+
+
+async def test_unknown_id_and_truthy_allow_are_ignored(bench, rig):
+    b, session = await asked(bench, rig)
+    b.bridge.confirm("other", True)
+    await asyncio.sleep(0.01)
+    assert not b.of("confirm_closed")
+    b.bridge.confirm("r", "yes")
+    await assert_denied(b, rig, session)
+
+
+async def test_confirmation_times_out_after_30s(bench, rig):
+    session = FakeSession([calls(ENTER)])
+    b = bench(session)
+    b.expire = True
+    await b.start()
+    await until(lambda: session.responses)
+    assert b.sleeps == [30]
+    await assert_denied(b, rig, session)
+
+
+@pytest.mark.parametrize("how", ["stop", "stop_word", "stop_then_rearm", "disarm"])
+async def test_stop_denies(bench, rig, how):
+    b, session = await asked(bench, rig)
+    if how == "stop_word":
+        session.say(heard("dừng"))
+    elif how == "disarm":
+        b.guard.armed = False
+    else:
+        b.guard.stop()
+        if how == "stop_then_rearm":
+            b.guard.arm()
+    await assert_denied(b, rig, session)
+
+
+@pytest.mark.parametrize("message", [content(interrupted=True), cancellation("r")])
+async def test_withdrawn_call_is_denied(bench, rig, message):
+    b, session = await asked(bench, rig)
+    session.say(message)
+    await assert_denied(b, rig, session, responded=False)
+
+
+async def test_reconnect_denies(bench, rig):
+    b, session = await asked(bench, rig)
+    session.say(GOAWAY)
+    await assert_denied(b, rig, session, responded=False)
+
+
+async def test_close_denies(bench, rig):
+    b, session = await asked(bench, rig)
+    await asyncio.wait_for(b.bridge.close(), 2)
+    b.bridge.confirm("r", True)
+    assert b.of("confirm_closed") == [protocol.confirm_closed("r", False)]
+    assert not rig.log and not session.responses
+
+
+async def test_stop_between_approval_and_dispatch_emits_nothing(bench, rig):
+    b, session = await asked(bench, rig)
+
+    async def emit(event):
+        b.events.append(event)
+        if event["type"] == "confirm_closed":
+            b.guard.stop()
+            b.guard.arm()
+
+    b.bridge._emit_to = emit
+    b.bridge.confirm("r", True)
+    await until(lambda: session.responses)
+    assert session.responses[0].response == DENIED
+    assert not rig.log
+
+
+async def test_pending_confirmation_does_not_block_receiving(bench, rig):
+    b, session = await asked(bench, rig)
+    session.say(heard("still here"))
+    await until(lambda: b.of("transcript"))
+    assert not b.of("confirm_closed")
+
+
+async def test_abnormal_closure_keeps_handle(bench):
+    # The SDK reports a dropped network connection as APIError 1006.
+    b = bench(FakeSession([resumption("h1"), GOAWAY]),
+              FakeSession(api_error("Abnormal closure.", 1006)), FakeSession())
+    await b.start()
+    await until(lambda: len(b.connect.configs) == 3)
+    assert b.connect.configs[-1].session_resumption.handle == "h1"
+
+
+async def test_arming_just_after_the_check_does_not_skip_confirmation(bench, rig):
+    session = FakeSession([calls(ENTER)])
+    b = bench(session)
+    b.guard.stop()
+    perform = b.bridge._perform
+
+    async def armed_meanwhile(*args):
+        b.guard.arm()
+        return await perform(*args)
+
+    b.bridge._perform = armed_meanwhile
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    assert not rig.log
+    b.bridge.confirm("r", False)
+
+
+@pytest.mark.parametrize("again", [content(interrupted=True), GOAWAY])
+async def test_repeated_cancel_still_closes_the_confirmation(bench, rig, again):
+    b, session = await asked(bench, rig)
+    closing, release = asyncio.Event(), asyncio.Event()
+
+    async def emit(event):
+        if event["type"] == "confirm_closed":
+            closing.set()
+            await release.wait()
+        b.events.append(event)
+
+    b.bridge._emit_to = emit
+    session.say(cancellation("r"))
+    await closing.wait()
+    session.say(again)
+    for _ in range(20):
+        await asyncio.sleep(0)
+    release.set()
+    await assert_denied(b, rig, session, responded=False)
