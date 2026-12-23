@@ -778,8 +778,9 @@ async def asked(bench, rig, spec=ENTER):
 
 
 def test_confirm_events():
-    assert protocol.confirm_request("i", "type_text", {"text": "a\n"}) == {
-        "type": "confirm_request", "id": "i", "name": "type_text", "args": {"text": "a\n"}}
+    assert protocol.confirm_request("i", "type_text", {"text": "a\n"}, "7") == {
+        "type": "confirm_request", "id": "i", "name": "type_text", "args": {"text": "a\n"},
+        "code": "7"}
     assert protocol.confirm_closed("i", True) == {
         "type": "confirm_closed", "id": "i", "allowed": True}
 
@@ -800,7 +801,8 @@ def test_confirm_events():
 ])
 async def test_risky_call_waits_for_approval(bench, rig, name, args):
     b, session = await asked(bench, rig, ("r", name, args))
-    assert b.of("confirm_request") == [protocol.confirm_request("r", name, args)]
+    assert b.of("confirm_request") == [protocol.confirm_request("r", name, args, code_of(b))]
+    assert code_of(b) in "23456789"
     await asyncio.sleep(0.01)
     assert not rig.log and not rig.clip and not session.responses
     b.bridge.confirm("r", True)
@@ -987,7 +989,19 @@ async def test_repeated_cancel_still_closes_the_confirmation(bench, rig, again):
 
 # --- voice approval ---
 
+def code_of(b):
+    return b.of("confirm_request")[-1]["code"]
+
+
+WORDS = {"2": "hai", "3": "ba", "4": "bốn", "5": "năm", "6": "sáu", "7": "bảy", "8": "tám",
+         "9": "chín"}
+
+
 async def say_and_pause(b, session, *deltas):
+    if b.of("confirm_request"):
+        code = code_of(b)
+        wrong = "3" if code == "2" else "2"
+        deltas = [d.format(c=code, w=WORDS[code], wrong=wrong) for d in deltas]
     seen = len(b.of("transcript"))
     for delta in deltas:
         session.say(heard(delta))
@@ -999,7 +1013,8 @@ async def say_and_pause(b, session, *deltas):
 
 
 @pytest.mark.parametrize("deltas", [
-    ["cho phép"], ["Cho", " phép."], ["đồng ", "ý"], [unicodedata.normalize("NFD", "Đồng ý!")],
+    ["cho phép {c}"], ["Cho", " phép {w}."], ["đồng ", "ý {c}"],
+    [unicodedata.normalize("NFD", "Đồng ý") + " {w}!"],
 ])
 async def test_voice_approves_without_delay(bench, rig, deltas):
     b, session = await asked(bench, rig)
@@ -1018,8 +1033,10 @@ async def test_voice_denies(bench, rig, deltas):
 
 
 @pytest.mark.parametrize("deltas", [
-    ["đừng cho phép"], ["đừng ", "cho phép"], ["cho phép", " đâu"], ["tôi đồng ý"],
-    ["cho phép" + "." * 200 + " đâu"], ["chophép"],
+    ["cho phép"], ["đồng ý"], ["cho phép {wrong}"], ["đồng ý {wrong}"], ["{c}"], ["cho phép{c}"],
+    ["đừng cho phép {c}"], ["đừng ", "cho phép {c}"], ["cho phép {c}", " đâu"],
+    ["tôi đồng ý {c}"], ["cho phép {c}" + "." * 200 + " đâu"], ["chophép {c}"],
+    ["cho phép {c} {c}"],
 ])
 async def test_other_words_do_not_approve(bench, rig, deltas):
     b, session = await asked(bench, rig)
@@ -1029,14 +1046,14 @@ async def test_other_words_do_not_approve(bench, rig, deltas):
 
 async def test_nothing_is_decided_before_the_pause(bench, rig):
     b, session = await asked(bench, rig)
-    session.say(heard("cho phép"))
+    session.say(heard(f"cho phép {code_of(b)}"))
     await asyncio.sleep(0.01)
     assert not b.of("confirm_closed")
 
 
 async def test_model_speech_never_approves(bench, rig):
     b, session = await asked(bench, rig)
-    session.say(content(output_transcription=types.Transcription(text="cho phép")))
+    session.say(content(output_transcription=types.Transcription(text=f"cho phép {code_of(b)}")))
     await until(lambda: b.of("transcript"))
     b.quiet.set()
     await asyncio.sleep(0.01)
@@ -1051,9 +1068,9 @@ async def test_utterance_begun_before_the_request_does_not_count(bench, rig, bef
     await until(lambda: b.of("transcript"))
     session.say(calls(ENTER))
     await until(lambda: b.of("confirm_request"))
-    await say_and_pause(b, session, "cho phép")
+    await say_and_pause(b, session, "cho phép {c}")
     assert not b.of("confirm_closed")
-    await say_and_pause(b, session, "cho phép")  # a new utterance does
+    await say_and_pause(b, session, "cho phép {c}")  # a new utterance does
     await until(lambda: session.responses)
     assert session.responses[0].response == {"ok": True}
 
@@ -1067,7 +1084,7 @@ async def test_interruption_by_the_answer_does_not_deny(bench, rig):
     session.say(content(interrupted=True))
     await until(lambda: b.of("interrupted"))
     assert not b.of("confirm_closed")
-    await say_and_pause(b, session, "cho phép")
+    await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: session.responses)
     assert [(r.id, r.response) for r in session.responses] == [("r", {"ok": True})]
 
@@ -1155,3 +1172,95 @@ async def test_listed_chords_and_other_clicks_run_unasked(bench, rig, name, args
     await until(lambda: session.responses)
     assert session.responses[0].response == {"ok": True} and pressed(rig)
     assert not b.of("confirm_request")
+
+
+# --- the spoken code ---
+
+@pytest.mark.parametrize("code,spoken", [
+    ("2", "hai"), ("3", "ba"), ("4", "bốn"), ("4", "tư"), ("5", "năm"), ("6", "sáu"),
+    ("7", "bảy"), ("7", "bẩy"), ("8", "tám"), ("9", "chín"),
+])
+async def test_code_words(bench, rig, monkeypatch, code, spoken):
+    monkeypatch.setattr(live.secrets, "choice", lambda _options: code)
+    b, session = await asked(bench, rig)
+    await say_and_pause(b, session, f"cho phép {spoken}")
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
+
+
+async def test_each_request_gets_a_new_code(bench, rig):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    for n in range(30):
+        b.guard.user_spoke()
+        session.say(calls((f"r{n}", "press_keys", {"keys": ["enter"]})))
+        await until(lambda: len(b.of("confirm_request")) == n + 1)
+        b.bridge.confirm(f"r{n}", False)
+    codes = [e["code"] for e in b.of("confirm_request")]
+    assert set(codes) <= set("23456789")
+    assert all(a != b_ for a, b_ in zip(codes, codes[1:]))
+
+
+async def test_approval_for_an_earlier_request_does_not_count(bench, rig):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    session.say(calls(ENTER))
+    await until(lambda: b.of("confirm_request"))
+    old = code_of(b)
+    b.bridge.confirm("r", False)
+    session.say(calls(ENTER))
+    await until(lambda: len(b.of("confirm_request")) == 2)
+    await say_and_pause(b, session, f"cho phép {old}")  # transcribed late
+    assert len(b.of("confirm_closed")) == 1 and not rig.log
+
+
+# --- the speaker must not approve ---
+
+def audio_out(seconds):
+    data = bytes(int(48000 * seconds))
+    part = types.Part(inline_data=types.Blob(data=data, mime_type="audio/pcm;rate=24000"))
+    return content(model_turn=types.Content(parts=[part]))
+
+
+async def playing(bench, rig):
+    b, session = await asked(bench, rig)
+    session.say(audio_out(1), audio_out(1))  # 2 s from now=100, plus 1 s of margin
+    await until(lambda: sum(isinstance(e, bytes) for e in b.events) == 2)
+    return b, session
+
+
+async def test_voice_is_ignored_while_the_model_is_audible(bench, rig):
+    b, session = await playing(bench, rig)
+    for at in (100.0, 102.9):
+        b.now = at
+        await say_and_pause(b, session, "cho phép {c}")
+    assert not b.of("confirm_closed") and not rig.log
+    b.now = 103.0
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
+
+
+async def test_phrase_begun_during_playback_stays_ignored(bench, rig):
+    b, session = await playing(bench, rig)
+    session.say(heard("cho phép "))
+    await until(lambda: b.of("transcript"))
+    b.now = 110.0
+    await say_and_pause(b, session, "{c}")
+    assert not b.of("confirm_closed")
+
+
+async def test_denial_is_heard_during_playback(bench, rig):
+    b, session = await playing(bench, rig)
+    await say_and_pause(b, session, "không")
+    await assert_denied(b, rig, session)
+
+
+async def test_interruption_ends_playback(bench, rig):
+    b, session = await playing(bench, rig)
+    session.say(content(interrupted=True))
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
