@@ -14,8 +14,8 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 
-from fastapi import FastAPI, WebSocket
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi import FastAPI, Request, WebSocket
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import protocol
@@ -292,9 +292,13 @@ def create_app(settings: Settings, guard: Guard,
         finally:
             current = None
 
-    @app.post("/api/stop")
-    async def stop() -> dict:
-        # No token, so a keyboard shortcut can call it: it only disarms.
+    @app.post("/api/stop", response_model=None)
+    async def stop(request: Request) -> dict | JSONResponse:
+        # No token, so a keyboard shortcut can call it. Browsers always send an
+        # Origin on a POST, which keeps other sites from calling it.
+        given = request.headers.getlist("origin")
+        if given and not _only(given, origins):
+            return JSONResponse({"ok": False}, status_code=403)
         guard.stop()
         if current is not None:
             current.push(protocol.armed(False))

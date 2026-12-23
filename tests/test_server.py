@@ -281,7 +281,7 @@ def test_oversize_closed(app_rig, client, message):
 
 def test_emit_reaches_browser(app_rig, client):
     events = [protocol.transcript("model", "xin chào \ud800"),
-              protocol.confirm_request("c", "press_keys", {"keys": ["enter"]})]
+              protocol.confirm_request("c", "press_keys", {"keys": ["enter"]}, "5")]
     with ws(client) as sock:
         sync(sock)
         app_rig.bridge.outbound = [b"pcm!", *events]
@@ -426,7 +426,7 @@ def test_dead_bridge_disarms_and_cannot_be_armed(app_rig, client, failure):
 def test_stop_endpoint_disarms_and_notifies(app_rig, client):
     with ws(client) as sock:
         arm(sock)
-        response = client.post("/api/stop", headers={"origin": "http://evil.example"})
+        response = client.post("/api/stop")
         assert response.json() == {"ok": True}
         assert sock.receive_json() == protocol.armed(False)
         assert not app_rig.guard.armed
@@ -439,6 +439,21 @@ def test_stop_endpoint_without_a_client(app_rig, client):
     app_rig.guard.arm()
     assert client.get("/api/stop").status_code in (404, 405)
     assert app_rig.guard.armed
+
+
+@pytest.mark.parametrize("origin", [
+    "http://evil.example", "null", "", "https://127.0.0.1:8765", "http://127.0.0.1:1"])
+def test_stop_endpoint_rejects_a_foreign_origin(app_rig, client, origin):
+    app_rig.guard.arm()
+    assert client.post("/api/stop", headers={"origin": origin}).status_code == 403
+    assert app_rig.guard.armed
+
+
+@pytest.mark.parametrize("origin", [ORIGIN, "http://localhost:8765"])
+def test_stop_endpoint_accepts_our_origin(app_rig, client, origin):
+    app_rig.guard.arm()
+    assert client.post("/api/stop", headers={"origin": origin}).status_code == 200
+    assert not app_rig.guard.armed
 
 
 def test_disconnect_disarms_and_closes(app_rig, client):
