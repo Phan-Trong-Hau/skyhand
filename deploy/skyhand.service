@@ -1,0 +1,27 @@
+# systemd user unit. `make setup` prints how to install it; @REPO@ is replaced then.
+[Unit]
+Description=skyhand voice desktop agent
+After=graphical-session.target
+PartOf=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+# .env is read from here.
+WorkingDirectory=@REPO@
+ExecStart="@REPO@/.venv/bin/skyhand"
+# Write the URL, which holds the token, to a private file instead of the journal.
+Environment=SKYHAND_SERVICE=1
+Restart=on-failure
+RestartSec=3
+# $XDG_RUNTIME_DIR/skyhand, the only place the service needs to write.
+RuntimeDirectory=skyhand
+RuntimeDirectoryMode=0700
+UMask=0077
+# /dev and the Wayland socket stay reachable: do not add PrivateDevices=.
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,297 @@
+"""Virtual pointer and keyboard built on uinput, with paste for text."""
+
+import asyncio
+import logging
+import string
+import time
+from collections.abc import Awaitable, Callable
+from contextlib import asynccontextmanager, suppress
+
+from evdev import AbsInfo, UInput, ecodes
+
+log = logging.getLogger(__name__)
+
+_DRAG_STEPS = 20
+_PAUSE = 0.05
+_STEP_PAUSE = 0.01
+_ABS_MAX = 65535
+_WL_COPY = ("wl-copy", "--type", "text/plain;charset=utf-8")
+_BUTTONS = {"left": ecodes.BTN_LEFT, "right": ecodes.BTN_RIGHT, "middle": ecodes.BTN_MIDDLE}
+
+
+def _key_names() -> dict[str, int]:
+    keys = {c: getattr(ecodes, f"KEY_{c.upper()}") for c in string.ascii_lowercase + string.digits}
+    keys |= {f"f{n}": getattr(ecodes, f"KEY_F{n}") for n in range(1, 13)}
+    # Guard matches names, not codes: every alias of a key that can be part of
+    # a blocked combination must be one Guard.check_keys also recognises.
+    # Power, sleep, suspend and SysRq have no name here because they are
+    # always blocked.
+    aliases = {
+        "LEFTCTRL": ("ctrl", "control", "ctl", "leftctrl", "lctrl"),
+        "RIGHTCTRL": ("rightctrl", "rctrl"),
+        "LEFTALT": ("alt", "leftalt", "lalt"),
+        "RIGHTALT": ("rightalt", "ralt", "altgr"),
+        "LEFTSHIFT": ("shift", "leftshift"),
+        "RIGHTSHIFT": ("rightshift",),
+        "LEFTMETA": ("meta", "super", "win", "leftmeta"),
+        "RIGHTMETA": ("rightmeta",),
+        "DELETE": ("delete", "del"),
+        "KPDOT": ("kpdot", "kpdecimal", "kpdelete"),
+        "BACKSPACE": ("backspace",),
+        # The PrintScreen key shares its code with SysRq.
+        "SYSRQ": ("printscreen", "print", "prtsc"),
+        "ENTER": ("enter", "return"),
+        "ESC": ("esc", "escape"),
+        "TAB": ("tab",),
+        "SPACE": ("space",),
+        "CAPSLOCK": ("capslock",),
+        "INSERT": ("insert",),
+        "HOME": ("home",),
+        "END": ("end",),
+        "PAGEUP": ("pageup",),
+        "PAGEDOWN": ("pagedown",),
+        "UP": ("up",),
+        "DOWN": ("down",),
+        "LEFT": ("left",),
+        "RIGHT": ("right",),
+        "COMPOSE": ("menu",),
+        "MINUS": ("minus", "-"),
+        "EQUAL": ("equal", "="),
+        "LEFTBRACE": ("[",),
+        "RIGHTBRACE": ("]",),
+        "BACKSLASH": ("\\",),
+        "SEMICOLON": (";",),
+        "APOSTROPHE": ("'",),
+        "GRAVE": ("`",),
+        "COMMA": (",",),
+        "DOT": (".",),
+        "SLASH": ("/",),
+    }
+    for code, spellings in aliases.items():
+        keys |= dict.fromkeys(spellings, getattr(ecodes, f"KEY_{code}"))
+    return keys
+
+
+KEY_NAMES = _key_names()
+
+
+class Aborted(Exception):
+    """The action was stopped before it finished."""
+
+
+def to_abs(v: int) -> int:
+    return round(v * _ABS_MAX / 1000)
+
+
+def key_code(name: str) -> int:
+    """Return the code for one key name, matched exactly apart from case."""
+    code = KEY_NAMES.get(name.casefold()) if isinstance(name, str) else None
+    if code is None:
+        raise ValueError(f"unknown key: {name!r}")
+    return code
+
+
+def _never() -> bool:
+    return False
+
+
+class Desktop:
+    """Mouse and keyboard actions, one at a time, never leaving keys held."""
+
+    def __init__(
+        self,
+        pointer,
+        keyboard,
+        clipboard: Callable[[str], Awaitable[None]],
+        sleep=asyncio.sleep,
+        wheel=None,
+    ):
+        self.pointer = pointer
+        self.keyboard = keyboard
+        self.wheel = pointer if wheel is None else wheel
+        self.clipboard = clipboard
+        self.sleep = sleep
+        self._held: list[tuple[object, int]] = []
+        self._position: tuple[int, int] | None = None
+        # Overlapping calls could otherwise build a blocked key combination.
+        self._lock = asyncio.Lock()
+
+    async def move(self, x: int, y: int, abort=_never) -> None:
+        async with self._action(abort):
+            await self._move(x, y, abort)
+
+    async def click(
+        self, x: int, y: int, button: str = "left", count: int = 1, abort=_never
+    ) -> None:
+        code = _BUTTONS[button]
+        async with self._action(abort):
+            await self._move(x, y, abort)
+            for _ in range(count):
+                self._down(self.pointer, code)
+                await self._pause(abort)
+                self._up(self.pointer, code)
+                await self._pause(abort)
+
+    async def drag(self, x1: int, y1: int, x2: int, y2: int, abort=_never) -> None:
+        async with self._action(abort):
+            await self._move(x1, y1, abort)
+            self._down(self.pointer, ecodes.BTN_LEFT)
+            await self._pause(abort)
+            for step in range(1, _DRAG_STEPS + 1):
+                t = step / _DRAG_STEPS
+                await self._move(
+                    round(x1 + (x2 - x1) * t), round(y1 + (y2 - y1) * t), abort, _STEP_PAUSE
+                )
+
+    async def scroll(self, x: int, y: int, dy: int, abort=_never) -> None:
+        """Scroll at a point; dy > 0 scrolls down."""
+        async with self._action(abort):
+            await self._move(x, y, abort)
+            for _ in range(abs(dy)):
+                # REL_WHEEL is positive when scrolling up.
+                self.wheel.write(ecodes.EV_REL, ecodes.REL_WHEEL, -1 if dy > 0 else 1)
+                self.wheel.syn()
+                await self._pause(abort)
+
+    async def type_text(self, text: str, abort=_never) -> None:
+        """Paste text with ctrl+v, which overwrites the clipboard."""
+        async with self._action(abort):
+            await self.clipboard(text)
+            await self._pause(abort)
+            await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort)
+
+    async def press(self, keys: list[str], abort=_never) -> None:
+        codes = [key_code(key) for key in keys]
+        async with self._action(abort):
+            await self._chord(codes, abort)
+
+    def release_all(self) -> None:
+        while self._held:
+            device, code = self._held.pop()
+            # A broken device must not stop the other keys being released.
+            try:
+                device.write(ecodes.EV_KEY, code, 0)
+                device.syn()
+            except Exception as exc:  # noqa: BLE001 - reported by type only
+                log.warning("release failed, a key may be stuck: %s", type(exc).__name__)
+
+    def close(self) -> None:
+        self.release_all()
+        for device in {id(d): d for d in (self.pointer, self.keyboard, self.wheel)}.values():
+            device.close()
+
+    @asynccontextmanager
+    async def _action(self, abort):
+        async with self._lock:
+            if abort():
+                raise Aborted
+            try:
+                yield
+            finally:
+                self.release_all()
+
+    async def _pause(self, abort, seconds: float = _PAUSE) -> None:
+        await self.sleep(seconds)
+        if abort():
+            raise Aborted
+
+    async def _move(self, x: int, y: int, abort, seconds: float = _PAUSE) -> None:
+        target = to_abs(x), to_abs(y)
+        if target == self._position:
+            # The kernel drops unchanged ABS values, which would leave the
+            # cursor wherever the real mouse put it; nudge it off first.
+            nudge = target[0] + (1 if target[0] < _ABS_MAX else -1)
+            self.pointer.write(ecodes.EV_ABS, ecodes.ABS_X, nudge)
+            self.pointer.syn()
+        self.pointer.write(ecodes.EV_ABS, ecodes.ABS_X, target[0])
+        self.pointer.write(ecodes.EV_ABS, ecodes.ABS_Y, target[1])
+        self.pointer.syn()
+        self._position = target
+        await self._pause(abort, seconds)
+
+    async def _chord(self, codes: list[int], abort) -> None:
+        for code in codes:
+            self._down(self.keyboard, code)
+        await self._pause(abort)
+        for code in reversed(codes):
+            self._up(self.keyboard, code)
+
+    def _down(self, device, code: int) -> None:
+        # Recorded first, so a failed write is still released.
+        self._held.append((device, code))
+        device.write(ecodes.EV_KEY, code, 1)
+        device.syn()
+
+    def _up(self, device, code: int) -> None:
+        device.write(ecodes.EV_KEY, code, 0)
+        device.syn()
+        with suppress(ValueError):  # release_all may have run meanwhile
+            self._held.remove((device, code))
+
+
+async def _wl_copy(text: str) -> None:
+    try:
+        process = await asyncio.create_subprocess_exec(
+            *_WL_COPY,
+            stdin=asyncio.subprocess.PIPE,
+            # wl-copy forks to keep serving; a pipe here would never close.
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+        )
+    except FileNotFoundError:
+        raise RuntimeError("wl-copy not found: sudo apt install wl-clipboard") from None
+    try:
+        await asyncio.wait_for(process.communicate(text.encode()), 5)
+    except BaseException:
+        with suppress(ProcessLookupError):
+            process.kill()
+        raise
+    if process.returncode:
+        raise RuntimeError(f"wl-copy failed with status {process.returncode}")
+
+
+class _VirtualDevice(UInput):
+    """A uinput device that is only ever written to.
+
+    evdev also opens the new /dev/input/eventN for reading. That is not
+    permitted here, nor needed, and it retries for 2 s per device.
+    """
+
+    def _find_device(self, fd: int) -> None:
+        return None
+
+
+def open_desktop() -> Desktop:
+    """Create the virtual devices. Needs write access to /dev/uinput."""
+    absinfo = AbsInfo(0, 0, _ABS_MAX, 0, 0, 0)
+    specs = (
+        (
+            "skyhand-pointer",
+            {
+                ecodes.EV_KEY: list(_BUTTONS.values()),
+                ecodes.EV_ABS: [(ecodes.ABS_X, absinfo), (ecodes.ABS_Y, absinfo)],
+            },
+        ),
+        ("skyhand-keyboard", {ecodes.EV_KEY: sorted(set(KEY_NAMES.values()))}),
+        # Separate, because libinput may ignore a wheel on an absolute device.
+        (
+            "skyhand-wheel",
+            {
+                ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL],
+                ecodes.EV_KEY: [ecodes.BTN_LEFT],
+            },
+        ),
+    )
+    devices = []
+    try:
+        for name, capabilities in specs:
+            devices.append(_VirtualDevice(capabilities, name=name))
+    except BaseException:
+        for device in devices:
+            device.close()
+        raise
+    time.sleep(0.5)  # let the compositor pick the devices up
+    pointer, keyboard, wheel = devices
+    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel)
+    desktop._position = (0, 0)  # a new device's axes start at zero
+    return desktop

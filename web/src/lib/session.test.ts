@@ -1,0 +1,517 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { FrameEncoder } from "./jpeg";
+import { SkyhandClient, takeToken } from "./session";
+import { FakeAudioContext } from "./testing";
+
+class FakeTrack {
+  readyState = "live";
+  stops = 0;
+  private listeners: (() => void)[] = [];
+  constructor(private settings: MediaTrackSettings = {}) {}
+  getSettings() {
+    return this.settings;
+  }
+  addEventListener(_type: "ended", fn: () => void) {
+    this.listeners.push(fn);
+  }
+  stop() {
+    this.stops++;
+    this.readyState = "ended";
+  }
+  /** The browser ended it: its own "stop sharing" bar, or an unplugged device. */
+  lose() {
+    this.readyState = "ended";
+    this.listeners.forEach((fn) => fn());
+  }
+}
+
+const stream = (track: FakeTrack) => ({
+  getTracks: () => [track],
+  getVideoTracks: () => [track],
+  getAudioTracks: () => [track],
+});
+
+class FakeSocket {
+  static OPEN = 1;
+  static all: FakeSocket[] = [];
+  readyState = 0;
+  bufferedAmount = 0;
+  binaryType = "blob";
+  sent: (string | ArrayBuffer)[] = [];
+  closes = 0;
+  onmessage: ((e: { data: unknown }) => void) | null = null;
+  onclose: ((e: { code: number }) => void) | null = null;
+  constructor(readonly url: string) {
+    FakeSocket.all.push(this);
+  }
+  send(data: string | ArrayBuffer) {
+    this.sent.push(data);
+  }
+  close() {
+    this.closes++;
+    this.readyState = 3;
+  }
+  open() {
+    this.readyState = 1;
+  }
+  receive(event: object | ArrayBuffer) {
+    this.readyState = 1;
+    this.onmessage?.({ data: event instanceof ArrayBuffer ? event : JSON.stringify(event) });
+  }
+  drop(code: number) {
+    this.readyState = 3;
+    this.onclose?.({ code });
+  }
+  get texts() {
+    return this.sent.filter((s) => typeof s === "string").map((s) => JSON.parse(s));
+  }
+  tagged(tag: number) {
+    return this.sent.filter((s) => typeof s !== "string" && new Uint8Array(s)[0] === tag);
+  }
+}
+
+class FakeWorklet {
+  static all: FakeWorklet[] = [];
+  port = { onmessage: null as ((e: { data: Float32Array }) => void) | null, postMessage: vi.fn() };
+  constructor() {
+    FakeWorklet.all.push(this);
+  }
+  connect(to: unknown) {
+    return to;
+  }
+  disconnect() {}
+}
+
+let screen: FakeTrack;
+let mic: FakeTrack;
+let now: number;
+let location: { hash: string; host: string; pathname: string; search: string };
+let storage: Map<string, string>;
+let devices: { getDisplayMedia: ReturnType<typeof vi.fn>; getUserMedia: ReturnType<typeof vi.fn> };
+let encoder: {
+  encode: ReturnType<typeof vi.fn<FrameEncoder["encode"]>>;
+  close: ReturnType<typeof vi.fn<FrameEncoder["close"]>>;
+};
+let video: { srcObject: unknown; videoWidth: number; videoHeight: number };
+
+beforeEach(() => {
+  FakeSocket.all = [];
+  FakeWorklet.all = [];
+  FakeAudioContext.all = [];
+  screen = new FakeTrack({ displaySurface: "monitor" });
+  mic = new FakeTrack();
+  now = 10_000;
+  location = { hash: "#tok", host: "127.0.0.1:8765", pathname: "/", search: "" };
+  storage = new Map();
+  devices = {
+    getDisplayMedia: vi.fn(async () => stream(screen)),
+    getUserMedia: vi.fn(async () => stream(mic)),
+  };
+  encoder = {
+    encode: vi.fn<FrameEncoder["encode"]>(async () => new Uint8Array([255, 216, 255]).buffer),
+    close: vi.fn<FrameEncoder["close"]>(),
+  };
+  video = {
+    srcObject: null,
+    videoWidth: 1920,
+    videoHeight: 1080,
+    ...{ play: async () => {} },
+  };
+  vi.stubGlobal("location", location);
+  vi.stubGlobal("history", {
+    state: null,
+    replaceState: (_s: unknown, _t: string, url: string) => {
+      location.hash = url.includes("#") ? url.slice(url.indexOf("#")) : "";
+    },
+  });
+  vi.stubGlobal("sessionStorage", {
+    getItem: (k: string) => storage.get(k) ?? null,
+    setItem: (k: string, v: string) => storage.set(k, v),
+  });
+  vi.stubGlobal("navigator", { mediaDevices: devices });
+  vi.stubGlobal("document", { createElement: () => video });
+  vi.stubGlobal("createImageBitmap", async () => ({ close() {} }));
+  vi.stubGlobal("WebSocket", FakeSocket);
+  vi.stubGlobal("AudioContext", FakeAudioContext);
+  vi.stubGlobal("AudioWorkletNode", FakeWorklet);
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+const make = () => new SkyhandClient(() => encoder);
+const state = (client: SkyhandClient) => client.getSnapshot().state;
+const socket = () => FakeSocket.all.at(-1)!;
+const flush = async () => {
+  for (let i = 0; i < 10; i++) await Promise.resolve();
+};
+const chunk = async (ms = 40) => {
+  now += ms;
+  FakeWorklet.all.at(-1)!.port.onmessage?.({ data: new Float32Array(1920).fill(0.5) });
+  await flush();
+};
+
+async function live() {
+  const client = make();
+  await client.start();
+  socket().receive({ type: "status", state: "connected", detail: "" });
+  return client;
+}
+
+function expectReleased() {
+  expect(screen.stops).toBeGreaterThan(0);
+  expect(mic.stops).toBeGreaterThan(0);
+  expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
+  expect(FakeSocket.all.every((s) => s.closes > 0 || s.readyState === 3)).toBe(true);
+  expect(encoder.close).toHaveBeenCalled();
+  expect(video.srcObject).toBeNull();
+  expect(vi.getTimerCount()).toBe(0);
+}
+
+describe("token", () => {
+  it("moves from the hash to sessionStorage", () => {
+    expect(takeToken()).toBe("tok");
+    expect(location.hash).toBe("");
+    expect(takeToken()).toBe("tok");
+    location.hash = "#new";
+    expect(takeToken()).toBe("new");
+  });
+
+  it("is required before anything is captured", async () => {
+    location.hash = "";
+    const client = make();
+    await client.start();
+    expect(state(client).phase).toBe("idle");
+    expect(state(client).warning).toBeTruthy();
+    expect(devices.getDisplayMedia).not.toHaveBeenCalled();
+  });
+});
+
+describe("start", () => {
+  it("asks for the screen first, then the microphone, then connects", async () => {
+    const client = make();
+    const starting = client.start();
+    void client.start(); // a double click
+    await starting;
+    expect(devices.getDisplayMedia).toHaveBeenCalledTimes(1);
+    expect(devices.getDisplayMedia.mock.invocationCallOrder[0]).toBeLessThan(
+      devices.getUserMedia.mock.invocationCallOrder[0]!,
+    );
+    expect(devices.getUserMedia).toHaveBeenCalledWith({
+      audio: { echoCancellation: true, noiseSuppression: true },
+    });
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(socket().url).toBe("ws://127.0.0.1:8765/ws?token=tok");
+    expect(state(client).phase).toBe("starting");
+    expect(client.getSnapshot().screen).not.toBeNull();
+  });
+
+  it.each(["window", "browser"])("refuses a shared %s", async (displaySurface) => {
+    screen = new FakeTrack({ displaySurface });
+    const client = make();
+    await client.start();
+    expect(state(client).phase).toBe("idle");
+    expect(state(client).warning).toContain("toàn màn hình");
+    expect(screen.stops).toBe(1);
+    expect(devices.getUserMedia).not.toHaveBeenCalled();
+    expect(FakeSocket.all).toHaveLength(0);
+    expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
+  });
+
+  it("warns when the surface is unknown", async () => {
+    screen = new FakeTrack();
+    const client = await live();
+    expect(state(client).phase).toBe("live");
+    expect(state(client).warning).toContain("toàn màn hình");
+  });
+
+  it("releases everything when the microphone is refused", async () => {
+    devices.getUserMedia.mockRejectedValue(new DOMException("no", "NotAllowedError"));
+    const client = make();
+    await expect(client.start()).resolves.toBeUndefined();
+    expect(state(client).phase).toBe("idle");
+    expect(state(client).warning).toBeTruthy();
+    expect(screen.stops).toBe(1);
+    expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
+    expect(client.getSnapshot().screen).toBeNull();
+  });
+
+  it("stops a microphone granted after end()", async () => {
+    let grant!: (s: unknown) => void;
+    devices.getUserMedia.mockReturnValue(new Promise((resolve) => (grant = resolve)));
+    const client = make();
+    const starting = client.start();
+    await flush();
+    client.end();
+    grant(stream(mic));
+    await starting;
+    expect(mic.stops).toBe(1);
+    expect(screen.stops).toBe(1);
+    expect(FakeSocket.all).toHaveLength(0);
+    expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
+  });
+});
+
+describe("media", () => {
+  it("sends nothing until the server accepts, then tagged audio", async () => {
+    const client = make();
+    await client.start();
+    socket().open();
+    await chunk();
+    expect(socket().sent).toHaveLength(0);
+    socket().receive({ type: "status", state: "connecting", detail: "" });
+    await chunk();
+    const [audio] = socket().tagged(1) as ArrayBuffer[];
+    expect(audio!.byteLength).toBe(1 + 640 * 2);
+    expect(client.micLevel()).toBeCloseTo(0.5);
+    client.end();
+    expect(client.micLevel()).toBe(0);
+  });
+
+  it("paces frames at least 1.05 s apart from the audio thread", async () => {
+    await live();
+    const sentAt: number[] = [];
+    for (let i = 0; i < 100; i++) {
+      const before = socket().tagged(2).length;
+      await chunk();
+      if (socket().tagged(2).length > before) sentAt.push(now);
+    }
+    expect(sentAt.length).toBe(4);
+    for (let i = 1; i < sentAt.length; i++) {
+      expect(sentAt[i]! - sentAt[i - 1]!).toBeGreaterThanOrEqual(1050);
+    }
+    expect(encoder.encode).toHaveBeenCalledTimes(4);
+  });
+
+  it("skips media while the socket is backed up", async () => {
+    await live();
+    socket().bufferedAmount = 256 * 1024 + 1;
+    await chunk();
+    expect(socket().sent).toHaveLength(0);
+    expect(encoder.encode).not.toHaveBeenCalled();
+  });
+
+  it("survives a failing encoder", async () => {
+    encoder.encode.mockRejectedValueOnce(new Error("boom"));
+    await live();
+    await chunk();
+    await chunk(1100);
+    expect(socket().tagged(2)).toHaveLength(1);
+  });
+
+  it("warns after 3 frames in a row fail, until one works", async () => {
+    encoder.encode.mockRejectedValue(new Error("boom"));
+    const client = await live();
+    await chunk();
+    await chunk(1100);
+    expect(state(client).warning).toBeNull();
+    await chunk(1100);
+    expect(state(client).warning).toContain("hình màn hình");
+    encoder.encode.mockResolvedValue(new Uint8Array([255, 216, 255]).buffer);
+    await chunk(1100);
+    expect(state(client).warning).toBeNull();
+  });
+
+  it("counts only failures in a row", async () => {
+    const client = await live();
+    for (let i = 0; i < 6; i++) {
+      if (i % 3 !== 2) encoder.encode.mockRejectedValueOnce(new Error("boom"));
+      await chunk(1100);
+    }
+    expect(state(client).warning).toBeNull();
+  });
+
+  it("does not encode a frame grabbed for a session that has ended", async () => {
+    let grabbed!: (bitmap: unknown) => void;
+    const close = vi.fn();
+    vi.stubGlobal("createImageBitmap", () => new Promise((resolve) => (grabbed = resolve)));
+    const client = await live();
+    await chunk();
+    client.end();
+    grabbed({ close });
+    await flush();
+    expect(encoder.encode).not.toHaveBeenCalled();
+    expect(close).toHaveBeenCalled();
+  });
+
+  it("resumes the capture context if the browser suspends it", async () => {
+    await live();
+    const audio = FakeAudioContext.all[0]!;
+    audio.state = "suspended";
+    audio.onstatechange?.();
+    expect(audio.state).toBe("running");
+  });
+
+  it("plays audio and flushes it on interrupted", async () => {
+    await live();
+    socket().receive(new Int16Array(100).buffer);
+    const output = FakeAudioContext.all.flatMap((c) => c.sources);
+    expect(output).toHaveLength(1);
+    socket().receive({ type: "interrupted" });
+    expect(output[0]!.stopped).toBe(true);
+  });
+});
+
+describe("ending", () => {
+  it("sends stop and releases everything", async () => {
+    const client = await live();
+    const worklet = FakeWorklet.all[0]!;
+    client.end();
+    client.end();
+    expect(socket().texts).toEqual([{ type: "stop" }]);
+    expect(state(client).phase).toBe("ended");
+    expect(client.getSnapshot().screen).toBeNull();
+    expect(worklet.port.postMessage).toHaveBeenCalledWith("stop");
+    expectReleased();
+    expect(socket().onmessage).toBeNull();
+    expect(worklet.port.onmessage).toBeNull();
+  });
+
+  it.each([
+    ["screen", () => screen.lose()],
+    ["microphone", () => mic.lose()],
+  ])("ends when the %s goes away", async (_, lose) => {
+    const client = await live();
+    lose();
+    expect(socket().texts).toContainEqual({ type: "stop" });
+    expect(state(client).phase).toBe("ended");
+    expect(state(client).detail).toBeTruthy();
+    expectReleased();
+  });
+
+  it("ends when the socket closes", async () => {
+    const client = await live();
+    socket().drop(1011);
+    expect(state(client).phase).toBe("ended");
+    expect(state(client).detail).toBeTruthy();
+    expectReleased();
+  });
+
+  it("ends on a fatal server error, keeping its detail", async () => {
+    const client = await live();
+    socket().receive({ type: "status", state: "error", detail: "ClientError 429" });
+    expect(state(client)).toMatchObject({ phase: "ended", status: "error" });
+    expect(state(client).detail).toBe("ClientError 429");
+    expectReleased();
+  });
+
+  it("can start again", async () => {
+    const client = await live();
+    client.end();
+    screen = new FakeTrack({ displaySurface: "monitor" });
+    mic = new FakeTrack();
+    await client.start();
+    socket().receive({ type: "status", state: "connected", detail: "" });
+    expect(state(client).phase).toBe("live");
+    await chunk();
+    expect(socket().tagged(1)).toHaveLength(1);
+    expect(FakeSocket.all).toHaveLength(2);
+  });
+});
+
+describe("refused connections", () => {
+  it("retries 1013 with backoff, then gives up", async () => {
+    const client = make();
+    await client.start();
+    for (const delay of [500, 1000, 2000, 4000, 8000]) {
+      const count = FakeSocket.all.length;
+      socket().open();
+      socket().drop(1013);
+      vi.advanceTimersByTime(delay - 1);
+      expect(FakeSocket.all).toHaveLength(count);
+      vi.advanceTimersByTime(1);
+      expect(FakeSocket.all).toHaveLength(count + 1);
+    }
+    socket().drop(1013);
+    expect(state(client).phase).toBe("ended");
+    expectReleased();
+  });
+
+  it("cancels the retry on end()", async () => {
+    const client = make();
+    await client.start();
+    socket().drop(1013);
+    client.end();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeSocket.all).toHaveLength(1);
+    expectReleased();
+  });
+
+  it("does not retry a failed handshake (1006)", async () => {
+    const client = make();
+    await client.start();
+    socket().drop(1006);
+    expect(state(client).phase).toBe("ended");
+    expect(state(client).detail).toContain("link");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+describe("controls", () => {
+  const request = { type: "confirm_request", id: "c1", name: "press_keys", args: {}, code: "5", voice: true };
+
+  it("sends arm and stop, trusting only the server about armed", async () => {
+    const client = await live();
+    client.arm();
+    expect(state(client).armed).toBe(false);
+    socket().receive({ type: "armed", value: true });
+    expect(state(client).armed).toBe(true);
+    client.stop();
+    expect(state(client).armed).toBe(false);
+    expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
+  });
+
+  it("does not send arm when already armed", async () => {
+    const client = await live();
+    socket().receive({ type: "armed", value: true });
+    client.arm();
+    expect(socket().texts).toEqual([]);
+  });
+
+  it("counts down only after a click on Allow", async () => {
+    const client = await live();
+    socket().receive(request);
+    client.confirm("other", true);
+    client.confirm("c1", true);
+    client.confirm("c1", true);
+    expect(socket().texts).toEqual([{ type: "confirm", id: "c1", allow: true }]);
+    socket().receive({ type: "confirm_closed", id: "c1", allowed: true });
+    expect(state(client).confirm?.decision).toBe("countdown");
+    client.confirm("c1", false); // only STOP can still cancel it
+    expect(socket().texts.at(-1)).toEqual({ type: "stop" });
+    expect(state(client).confirm).toBeNull();
+  });
+
+  it("denies", async () => {
+    const client = await live();
+    socket().receive(request);
+    client.confirm("c1", false);
+    expect(socket().texts).toEqual([{ type: "confirm", id: "c1", allow: false }]);
+    expect(state(client).confirm).toBeNull();
+  });
+
+  it("does not count down when the click could not be sent", async () => {
+    const client = await live();
+    socket().receive(request);
+    socket().readyState = 2;
+    client.confirm("c1", true);
+    expect(state(client).confirm?.decision).toBe("pending");
+  });
+
+  it("notifies subscribers until they leave", async () => {
+    const client = make();
+    const seen = vi.fn();
+    const leave = client.subscribe(seen);
+    await client.start();
+    expect(seen).toHaveBeenCalled();
+    leave();
+    seen.mockClear();
+    client.end();
+    expect(seen).not.toHaveBeenCalled();
+  });
+});

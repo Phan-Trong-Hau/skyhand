@@ -1,0 +1,167 @@
+# skyhand
+
+Trợ lý điều khiển máy tính bằng giọng nói, cho Pop!_OS COSMIC (Wayland), một màn hình.
+Trang web cục bộ gửi tiếng micro và hình màn hình (tối đa 1 khung/giây) tới Gemini Live;
+chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
+
+> **Dữ liệu rời khỏi máy.** Giọng nói và toàn bộ hình màn hình được gửi tới Google. Với gói
+> miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi chia sẻ màn hình, hãy
+> đóng trình quản lý mật khẩu, file `.env` và các cuộc trò chuyện riêng tư.
+
+## Cài đặt
+
+Cần [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ hoặc 24.15+ và npm.
+
+```sh
+make setup    # cài thư viện, dựng trang web, in các lệnh cần sudo
+make doctor   # kiểm tra máy đã sẵn sàng chưa (không in API key)
+```
+
+`make setup` không tự chạy `sudo`: hãy chạy `sudo apt install wl-clipboard` và luật udev dưới đây.
+
+### Quyền dùng uinput
+
+```sh
+echo 'KERNEL=="uinput", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-skyhand-uinput.rules
+sudo udevadm control --reload && sudo udevadm trigger
+```
+
+Hoặc khởi động lại máy sau lệnh đầu. **Lưu ý:** sau đó, *mọi* chương trình trong phiên đăng
+nhập của bạn đều giả lập được chuột và bàn phím, không riêng skyhand.
+
+### API key
+
+Lấy key tại <https://aistudio.google.com/apikey>, chép `.env.example` thành `.env` rồi điền
+`GEMINI_API_KEY=...`. Model mặc định là `gemini-4-live`; đổi bằng biến `GEMINI_MODEL`.
+
+### Phím tắt dừng khẩn cấp
+
+Trong cài đặt phím tắt của COSMIC, thêm phím tắt tùy chỉnh chạy:
+
+```sh
+curl -X POST http://127.0.0.1:8765/api/stop
+```
+
+## Chạy
+
+Chạy từ thư mục gốc của repo (để đọc được `.env`):
+
+```sh
+make run      # hoặc: uv run skyhand
+```
+
+Mở đúng link được in ra (có mã truy cập sau dấu `#`; đừng gửi link này cho ai), bấm
+**Bắt đầu**, cho phép micro và chia sẻ **toàn màn hình** (không chọn cửa sổ hay tab, vì
+tọa độ bấm sẽ sai; nếu trình duyệt không cho biết bạn chọn gì, trang sẽ cảnh báo và bạn tự
+kiểm tra). Khi công tắc **Cho phép điều khiển** tắt, skyhand chỉ xem và trả lời.
+
+Dừng bằng một trong các cách: nút **STOP**, phím `Esc` (khi trang skyhand đang được chọn),
+nói "dừng" hoặc "stop", hoặc phím tắt ở trên. **Khi trang báo "Đang kết nối lại", nói "dừng"
+không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc phím tắt.
+
+- **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
+- Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
+- Sau 15 thao tác mà bạn không nói gì, skyhand bị chặn cho tới khi bạn nói tiếp.
+
+### Chạy như dịch vụ (tùy chọn)
+
+`make setup` in ra lệnh cài `deploy/skyhand.service` làm dịch vụ systemd của người dùng. Khi
+đó mã truy cập không vào log: link được ghi vào `$XDG_RUNTIME_DIR/skyhand/url` (chỉ bạn đọc
+được). `make open` đợi dịch vụ tối đa 10 giây rồi mở trang qua file `open.html` cùng thư mục,
+để mã không lộ trong danh sách tiến trình; nếu trình duyệt không đọc được file đó (ví dụ bản
+Flatpak/Snap) thì tự chép link trong file `url`. Cả hai file bị xóa khi dịch vụ dừng, và mã
+đổi mỗi lần dịch vụ khởi động lại. Xem log bằng `journalctl --user -u skyhand`:
+mỗi sự kiện một dòng (trạng thái phiên, tên thao tác, kết quả, độ trễ), không có key, mã,
+tiếng, hình hay chữ đã gõ. `GET /healthz` trả `{"ok":true}`.
+
+## Duyệt thao tác rủi ro
+
+Các thao tác sau phải được bạn duyệt, do mã chương trình ép buộc chứ không phải do model tự
+giác:
+
+- phím Enter, Delete (kể cả dấu chấm ở bàn phím số), Shift+Insert;
+- mọi tổ hợp có Super/Meta;
+- mọi tổ hợp có Ctrl (kể cả Ctrl+V), trừ Ctrl cộng đúng một phím trong `C A F L T Z Y Tab`
+  và Ctrl+Shift+Tab;
+- bấm chuột giữa;
+- gõ đoạn chữ có xuống dòng hoặc ký tự điều khiển khác (trừ tab).
+
+Một số phím bị chặn hẳn, không duyệt được: SysRq, các phím nguồn/ngủ, Alt+PrintScreen, và
+Ctrl+Alt cộng Delete, Backspace hoặc F1 đến F12.
+
+Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Không trả lời trong 30
+giây là từ chối. Có hai cách duyệt:
+
+1. **Bằng giọng nói** (nên dùng, vì không làm mất focus của cửa sổ đích): nói đúng
+   "**cho phép 7**" hoặc "**đồng ý 7**" (thay 7 bằng mã đang hiện) rồi im lặng khoảng 1,5
+   giây. Nói "**không**" hoặc "**từ chối**" để từ chối. Lời nói trong lúc model đang phát
+   tiếng (và 1 giây sau đó) không duyệt được: trang sẽ nhắc bạn nói lại hoặc bấm nút. Nếu chính
+   model nói ra "cho phép" hoặc "đồng ý", yêu cầu đang mở chỉ còn duyệt được bằng nút và trang
+   bỏ câu cần nói. Đọc sai mã 2 lần thì cả phiên chỉ còn duyệt được bằng nút.
+2. **Bằng nút "Cho phép"**: bấm vào trang skyhand làm cửa sổ đích mất focus, nên sau khi bấm
+   bạn có **3 giây để bấm lại vào cửa sổ cần thao tác**. Giữ im lặng trong lúc đếm ngược:
+   nói chen vào có thể hủy thao tác.
+
+## Kiểm tra lần đầu
+
+Làm theo thứ tự này.
+
+### 1. Con trỏ
+
+```sh
+uv run python scripts/check_pointer.py
+```
+
+Con trỏ thật lần lượt tới 5 điểm (bốn điểm gần góc và điểm giữa), cách nhau 2 giây, không
+bấm gì. Kiểm tra bằng mắt là nó đến đúng chỗ.
+
+### 2. Độ chính xác khi bấm
+
+```sh
+uv run python scripts/check_grounding.py
+```
+
+Mở <http://127.0.0.1:8766/> trong một cửa sổ riêng, nhấn F11. Trong skyhand (đã bật điều
+khiển) nói: "Bấm lần lượt các nút từ 1 đến 10". Đừng tự bấm vào trang: mỗi cú bấm được tính
+là một lượt. **Đạt khi đúng ít nhất 8/10.**
+
+### 3. Duyệt bằng giọng nói
+
+Mở một trình soạn văn bản trống, đặt cạnh cửa sổ skyhand sao cho đọc được mã mà trình soạn
+vẫn đang được chọn. Bật điều khiển, nói "Nhấn phím Enter", rồi nói "cho phép <mã>". Con trỏ
+phải xuống dòng.
+
+**Điểm chưa kiểm chứng:** nếu Gemini hủy lệnh đang chờ ngay khi bạn bắt đầu nói (bảng duyệt
+biến mất và thao tác bị từ chối), thì **duyệt bằng giọng nói sẽ không dùng được, chỉ còn
+nút**.
+
+## Rủi ro còn lại
+
+skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi bật điều khiển.
+
+- **Model nhìn thấy màn hình, kể cả mã duyệt.** Mã chỉ chống việc duyệt nhầm do lời nói đến
+  muộn hoặc vô tình, không chống được một model biết mã rồi phát ra câu duyệt qua loa.
+- **Không phải thao tác nguy hiểm nào cũng bị hỏi.** Bấm chuột trái hoặc phím Space lên nút
+  "Gửi", "Xóa", "Thanh toán" trên màn hình thì không ai hỏi. Tổ hợp Alt (ví dụ Alt+F4),
+  chuột phải, kéo thả, cuộn và gõ chữ không xuống dòng cũng vậy.
+- **Tiếng vọng từ loa.** Micro có thể thu lại giọng model. Ngoài việc ảnh hưởng tới duyệt
+  bằng giọng nói, tiếng vọng được tính là lời bạn nói nên đặt lại giới hạn 15 thao tác. Hãy
+  đeo tai nghe.
+- **Prompt injection chỉ được giảm bớt, không bị loại trừ.** Chữ trên màn hình (trang web,
+  email, tài liệu) có thể xúi model làm việc bạn không yêu cầu.
+- **Chương trình khác trên máy** chạy dưới tài khoản của bạn đã nằm ngoài phạm vi bảo vệ.
+
+## Phát triển
+
+```sh
+make dev      # dựng lại trang khi sửa (tải lại tab); sửa Python thì chạy lại
+make lint test build
+```
+
+Kiểm tra lỗ hổng trong thư viện:
+
+```sh
+cd web && npm audit --audit-level=high && cd ..
+uv export --no-hashes --no-emit-project --all-groups -q > requirements.audit.txt
+uvx pip-audit -r requirements.audit.txt; rm requirements.audit.txt
+```

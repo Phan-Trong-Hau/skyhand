@@ -1,0 +1,57 @@
+/** Vietnamese words for the model's tools. Arguments are unchecked model output. */
+
+type Args = Record<string, unknown>;
+
+const LABELS = new Map([
+  ["move", "Di chuột"],
+  ["drag", "Kéo thả"],
+  ["type_text", "Gõ chữ"],
+  ["press_keys", "Nhấn phím"],
+]);
+const BUTTONS = new Map<unknown, string>([
+  ["right", " phải"],
+  ["middle", " giữa"],
+]);
+
+export const LIMIT_ERROR = "action limit reached, ask the user";
+
+const ERRORS = new Map([
+  ["control is off", "Điều khiển đang tắt"],
+  ["user did not approve", "Bạn chưa cho phép"],
+  ["stopped", "Đã dừng"],
+  ["busy", "Đang bận, thao tác bị bỏ qua"],
+  ["blocked key combination", "Tổ hợp phím bị chặn"],
+  [LIMIT_ERROR, "Hết lượt thao tác"],
+]);
+
+export function actionLabel(name: string, args: Args): string {
+  if (name === "click") {
+    const button = BUTTONS.get(args.button);
+    const verb = args.count === 2 ? "Bấm đúp" : "Bấm";
+    if (button) return `${verb} chuột${button}`;
+    return args.count === 2 ? verb : `${verb} chuột`;
+  }
+  if (name === "scroll") return Number(args.dy) < 0 ? "Cuộn lên" : "Cuộn xuống";
+  return LABELS.get(name) ?? name;
+}
+
+export function coordinates({ x, y, x1, y1, x2, y2 }: Args): string | null {
+  const numbers = (...values: unknown[]) => values.every((value) => typeof value === "number");
+  if (numbers(x, y)) return `${x}, ${y}`;
+  if (numbers(x1, y1, x2, y2)) return `${x1}, ${y1} → ${x2}, ${y2}`;
+  return null;
+}
+
+export function errorText(error: string): string {
+  return ERRORS.get(error) ?? error;
+}
+
+/** What to do about a session error, when we know. */
+export function errorHint(detail: string): string | null {
+  if (detail.includes("RESOURCE_EXHAUSTED"))
+    return "Đã hết hạn mức miễn phí của Gemini. Hãy thử lại sau.";
+  if (/API key|PERMISSION_DENIED|UNAUTHENTICATED/.test(detail))
+    return "Gemini từ chối khoá API. Hãy kiểm tra GEMINI_API_KEY.";
+  if (detail.includes("NOT_FOUND")) return "Không tìm thấy model. Hãy kiểm tra GEMINI_MODEL.";
+  return null;
+}

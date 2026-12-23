@@ -48,7 +48,9 @@ The browser does the media work because it already provides echo cancellation an
 Wayland screen-share portal. The API key stays on the server.
 
 The UI is React + TypeScript + Tailwind + shadcn/ui + Motion, built to static files that
-the Python server serves. **(assumption)**: dark theme, Vietnamese copy, an audio-reactive orb.
+the Python server serves. It should feel like a native macOS app (owner's request), in light and dark, with Vietnamese copy
+and an audio-reactive orb **(assumption)**. Fast and smooth, well tested, with performance budgets
+and security requirements as listed in the plan (owner's request).
 
 ## Safety
 - Server binds to 127.0.0.1 only; WebSocket requires a per-run token and a matching Origin.

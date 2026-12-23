@@ -1,0 +1,28 @@
+import pytest
+from fakes import FakeDevice
+
+from skyhand.input import Desktop
+
+
+class Rig:
+    """A Desktop on fake devices; set `hook` to act during a sleep."""
+
+    def __init__(self):
+        self.log = []
+        self.ptr, self.kbd, self.wheel = (FakeDevice(self.log) for _ in range(3))
+        self.clip: list[str] = []
+        self.sleeps: list[float] = []
+        self.hook = lambda: None
+        self.desktop = Desktop(self.ptr, self.kbd, self.copy, sleep=self.sleep, wheel=self.wheel)
+
+    async def copy(self, text):
+        self.clip.append(text)
+
+    async def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.hook()
+
+
+@pytest.fixture
+def rig():
+    return Rig()

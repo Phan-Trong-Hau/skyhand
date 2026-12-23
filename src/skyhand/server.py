@@ -1,0 +1,336 @@
+"""The local web server between the browser and the live bridge.
+
+Any web page can send requests to 127.0.0.1, so nothing is trusted by being
+local: the Host must name this server (against DNS rebinding), and the socket
+also needs our Origin and the per-process token.
+"""
+
+import asyncio
+import json
+import logging
+import secrets
+from collections import deque
+from collections.abc import Awaitable, Callable
+from contextlib import suppress
+from pathlib import Path
+
+from fastapi import FastAPI, Request, WebSocket
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
+
+from . import protocol
+from .config import Settings
+from .live import LiveBridge
+from .safety import Guard
+
+log = logging.getLogger(__name__)
+
+MAX_MESSAGE = 1 << 20
+_MAX_CONTROL = 4096  # characters; control messages are tiny
+_MAX_AUDIO = 32_000  # bytes: one second of 16 kHz PCM; the page sends ~40 ms
+_JPEG_MAGIC = b"\xff\xd8\xff"
+_AUDIO_TAG, _FRAME_TAG = 1, 2
+_MAX_QUEUE = 200
+_SEND_TIMEOUT = 10
+_CLOSE_TIMEOUT = 1
+_TEARDOWN_TIMEOUT = 15
+
+_POLICY_VIOLATION, _TOO_BIG, _INTERNAL_ERROR, _TRY_LATER = 1008, 1009, 1011, 1013
+
+_PLACEHOLDER = (
+    "<!doctype html><meta charset=utf-8><title>skyhand</title>"
+    "<p>The web page is not built yet: run <code>npm run build</code> in "
+    "<code>web/</code>, then restart skyhand.</p>"
+)
+
+Emit = Callable[[dict | bytes], Awaitable[None]]
+
+
+def _security_headers(port: int) -> list[tuple[bytes, bytes]]:
+    policy = (
+        "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: blob:; "
+        f"connect-src 'self' ws://127.0.0.1:{port} ws://localhost:{port}; "
+        "frame-ancestors 'none'; object-src 'none'; base-uri 'none'; "
+        "worker-src 'self' blob:"
+    )
+    return [
+        (b"content-security-policy", policy.encode()),
+        (b"x-content-type-options", b"nosniff"),
+        (b"referrer-policy", b"no-referrer"),
+        (b"x-frame-options", b"DENY"),
+    ]
+
+
+def _only(values: list[str], allowed: set[str]) -> bool:
+    """Exactly one value, and an allowed one; repeated headers are refused."""
+    return len(values) == 1 and values[0] in allowed
+
+
+class _Gate:
+    """Checks the Host of every request and adds the security headers."""
+
+    def __init__(self, app, port: int):
+        self.app = app
+        self.hosts = {f"127.0.0.1:{port}".encode(), f"localhost:{port}".encode()}
+        self.headers = _security_headers(port)
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] not in ("http", "websocket"):
+            return await self.app(scope, receive, send)
+        hosts = [value for name, value in scope["headers"] if name == b"host"]
+        allowed = len(hosts) == 1 and hosts[0] in self.hosts
+        if scope["type"] == "websocket":
+            if allowed:
+                return await self.app(scope, receive, send)
+            return await send({"type": "websocket.close", "code": _POLICY_VIOLATION, "reason": ""})
+
+        async def add_headers(message):
+            if message["type"] == "http.response.start":
+                message = {**message, "headers": [*message.get("headers", []), *self.headers]}
+            await send(message)
+
+        app = self.app if allowed else PlainTextResponse("bad host", status_code=400)
+        await app(scope, receive, add_headers)
+
+
+class _Client:
+    """One connected page and the messages waiting to be sent to it."""
+
+    def __init__(self, guard: Guard):
+        self.guard = guard
+        self.outbox: deque[str | bytes] = deque()
+        self.ready = asyncio.Event()
+        self.failed = asyncio.Event()  # it cannot keep up; drop the connection
+        self.closed = False
+
+    async def emit(self, item: dict | bytes) -> None:
+        """What the bridge calls. It never waits for the browser."""
+        self.push(item)
+
+    def push(self, item: dict | bytes) -> None:
+        if self.closed:
+            return
+        if not isinstance(item, bytes):
+            item = json.dumps(item)
+        if len(self.outbox) >= _MAX_QUEUE:
+            oldest = next((n for n, old in enumerate(self.outbox) if isinstance(old, bytes)), None)
+            if oldest is not None:
+                del self.outbox[oldest]
+            elif isinstance(item, bytes):
+                return
+            else:  # events may not be lost, so the page can no longer be trusted
+                self.fail()
+                return
+        self.outbox.append(item)
+        self.ready.set()
+
+    def fail(self) -> None:
+        self.closed = True
+        self.outbox.clear()
+        self.guard.stop()  # at once: the teardown may not run for a while
+        self.failed.set()
+
+    async def send_from(self, socket: WebSocket) -> None:
+        while True:
+            await self.ready.wait()
+            self.ready.clear()
+            while self.outbox:
+                item = self.outbox.popleft()
+                send = socket.send_bytes if isinstance(item, bytes) else socket.send_text
+                async with asyncio.timeout(_SEND_TIMEOUT):
+                    await send(item)
+
+
+def _size(text: str) -> int:
+    if len(text) > MAX_MESSAGE:
+        return len(text)
+    return len(text.encode("utf-8", "surrogatepass"))
+
+
+async def _receive_from(
+    socket: WebSocket, client: _Client, bridge: LiveBridge, guard: Guard, runner: asyncio.Task
+) -> int | None:
+    """Handle the page's messages; return the code to close with, if any."""
+    while not client.failed.is_set():
+        message = await socket.receive()
+        if message["type"] == "websocket.disconnect":
+            return None
+        data, text = message.get("bytes"), message.get("text")
+        if data is not None:
+            if len(data) > MAX_MESSAGE:
+                return _TOO_BIG
+            await _handle_media(data, bridge)
+        elif text is not None:
+            if _size(text) > MAX_MESSAGE:
+                return _TOO_BIG
+            _handle_control(text, client, bridge, guard, runner)
+    return _INTERNAL_ERROR
+
+
+async def _handle_media(data: bytes, bridge: LiveBridge) -> None:
+    if not data:
+        return
+    tag, payload = data[0], data[1:]
+    if tag == _AUDIO_TAG:
+        if payload and len(payload) <= _MAX_AUDIO and len(payload) % 2 == 0:  # s16le
+            await bridge.audio(payload)
+    elif tag == _FRAME_TAG and payload.startswith(_JPEG_MAGIC):
+        await bridge.frame(payload)
+
+
+def _handle_control(
+    text: str, client: _Client, bridge: LiveBridge, guard: Guard, runner: asyncio.Task
+) -> None:
+    if len(text) > _MAX_CONTROL:
+        return
+    try:
+        message = json.loads(text)
+    except (ValueError, RecursionError):
+        return
+    if not isinstance(message, dict):
+        return
+    kind, fields = message.get("type"), set(message)
+    if kind == "stop":  # always honoured: it only takes control away
+        guard.stop()
+        client.push(protocol.armed(guard.armed))
+    elif kind == "arm" and fields == {"type"}:
+        if not (runner.done() or client.closed):  # nothing is left to control then
+            guard.arm()
+        client.push(protocol.armed(guard.armed))
+    elif (
+        kind == "confirm"
+        and fields == {"type", "id", "allow"}
+        and isinstance(message["id"], str)
+        and isinstance(message["allow"], bool)
+    ):
+        bridge.confirm(message["id"], message["allow"])
+
+
+async def _run_bridge(bridge: LiveBridge, client: _Client, guard: Guard) -> None:
+    try:
+        await bridge.run()
+    except Exception as exc:  # noqa: BLE001 - the message may hold secrets
+        log.error("bridge failed: %s", type(exc).__name__)
+        client.push(protocol.status("error", type(exc).__name__))
+    if not client.closed:
+        guard.stop()
+        client.push(protocol.armed(False))
+
+
+async def _serve_client(
+    socket: WebSocket, client: _Client, guard: Guard, bridge_factory: Callable[[Emit], LiveBridge]
+) -> None:
+    bridge = runner = None
+    tasks: list[asyncio.Task] = []
+    code: int | None = _INTERNAL_ERROR
+    try:
+        await socket.accept()
+        bridge = bridge_factory(client.emit)
+        runner = asyncio.create_task(_run_bridge(bridge, client, guard))
+        receiver = asyncio.create_task(_receive_from(socket, client, bridge, guard, runner))
+        tasks = [
+            receiver,
+            asyncio.create_task(client.send_from(socket)),
+            asyncio.create_task(client.failed.wait()),
+        ]
+        done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        for task in done:
+            if error := task.exception():
+                log.warning("connection lost: %s", type(error).__name__)
+        if receiver in done and not receiver.exception():
+            code = receiver.result()
+    except Exception as exc:  # noqa: BLE001 - reported by type only
+        log.error("connection failed: %s", type(exc).__name__)
+    finally:
+        # Disarm first: everything below may wait, or be cancelled.
+        client.closed = True
+        guard.stop()
+        for task in tasks:
+            task.cancel()
+        if bridge:
+            await _close_bridge(bridge, runner)
+        # Collected, or asyncio would log a late error with its message.
+        await asyncio.gather(*tasks, return_exceptions=True)
+        if code is not None:
+            with suppress(Exception):  # the page may already be gone
+                async with asyncio.timeout(_CLOSE_TIMEOUT):
+                    await socket.close(code)
+
+
+async def _close_bridge(bridge: LiveBridge, runner: asyncio.Task | None) -> None:
+    closing = asyncio.create_task(bridge.close())
+    waiting = [closing, runner] if runner else [closing]
+    _, pending = await asyncio.wait(waiting, timeout=_TEARDOWN_TIMEOUT)
+    if pending:
+        log.error("bridge teardown abandoned after %s s", _TEARDOWN_TIMEOUT)
+    if closing.done() and (error := closing.exception()):
+        log.error("bridge close failed: %s", type(error).__name__)
+    for task in waiting:
+        task.cancel()
+
+
+def create_app(
+    settings: Settings,
+    guard: Guard,
+    bridge_factory: Callable[[Emit], LiveBridge],
+    token: str,
+    static_dir: Path | None,
+) -> FastAPI:
+    if not token:
+        raise ValueError("the token must not be empty")
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    app.add_middleware(_Gate, port=settings.port)
+    origins = {f"http://127.0.0.1:{settings.port}", f"http://localhost:{settings.port}"}
+    current: _Client | None = None
+
+    def authorised(socket: WebSocket) -> bool:
+        given = socket.query_params.getlist("token")
+        return (
+            _only(socket.headers.getlist("origin"), origins)
+            and len(given) == 1
+            # as bytes: compare_digest refuses non-ASCII strings
+            and secrets.compare_digest(given[0].encode(), token.encode())
+        )
+
+    @app.websocket("/ws")
+    async def connect(socket: WebSocket) -> None:
+        nonlocal current
+        if not authorised(socket):
+            await socket.close(_POLICY_VIOLATION)  # before accept: no upgrade
+            return
+        if current is not None:
+            await socket.accept()  # otherwise the page cannot see the code
+            await socket.close(_TRY_LATER)
+            return
+        current = client = _Client(guard)  # no await since the check
+        try:
+            await _serve_client(socket, client, guard, bridge_factory)
+        finally:
+            current = None
+
+    @app.get("/healthz")
+    async def health() -> dict:
+        return {"ok": True}
+
+    @app.post("/api/stop", response_model=None)
+    async def stop(request: Request) -> dict | JSONResponse:
+        # No token, so a keyboard shortcut can call it. Browsers always send an
+        # Origin on a POST, which keeps other sites from calling it.
+        given = request.headers.getlist("origin")
+        if given and not _only(given, origins):
+            return JSONResponse({"ok": False}, status_code=403)
+        guard.stop()
+        if current is not None:
+            current.push(protocol.armed(False))
+        return {"ok": True}
+
+    if static_dir is not None and (static_dir / "index.html").is_file():
+        app.mount("/", StaticFiles(directory=static_dir, html=True))
+    else:
+
+        @app.get("/")
+        async def placeholder() -> HTMLResponse:
+            return HTMLResponse(_PLACEHOLDER)
+
+    return app
