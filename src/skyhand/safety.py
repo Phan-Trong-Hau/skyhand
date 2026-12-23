@@ -33,8 +33,14 @@ class Guard:
         self._used = 0
 
     def arm(self) -> None:
-        self.armed = True
-        self._used = 0
+        """Turn control on; a no-op when it already is.
+
+        The model moves the mouse, so it can click the page's switch: that must
+        not give it a new action budget.
+        """
+        if not self.armed:
+            self.armed = True
+            self._used = 0
 
     def stop(self) -> None:
         self.armed = False

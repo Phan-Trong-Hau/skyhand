@@ -708,3 +708,12 @@ async def test_a_dropped_client_cannot_rearm():
     server._handle_control('{"type":"arm"}', queue, FakeBridge(queue.emit), guard, runner)
     runner.cancel()
     assert not guard.armed
+
+
+def test_repeated_arm_does_not_reset_the_budget(app_rig, client):
+    with ws(client) as sock:
+        arm(sock)
+        while app_rig.guard.check_action() is None:
+            pass
+        arm(sock)
+        assert app_rig.guard.check_action() == "action limit reached, ask the user"
