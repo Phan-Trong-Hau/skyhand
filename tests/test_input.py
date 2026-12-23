@@ -1,4 +1,5 @@
 import asyncio
+import logging
 
 import evdev
 import pytest
@@ -254,6 +255,22 @@ async def test_failed_write_still_releases_the_rest(rig):
     with pytest.raises(OSError):
         await rig.desktop.press(["ctrl", "a"])
     assert (ecodes.EV_KEY, ecodes.KEY_LEFTCTRL, 0) in rig.kbd.events
+
+
+def test_failed_release_is_logged_by_type_only(rig, caplog):
+    caplog.set_level(logging.DEBUG)
+    rig.desktop._down(rig.kbd, ecodes.KEY_A)
+    rig.desktop._down(rig.ptr, ecodes.BTN_LEFT)
+
+    def broken(*_):
+        raise OSError("secretdetail")
+
+    rig.ptr.write = broken
+    rig.desktop.release_all()
+    assert names(rig.kbd.events)[-1] == "KEY_A:0"
+    (record,) = caplog.records
+    assert record.levelno == logging.WARNING and "OSError" in record.getMessage()
+    assert "secretdetail" not in caplog.text
 
 
 async def test_concurrent_actions_do_not_combine_keys(rig):

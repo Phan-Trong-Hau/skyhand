@@ -1,12 +1,15 @@
 """Virtual pointer and keyboard built on uinput, with paste for text."""
 
 import asyncio
+import logging
 import string
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 
 from evdev import ecodes
+
+log = logging.getLogger(__name__)
 
 _DRAG_STEPS = 20
 _PAUSE = 0.05
@@ -166,9 +169,11 @@ class Desktop:
         while self._held:
             device, code = self._held.pop()
             # A broken device must not stop the other keys being released.
-            with suppress(Exception):
+            try:
                 device.write(ecodes.EV_KEY, code, 0)
                 device.syn()
+            except Exception as exc:  # noqa: BLE001 - reported by type only
+                log.warning("release failed, a key may be stuck: %s", type(exc).__name__)
 
     def close(self) -> None:
         self.release_all()
