@@ -58,6 +58,7 @@ const SCENES = {
   armed: ARMED,
   confirm: [...ARMED, ask()],
   button: [...ARMED, ask(false)],
+  reconnecting: [...ARMED, { type: "status", state: "reconnecting", detail: "" }],
   long: [...ARMED, ask(true, `echo xong${"\n".repeat(60)}rm -rf ~\n`)],
   limit: [...ARMED, act("click", { x: 88, y: 41 }, LIMIT)],
   ended: [...ARMED, { type: "ended", detail: "Đã ngừng chia sẻ màn hình." }],

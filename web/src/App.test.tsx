@@ -283,6 +283,13 @@ test("the spoken phrase shows only while voice can approve", () => {
   expect(sheet().textContent).toMatch(/Chỉ nút/);
 });
 
+test("reconnecting says that a spoken stop does nothing and what does", () => {
+  show({ status: "reconnecting", armed: true });
+  const text = screen.getByRole("region", { name: "Trạng thái" }).textContent;
+  expect(text).toMatch(/“dừng” không có tác dụng/);
+  expect(text).toMatch(/STOP.*Esc.*phím tắt/);
+});
+
 test("after Allow it counts down, points at the target window and can be cancelled", () => {
   show({ armed: true, confirm: { ...request, decision: "countdown" } });
   expect(within(sheet()).queryByRole("button", { name: /^Cho phép/ })).toBeNull();

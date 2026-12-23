@@ -110,7 +110,12 @@ function describe(
     return { title: "Có lỗi", text: errorHint(detail) ?? "Gemini báo lỗi.", detail };
   }
   if (status === "reconnecting") {
-    return { title: "Đang kết nối lại…", text: "Phiên sẽ tiếp tục khi có mạng.", detail };
+    return {
+      title: "Đang kết nối lại…",
+      // Nothing is listening: speech is only understood through the connection.
+      text: "Lúc này nói “dừng” không có tác dụng. Để dừng, dùng nút STOP, phím Esc hoặc phím tắt.",
+      detail,
+    };
   }
   if (status !== "connected") return { title: "Đang kết nối…", text: "Sắp nói được rồi." };
   if (confirm) return { title: "Chờ bạn cho phép", text: "Chưa có gì được thực hiện." };

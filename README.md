@@ -56,7 +56,8 @@ tọa độ bấm sẽ sai; nếu trình duyệt không cho biết bạn chọn 
 kiểm tra). Khi công tắc **Cho phép điều khiển** tắt, skyhand chỉ xem và trả lời.
 
 Dừng bằng một trong các cách: nút **STOP**, phím `Esc` (khi trang skyhand đang được chọn),
-nói "dừng" hoặc "stop", hoặc phím tắt ở trên.
+nói "dừng" hoặc "stop", hoặc phím tắt ở trên. **Khi trang báo "Đang kết nối lại", nói "dừng"
+không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc phím tắt.
 
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
