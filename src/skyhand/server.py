@@ -83,8 +83,7 @@ class _Gate:
         if scope["type"] == "websocket":
             if allowed:
                 return await self.app(scope, receive, send)
-            return await send({"type": "websocket.close", "code": _POLICY_VIOLATION,
-                               "reason": ""})
+            return await send({"type": "websocket.close", "code": _POLICY_VIOLATION, "reason": ""})
 
         async def add_headers(message):
             if message["type"] == "http.response.start":
@@ -149,8 +148,9 @@ def _size(text: str) -> int:
     return len(text.encode("utf-8", "surrogatepass"))
 
 
-async def _receive_from(socket: WebSocket, client: _Client, bridge: LiveBridge,
-                        guard: Guard, runner: asyncio.Task) -> int | None:
+async def _receive_from(
+    socket: WebSocket, client: _Client, bridge: LiveBridge, guard: Guard, runner: asyncio.Task
+) -> int | None:
     """Handle the page's messages; return the code to close with, if any."""
     while not client.failed.is_set():
         message = await socket.receive()
@@ -179,8 +179,9 @@ async def _handle_media(data: bytes, bridge: LiveBridge) -> None:
         await bridge.frame(payload)
 
 
-def _handle_control(text: str, client: _Client, bridge: LiveBridge, guard: Guard,
-                    runner: asyncio.Task) -> None:
+def _handle_control(
+    text: str, client: _Client, bridge: LiveBridge, guard: Guard, runner: asyncio.Task
+) -> None:
     if len(text) > _MAX_CONTROL:
         return
     try:
@@ -197,15 +198,19 @@ def _handle_control(text: str, client: _Client, bridge: LiveBridge, guard: Guard
         if not (runner.done() or client.closed):  # nothing is left to control then
             guard.arm()
         client.push(protocol.armed(guard.armed))
-    elif (kind == "confirm" and fields == {"type", "id", "allow"}
-            and isinstance(message["id"], str) and isinstance(message["allow"], bool)):
+    elif (
+        kind == "confirm"
+        and fields == {"type", "id", "allow"}
+        and isinstance(message["id"], str)
+        and isinstance(message["allow"], bool)
+    ):
         bridge.confirm(message["id"], message["allow"])
 
 
 async def _run_bridge(bridge: LiveBridge, client: _Client, guard: Guard) -> None:
     try:
         await bridge.run()
-    except Exception as exc:  # the message may hold secrets
+    except Exception as exc:  # noqa: BLE001 - the message may hold secrets
         log.error("bridge failed: %s", type(exc).__name__)
         client.push(protocol.status("error", type(exc).__name__))
     if not client.closed:
@@ -213,8 +218,9 @@ async def _run_bridge(bridge: LiveBridge, client: _Client, guard: Guard) -> None
         client.push(protocol.armed(False))
 
 
-async def _serve_client(socket: WebSocket, client: _Client, guard: Guard,
-                        bridge_factory: Callable[[Emit], LiveBridge]) -> None:
+async def _serve_client(
+    socket: WebSocket, client: _Client, guard: Guard, bridge_factory: Callable[[Emit], LiveBridge]
+) -> None:
     bridge = runner = None
     tasks: list[asyncio.Task] = []
     code: int | None = _INTERNAL_ERROR
@@ -223,16 +229,18 @@ async def _serve_client(socket: WebSocket, client: _Client, guard: Guard,
         bridge = bridge_factory(client.emit)
         runner = asyncio.create_task(_run_bridge(bridge, client, guard))
         receiver = asyncio.create_task(_receive_from(socket, client, bridge, guard, runner))
-        tasks = [receiver,
-                 asyncio.create_task(client.send_from(socket)),
-                 asyncio.create_task(client.failed.wait())]
+        tasks = [
+            receiver,
+            asyncio.create_task(client.send_from(socket)),
+            asyncio.create_task(client.failed.wait()),
+        ]
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             if error := task.exception():
                 log.warning("connection lost: %s", type(error).__name__)
         if receiver in done and not receiver.exception():
             code = receiver.result()
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - reported by type only
         log.error("connection failed: %s", type(exc).__name__)
     finally:
         # Disarm first: everything below may wait, or be cancelled.
@@ -260,9 +268,13 @@ async def _close_bridge(bridge: LiveBridge, runner: asyncio.Task | None) -> None
         task.cancel()
 
 
-def create_app(settings: Settings, guard: Guard,
-               bridge_factory: Callable[[Emit], LiveBridge], token: str,
-               static_dir: Path | None) -> FastAPI:
+def create_app(
+    settings: Settings,
+    guard: Guard,
+    bridge_factory: Callable[[Emit], LiveBridge],
+    token: str,
+    static_dir: Path | None,
+) -> FastAPI:
     if not token:
         raise ValueError("the token must not be empty")
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -272,9 +284,12 @@ def create_app(settings: Settings, guard: Guard,
 
     def authorised(socket: WebSocket) -> bool:
         given = socket.query_params.getlist("token")
-        return (_only(socket.headers.getlist("origin"), origins) and len(given) == 1
-                # as bytes: compare_digest refuses non-ASCII strings
-                and secrets.compare_digest(given[0].encode(), token.encode()))
+        return (
+            _only(socket.headers.getlist("origin"), origins)
+            and len(given) == 1
+            # as bytes: compare_digest refuses non-ASCII strings
+            and secrets.compare_digest(given[0].encode(), token.encode())
+        )
 
     @app.websocket("/ws")
     async def connect(socket: WebSocket) -> None:
@@ -307,6 +322,7 @@ def create_app(settings: Settings, guard: Guard,
     if static_dir is not None and (static_dir / "index.html").is_file():
         app.mount("/", StaticFiles(directory=static_dir, html=True))
     else:
+
         @app.get("/")
         async def placeholder() -> HTMLResponse:
             return HTMLResponse(_PLACEHOLDER)

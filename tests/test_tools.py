@@ -17,52 +17,68 @@ def guard():
     return g
 
 
-@pytest.mark.parametrize("name,args", [
-    ("move", {"x": 1, "y": 2}),
-    ("click", {"x": 1, "y": 2}),
-    ("click", {"x": 0, "y": 1000, "button": "right", "count": 2}),
-    ("drag", {"x1": 0, "y1": 0, "x2": 900, "y2": 900}),
-    ("scroll", {"x": 1, "y": 2, "dy": -10}),
-    ("type_text", {"text": "x" * 2000}),
-    ("press_keys", {"keys": ["ctrl", "shift", "v"]}),
-])
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        ("move", {"x": 1, "y": 2}),
+        ("click", {"x": 1, "y": 2}),
+        ("click", {"x": 0, "y": 1000, "button": "right", "count": 2}),
+        ("drag", {"x1": 0, "y1": 0, "x2": 900, "y2": 900}),
+        ("scroll", {"x": 1, "y": 2, "dy": -10}),
+        ("type_text", {"text": "x" * 2000}),
+        ("press_keys", {"keys": ["ctrl", "shift", "v"]}),
+    ],
+)
 async def test_good_calls(rig, guard, name, args):
     assert await dispatch(name, args, rig.desktop, guard) == OK
     assert rig.log and rig.sleeps[-1] == 1.0
 
 
-@pytest.mark.parametrize("args", [
-    None, {}, {"x": 1001, "y": 0}, {"x": -1, "y": 0}, {"x": "5", "y": 0},
-    {"x": True, "y": 0}, {"x": 1.5, "y": 0}, "x=1", [1, 2],
-])
+@pytest.mark.parametrize(
+    "args",
+    [
+        None,
+        {},
+        {"x": 1001, "y": 0},
+        {"x": -1, "y": 0},
+        {"x": "5", "y": 0},
+        {"x": True, "y": 0},
+        {"x": 1.5, "y": 0},
+        "x=1",
+        [1, 2],
+    ],
+)
 async def test_bad_args_move_nothing(rig, guard, args):
     assert "error" in await dispatch("click", args, rig.desktop, guard)
     assert rig.ptr.events == []
 
 
-@pytest.mark.parametrize("name,args", [
-    ("click", {"x": 1, "y": 1, "button": "side"}),
-    ("click", {"x": 1, "y": 1, "button": ["left"]}),
-    ("click", {"x": 1, "y": 1, "count": 3}),
-    ("click", {"x": 1, "y": 1, "count": 0}),
-    ("click", {"x": 1, "y": 1, "count": True}),
-    ("drag", {"x1": 0, "y1": 0, "x2": 1001, "y2": 0}),
-    ("scroll", {"x": 1, "y": 1, "dy": 11}),
-    ("scroll", {"x": 1, "y": 1}),
-    ("type_text", {}),
-    ("type_text", {"text": 5}),
-    ("type_text", {"text": ""}),
-    ("type_text", {"text": "x" * 2001}),
-    ("type_text", {"text": "\ud800"}),
-    ("press_keys", {}),
-    ("press_keys", {"keys": "ctrl"}),
-    ("press_keys", {"keys": []}),
-    ("press_keys", {"keys": ["a"] * 5}),
-    ("press_keys", {"keys": [1]}),
-    ("press_keys", {"keys": ["a", None]}),
-    ("press_keys", {"keys": ["hyperspace"]}),
-    ("press_keys", {"keys": ["ctrl+c"]}),
-])
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        ("click", {"x": 1, "y": 1, "button": "side"}),
+        ("click", {"x": 1, "y": 1, "button": ["left"]}),
+        ("click", {"x": 1, "y": 1, "count": 3}),
+        ("click", {"x": 1, "y": 1, "count": 0}),
+        ("click", {"x": 1, "y": 1, "count": True}),
+        ("drag", {"x1": 0, "y1": 0, "x2": 1001, "y2": 0}),
+        ("scroll", {"x": 1, "y": 1, "dy": 11}),
+        ("scroll", {"x": 1, "y": 1}),
+        ("type_text", {}),
+        ("type_text", {"text": 5}),
+        ("type_text", {"text": ""}),
+        ("type_text", {"text": "x" * 2001}),
+        ("type_text", {"text": "\ud800"}),
+        ("press_keys", {}),
+        ("press_keys", {"keys": "ctrl"}),
+        ("press_keys", {"keys": []}),
+        ("press_keys", {"keys": ["a"] * 5}),
+        ("press_keys", {"keys": [1]}),
+        ("press_keys", {"keys": ["a", None]}),
+        ("press_keys", {"keys": ["hyperspace"]}),
+        ("press_keys", {"keys": ["ctrl+c"]}),
+    ],
+)
 async def test_invalid_calls_emit_nothing(rig, guard, name, args):
     result = await dispatch(name, args, rig.desktop, guard)
     assert set(result) == {"error"} and result["error"]
@@ -148,9 +164,15 @@ async def test_unknown_tool(rig, guard):
     assert rig.log == []
 
 
-@pytest.mark.parametrize("keys", [
-    ["ctrl", "alt", "delete"], ["ctrl+alt+delete"], ["power"], ["alt", "printscreen"],
-])
+@pytest.mark.parametrize(
+    "keys",
+    [
+        ["ctrl", "alt", "delete"],
+        ["ctrl+alt+delete"],
+        ["power"],
+        ["alt", "printscreen"],
+    ],
+)
 async def test_blocked_combo_emits_nothing(rig, guard, keys):
     result = await dispatch("press_keys", {"keys": keys}, rig.desktop, guard)
     assert result == {"error": "blocked key combination"}
@@ -167,7 +189,12 @@ def test_declarations_are_valid():
     for declaration in DECLARATIONS:
         types.FunctionDeclaration(**declaration)
     assert [d["name"] for d in DECLARATIONS] == [
-        "move", "click", "drag", "scroll", "type_text", "press_keys",
+        "move",
+        "click",
+        "drag",
+        "scroll",
+        "type_text",
+        "press_keys",
     ]
     assert all(d["behavior"] == "BLOCKING" for d in DECLARATIONS)
     assert all("0-1000" in d["description"] for d in DECLARATIONS[:4])

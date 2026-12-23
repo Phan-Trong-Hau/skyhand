@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import logging
 import time
 import unicodedata
@@ -81,8 +82,13 @@ def heard(text):
 
 
 def calls(*specs):
-    return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[
-        types.FunctionCall(id=i, name=name, args=args) for i, name, args in specs]))
+    return types.LiveServerMessage(
+        tool_call=types.LiveServerToolCall(
+            function_calls=[
+                types.FunctionCall(id=i, name=name, args=args) for i, name, args in specs
+            ]
+        )
+    )
 
 
 def move(i):
@@ -95,12 +101,16 @@ def click(i):
 
 def cancellation(*ids):
     return types.LiveServerMessage(
-        tool_call_cancellation=types.LiveServerToolCallCancellation(ids=list(ids)))
+        tool_call_cancellation=types.LiveServerToolCallCancellation(ids=list(ids))
+    )
 
 
 def resumption(handle, resumable=True):
-    return types.LiveServerMessage(session_resumption_update=(
-        types.LiveServerSessionResumptionUpdate(new_handle=handle, resumable=resumable)))
+    return types.LiveServerMessage(
+        session_resumption_update=(
+            types.LiveServerSessionResumptionUpdate(new_handle=handle, resumable=resumable)
+        )
+    )
 
 
 GOAWAY = types.LiveServerMessage(go_away=types.LiveServerGoAway(time_left="5s"))
@@ -124,8 +134,14 @@ class Bench:
         self.quiet = asyncio.Event()  # set to let the user's pause elapse
         self.countdown = asyncio.Event()  # clear to hold the 3 s delay
         self.countdown.set()
-        self.bridge = LiveBridge(self.connect, rig.desktop, self.guard, self.emit,
-                                 clock=lambda: self.now, sleep=self.sleep)
+        self.bridge = LiveBridge(
+            self.connect,
+            rig.desktop,
+            self.guard,
+            self.emit,
+            clock=lambda: self.now,
+            sleep=self.sleep,
+        )
         self.task = None
 
     async def emit(self, event):
@@ -214,8 +230,11 @@ def test_gemini_connect(monkeypatch):
     monkeypatch.setattr(live.genai, "Client", Client)
     config = build_config(None)
     assert gemini_connect(Settings(api_key="k", model="m"))(config) == "cm"
-    assert seen["client"] == {"api_key": "k", "vertexai": False,
-                              "http_options": {"api_version": "v1beta"}}
+    assert seen["client"] == {
+        "api_key": "k",
+        "vertexai": False,
+        "http_options": {"api_version": "v1beta"},
+    }
     assert seen["connect"] == {"model": "m", "config": config}
 
 
@@ -224,7 +243,12 @@ def test_protocol_events():
     assert protocol.turn_complete() == {"type": "turn_complete"}
     assert protocol.interrupted() == {"type": "interrupted"}
     assert protocol.action("i", "move", {"x": 1}, {"ok": True}) == {
-        "type": "action", "id": "i", "name": "move", "args": {"x": 1}, "result": {"ok": True}}
+        "type": "action",
+        "id": "i",
+        "name": "move",
+        "args": {"x": 1},
+        "result": {"ok": True},
+    }
     assert protocol.status("error", "d") == {"type": "status", "state": "error", "detail": "d"}
     assert protocol.armed(False) == {"type": "armed", "value": False}
 
@@ -252,7 +276,7 @@ async def test_audio_relayed_within_5ms(bench):
     for n in range(1, 51):
         start = time.perf_counter()
         await b.bridge.audio(b"ab")
-        await until(lambda: len(session.audio) == n)
+        await until(lambda n=n: len(session.audio) == n)
         worst = max(worst, time.perf_counter() - start)
     assert worst < 0.005
 
@@ -317,20 +341,29 @@ async def test_model_audio_emitted_as_bytes(bench):
 
 
 async def test_transcripts_emitted(bench):
-    b = bench(FakeSession([
-        heard("xin"),
-        content(output_transcription=types.Transcription(text="chào")),
-        content(turn_complete=True),
-    ]))
+    b = bench(
+        FakeSession(
+            [
+                heard("xin"),
+                content(output_transcription=types.Transcription(text="chào")),
+                content(turn_complete=True),
+            ]
+        )
+    )
     await b.start()
     await until(lambda: b.of("turn_complete"))
-    assert b.of("transcript") == [protocol.transcript("user", "xin"),
-                                  protocol.transcript("model", "chào")]
+    assert b.of("transcript") == [
+        protocol.transcript("user", "xin"),
+        protocol.transcript("model", "chào"),
+    ]
 
 
 async def test_receive_is_looped_over_two_turns(bench):
-    b = bench(FakeSession([heard("one"), content(turn_complete=True)],
-                          [heard("two"), content(turn_complete=True)]))
+    b = bench(
+        FakeSession(
+            [heard("one"), content(turn_complete=True)], [heard("two"), content(turn_complete=True)]
+        )
+    )
     await b.start()
     await until(lambda: len(b.of("turn_complete")) == 2)
     assert len(b.connect.configs) == 1
@@ -343,8 +376,7 @@ async def test_tool_call_answered_with_same_id(bench):
     await until(lambda: session.responses)
     response = session.responses[0]
     assert (response.id, response.name, response.response) == ("id-7", "move", {"ok": True})
-    assert b.of("action") == [
-        protocol.action("id-7", "move", {"x": 1, "y": 2}, {"ok": True})]
+    assert b.of("action") == [protocol.action("id-7", "move", {"x": 1, "y": 2}, {"ok": True})]
 
 
 async def test_blocked_tool_does_not_stall_receive(bench):
@@ -371,7 +403,9 @@ async def test_tool_queue_is_bounded(bench):
     session.say(calls(*(move(f"q{n}") for n in range(10))))
     await until(lambda: len(session.responses) == 2)
     assert [(r.id, r.response) for r in session.responses] == [
-        ("q8", {"error": "busy"}), ("q9", {"error": "busy"})]
+        ("q8", {"error": "busy"}),
+        ("q9", {"error": "busy"}),
+    ]
     assert [a["id"] for a in b.of("action")] == ["q8", "q9"]
     release.set()
     await until(lambda: len(session.responses) == 11)
@@ -423,14 +457,17 @@ async def test_cancellation_of_running_call(bench):
     assert [r.id for r in session.responses] == ["b"]
 
 
-@pytest.mark.parametrize("deltas,stops", [
-    (["dừng lại"], True),
-    (["d", "ừng"], True),
-    ([unicodedata.normalize("NFD", "DỪNG")], True),
-    (["please ", "Stop."], True),
-    (["stopwatch"], False),
-    (["đừng"], False),
-])
+@pytest.mark.parametrize(
+    "deltas,stops",
+    [
+        (["dừng lại"], True),
+        (["d", "ừng"], True),
+        ([unicodedata.normalize("NFD", "DỪNG")], True),
+        (["please ", "Stop."], True),
+        (["stopwatch"], False),
+        (["đừng"], False),
+    ],
+)
 async def test_stop_word(bench, deltas, stops):
     b = bench(FakeSession([*map(heard, deltas), content(turn_complete=True)]))
     await b.start()
@@ -529,8 +566,9 @@ async def test_message_resets_backoff(bench):
     assert b.sleeps == [1, 2, 1, 2]
 
 
-@pytest.mark.parametrize("marker", [
-    "RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND"])
+@pytest.mark.parametrize(
+    "marker", ["RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND"]
+)
 async def test_quota_error_no_retry(bench, caplog, marker):
     caplog.set_level(logging.DEBUG)
     error = errors.APIError(1011, {"message": f"{marker} for AIzaSECRET"})
@@ -663,14 +701,19 @@ async def test_error_while_closing_does_not_retry(bench):
 
 # --- resumption handle ---
 
+
 def api_error(text="session not found", code=1008):
     return errors.APIError(code, {"message": text})
 
 
-@pytest.mark.parametrize("rejection", [
-    api_error(), api_error("NOT_FOUND: handle", 404),
-    FakeSession(api_error()),  # on the first receive
-])
+@pytest.mark.parametrize(
+    "rejection",
+    [
+        api_error(),
+        api_error("NOT_FOUND: handle", 404),
+        FakeSession(api_error()),  # on the first receive
+    ],
+)
 async def test_rejected_handle_is_dropped(bench, rejection):
     b = bench(FakeSession([resumption("h1"), GOAWAY]), rejection, FakeSession())
     await b.start()
@@ -687,8 +730,7 @@ async def test_network_error_keeps_handle(bench):
 
 
 async def test_handle_rejected_on_last_attempt_still_gets_a_fresh_one(bench):
-    b = bench(FakeSession([resumption("h1"), GOAWAY]), *[OSError()] * 3, api_error(),
-              FakeSession())
+    b = bench(FakeSession([resumption("h1"), GOAWAY]), *[OSError()] * 3, api_error(), FakeSession())
     await b.start()
     await until(lambda: len(b.connect.configs) == 6 and b.states()[-1] == "connected")
     assert b.connect.configs[-1].session_resumption.handle is None
@@ -697,15 +739,19 @@ async def test_handle_rejected_on_last_attempt_still_gets_a_fresh_one(bench):
 
 # --- stop word ---
 
-@pytest.mark.parametrize("messages", [
-    [heard("open firefox"), heard("Stop.")],
-    [heard("bật"), heard("dừng")],
-    [heard("d"), content(turn_complete=True), heard("ừng")],
-    [heard("st"), content(turn_complete=True), heard("op")],
-    [heard("d"), content(interrupted=True), heard("ừng")],
-    [heard("x" * 1990), heard(" stop " + "y" * 1500)],
-    [heard("x " * 990), heard("sto"), heard("p" + " y" * 800)],
-])
+
+@pytest.mark.parametrize(
+    "messages",
+    [
+        [heard("open firefox"), heard("Stop.")],
+        [heard("bật"), heard("dừng")],
+        [heard("d"), content(turn_complete=True), heard("ừng")],
+        [heard("st"), content(turn_complete=True), heard("op")],
+        [heard("d"), content(interrupted=True), heard("ừng")],
+        [heard("x" * 1990), heard(" stop " + "y" * 1500)],
+        [heard("x " * 990), heard("sto"), heard("p" + " y" * 800)],
+    ],
+)
 async def test_stop_word_fails_towards_stopping(bench, messages):
     b = bench(FakeSession([*messages, content(turn_complete=True)]))
     await b.start()
@@ -735,6 +781,7 @@ async def test_finished_words_are_cleared(bench, boundary):
 
 
 # --- dead tasks ---
+
 
 async def test_dead_worker_reconnects(bench, monkeypatch):
     async def broken(*_args):
@@ -779,26 +826,61 @@ async def asked(bench, rig, spec=ENTER):
 
 def test_confirm_events():
     assert protocol.confirm_request("i", "type_text", {"text": "a\n"}, "7", False) == {
-        "type": "confirm_request", "id": "i", "name": "type_text", "args": {"text": "a\n"},
-        "code": "7", "voice": False}
+        "type": "confirm_request",
+        "id": "i",
+        "name": "type_text",
+        "args": {"text": "a\n"},
+        "code": "7",
+        "voice": False,
+    }
     assert protocol.confirm_closed("i", True) == {
-        "type": "confirm_closed", "id": "i", "allowed": True}
+        "type": "confirm_closed",
+        "id": "i",
+        "allowed": True,
+    }
 
 
-@pytest.mark.parametrize("name,args", [
-    *(("press_keys", {"keys": keys}) for keys in (
-        ["enter"], ["ENTER"], ["Return"], ["shift", "enter"], ["delete"], ["Del"],
-        ["kpdot"], ["KPDecimal"], ["kpdelete"],
-        ["ctrl", "v"], ["RCTRL", "V"], ["ctrl", "shift", "v"], ["shift", "insert"],
-        ["RightShift", "Insert"],
-        *([ctrl, letter] for ctrl in ("ctrl", "Control", "ctl", "leftctrl", "lctrl",
-                                      "rightctrl", "RCTRL") for letter in ("j", "M")),
-    )),
-    ("type_text", {"text": "rm -rf x\n"}),
-    ("type_text", {"text": "a\rb"}),
-    ("type_text", {"text": "ls\x0f"}),  # ctrl+o as a character
-    ("type_text", {"text": "a\x04"}),
-])
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        *(
+            ("press_keys", {"keys": keys})
+            for keys in (
+                ["enter"],
+                ["ENTER"],
+                ["Return"],
+                ["shift", "enter"],
+                ["delete"],
+                ["Del"],
+                ["kpdot"],
+                ["KPDecimal"],
+                ["kpdelete"],
+                ["ctrl", "v"],
+                ["RCTRL", "V"],
+                ["ctrl", "shift", "v"],
+                ["shift", "insert"],
+                ["RightShift", "Insert"],
+                *(
+                    [ctrl, letter]
+                    for ctrl in (
+                        "ctrl",
+                        "Control",
+                        "ctl",
+                        "leftctrl",
+                        "lctrl",
+                        "rightctrl",
+                        "RCTRL",
+                    )
+                    for letter in ("j", "M")
+                ),
+            )
+        ),
+        ("type_text", {"text": "rm -rf x\n"}),
+        ("type_text", {"text": "a\rb"}),
+        ("type_text", {"text": "ls\x0f"}),  # ctrl+o as a character
+        ("type_text", {"text": "a\x04"}),
+    ],
+)
 async def test_risky_call_waits_for_approval(bench, rig, name, args):
     b, session = await asked(bench, rig, ("r", name, args))
     assert b.of("confirm_request") == [protocol.confirm_request("r", name, args, code_of(b), True)]
@@ -812,17 +894,20 @@ async def test_risky_call_waits_for_approval(bench, rig, name, args):
     assert b.of("confirm_closed") == [protocol.confirm_closed("r", True)]
 
 
-@pytest.mark.parametrize("name,args", [
-    ("move", {"x": 1, "y": 2}),
-    ("type_text", {"text": "hello"}),
-    ("type_text", {"text": "a\tb xin chào"}),
-    ("press_keys", {"keys": ["ctrl", "c"]}),
-    ("press_keys", {"keys": ["j"]}),
-    ("press_keys", {"keys": ["ctrl", "alt", "delete"]}),  # blocked, not asked
-    ("press_keys", {"keys": "enter"}),
-    ("press_keys", {"keys": [1]}),
-    ("type_text", {"text": 5}),
-])
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        ("move", {"x": 1, "y": 2}),
+        ("type_text", {"text": "hello"}),
+        ("type_text", {"text": "a\tb xin chào"}),
+        ("press_keys", {"keys": ["ctrl", "c"]}),
+        ("press_keys", {"keys": ["j"]}),
+        ("press_keys", {"keys": ["ctrl", "alt", "delete"]}),  # blocked, not asked
+        ("press_keys", {"keys": "enter"}),
+        ("press_keys", {"keys": [1]}),
+        ("type_text", {"text": 5}),
+    ],
+)
 async def test_safe_or_refused_call_is_not_asked(bench, name, args):
     session = FakeSession([calls(("s", name, args))])
     b = bench(session)
@@ -942,8 +1027,11 @@ async def test_pending_confirmation_does_not_block_receiving(bench, rig):
 
 async def test_abnormal_closure_keeps_handle(bench):
     # The SDK reports a dropped network connection as APIError 1006.
-    b = bench(FakeSession([resumption("h1"), GOAWAY]),
-              FakeSession(api_error("Abnormal closure.", 1006)), FakeSession())
+    b = bench(
+        FakeSession([resumption("h1"), GOAWAY]),
+        FakeSession(api_error("Abnormal closure.", 1006)),
+        FakeSession(),
+    )
     await b.start()
     await until(lambda: len(b.connect.configs) == 3)
     assert b.connect.configs[-1].session_resumption.handle == "h1"
@@ -989,12 +1077,21 @@ async def test_repeated_cancel_still_closes_the_confirmation(bench, rig, again):
 
 # --- voice approval ---
 
+
 def code_of(b):
     return b.of("confirm_request")[-1]["code"]
 
 
-WORDS = {"2": "hai", "3": "ba", "4": "bốn", "5": "năm", "6": "sáu", "7": "bảy", "8": "tám",
-         "9": "chín"}
+WORDS = {
+    "2": "hai",
+    "3": "ba",
+    "4": "bốn",
+    "5": "năm",
+    "6": "sáu",
+    "7": "bảy",
+    "8": "tám",
+    "9": "chín",
+}
 
 
 async def say_and_pause(b, session, *deltas):
@@ -1012,10 +1109,15 @@ async def say_and_pause(b, session, *deltas):
     b.quiet.clear()
 
 
-@pytest.mark.parametrize("deltas", [
-    ["cho phép {c}"], ["Cho", " phép {w}."], ["đồng ", "ý {c}"],
-    [unicodedata.normalize("NFD", "Đồng ý") + " {w}!"],
-])
+@pytest.mark.parametrize(
+    "deltas",
+    [
+        ["cho phép {c}"],
+        ["Cho", " phép {w}."],
+        ["đồng ", "ý {c}"],
+        [unicodedata.normalize("NFD", "Đồng ý") + " {w}!"],
+    ],
+)
 async def test_voice_approves_without_delay(bench, rig, deltas):
     b, session = await asked(bench, rig)
     await say_and_pause(b, session, *deltas)
@@ -1032,12 +1134,23 @@ async def test_voice_denies(bench, rig, deltas):
     await assert_denied(b, rig, session)
 
 
-@pytest.mark.parametrize("deltas", [
-    ["cho phép"], ["đồng ý"], ["cho phép đâu"], ["{c}"], ["cho phép{c}"],
-    ["đừng cho phép {c}"], ["đừng ", "cho phép {c}"], ["cho phép {c}", " đâu"],
-    ["tôi đồng ý {c}"], ["cho phép {c}" + "." * 200 + " đâu"], ["chophép {c}"],
-    ["cho phép {c} {c}"],
-])
+@pytest.mark.parametrize(
+    "deltas",
+    [
+        ["cho phép"],
+        ["đồng ý"],
+        ["cho phép đâu"],
+        ["{c}"],
+        ["cho phép{c}"],
+        ["đừng cho phép {c}"],
+        ["đừng ", "cho phép {c}"],
+        ["cho phép {c}", " đâu"],
+        ["tôi đồng ý {c}"],
+        ["cho phép {c}" + "." * 200 + " đâu"],
+        ["chophép {c}"],
+        ["cho phép {c} {c}"],
+    ],
+)
 async def test_other_words_do_not_approve(bench, rig, deltas):
     b, session = await asked(bench, rig)
     await say_and_pause(b, session, *deltas)
@@ -1091,6 +1204,7 @@ async def test_interruption_by_the_answer_does_not_deny(bench, rig):
 
 # --- button approval waits 3 s ---
 
+
 async def clicked(bench, rig):
     b, session = await asked(bench, rig)
     b.countdown.clear()
@@ -1109,9 +1223,19 @@ async def test_button_approval_waits_3s(bench, rig):
     assert session.responses[0].response == {"ok": True} and pressed(rig)
 
 
-@pytest.mark.parametrize("how", [
-    "stop", "stop_then_rearm", "stop_word", "disarm", "interrupted", "cancelled",
-    "reconnect", "close"])
+@pytest.mark.parametrize(
+    "how",
+    [
+        "stop",
+        "stop_then_rearm",
+        "stop_word",
+        "disarm",
+        "interrupted",
+        "cancelled",
+        "reconnect",
+        "close",
+    ],
+)
 async def test_countdown_is_cancellable(bench, rig, how):
     b, session = await clicked(bench, rig)
     if how == "stop_word":
@@ -1140,15 +1264,34 @@ async def test_countdown_is_cancellable(bench, rig, how):
 
 # --- only a short list of ctrl chords runs unasked ---
 
-@pytest.mark.parametrize("name,args", [
-    *(("press_keys", {"keys": keys}) for keys in (
-        ["ctrl", "o"], ["ctrl", "d"], ["ctrl", "alt", "t"], ["ctrl", "shift", "c"],
-        ["ctrl", "shift", "t"], ["ctrl", "alt", "c"], ["ctrl", "c", "a"], ["ctrl", "insert"],
-        ["ctrl", "shift", "alt", "tab"], ["ctrl"], ["ctrl", "f4"],
-        ["super"], ["meta", "a"], ["win", "r"], ["rightmeta", "c"], ["super", "ctrl", "c"],
-    )),
-    ("click", {"x": 1, "y": 2, "button": "middle"}),
-])
+
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        *(
+            ("press_keys", {"keys": keys})
+            for keys in (
+                ["ctrl", "o"],
+                ["ctrl", "d"],
+                ["ctrl", "alt", "t"],
+                ["ctrl", "shift", "c"],
+                ["ctrl", "shift", "t"],
+                ["ctrl", "alt", "c"],
+                ["ctrl", "c", "a"],
+                ["ctrl", "insert"],
+                ["ctrl", "shift", "alt", "tab"],
+                ["ctrl"],
+                ["ctrl", "f4"],
+                ["super"],
+                ["meta", "a"],
+                ["win", "r"],
+                ["rightmeta", "c"],
+                ["super", "ctrl", "c"],
+            )
+        ),
+        ("click", {"x": 1, "y": 2, "button": "middle"}),
+    ],
+)
 async def test_other_chords_and_middle_click_need_approval(bench, rig, name, args):
     b, session = await asked(bench, rig, ("r", name, args))
     assert not rig.log
@@ -1156,15 +1299,18 @@ async def test_other_chords_and_middle_click_need_approval(bench, rig, name, arg
     await assert_denied(b, rig, session)
 
 
-@pytest.mark.parametrize("name,args", [
-    *(("press_keys", {"keys": ["ctrl", key]}) for key in "cafltzy"),
-    ("press_keys", {"keys": ["CTRL", "Tab"]}),
-    ("press_keys", {"keys": ["rctrl", "shift", "tab"]}),
-    ("press_keys", {"keys": ["alt", "tab"]}),
-    ("press_keys", {"keys": ["shift", "o"]}),
-    ("click", {"x": 1, "y": 2}),
-    ("click", {"x": 1, "y": 2, "button": "right"}),
-])
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        *(("press_keys", {"keys": ["ctrl", key]}) for key in "cafltzy"),
+        ("press_keys", {"keys": ["CTRL", "Tab"]}),
+        ("press_keys", {"keys": ["rctrl", "shift", "tab"]}),
+        ("press_keys", {"keys": ["alt", "tab"]}),
+        ("press_keys", {"keys": ["shift", "o"]}),
+        ("click", {"x": 1, "y": 2}),
+        ("click", {"x": 1, "y": 2, "button": "right"}),
+    ],
+)
 async def test_listed_chords_and_other_clicks_run_unasked(bench, rig, name, args):
     session = FakeSession([calls(("s", name, args))])
     b = bench(session)
@@ -1176,10 +1322,22 @@ async def test_listed_chords_and_other_clicks_run_unasked(bench, rig, name, args
 
 # --- the spoken code ---
 
-@pytest.mark.parametrize("code,spoken", [
-    ("2", "hai"), ("3", "ba"), ("4", "bốn"), ("4", "tư"), ("5", "năm"), ("6", "sáu"),
-    ("7", "bảy"), ("7", "bẩy"), ("8", "tám"), ("9", "chín"),
-])
+
+@pytest.mark.parametrize(
+    "code,spoken",
+    [
+        ("2", "hai"),
+        ("3", "ba"),
+        ("4", "bốn"),
+        ("4", "tư"),
+        ("5", "năm"),
+        ("6", "sáu"),
+        ("7", "bảy"),
+        ("7", "bẩy"),
+        ("8", "tám"),
+        ("9", "chín"),
+    ],
+)
 async def test_code_words(bench, rig, monkeypatch, code, spoken):
     monkeypatch.setattr(live.secrets, "choice", lambda _options: code)
     b, session = await asked(bench, rig)
@@ -1195,11 +1353,11 @@ async def test_each_request_gets_a_new_code(bench, rig):
     for n in range(30):
         b.guard.user_spoke()
         session.say(calls((f"r{n}", "press_keys", {"keys": ["enter"]})))
-        await until(lambda: len(b.of("confirm_request")) == n + 1)
+        await until(lambda n=n: len(b.of("confirm_request")) == n + 1)
         b.bridge.confirm(f"r{n}", False)
     codes = [e["code"] for e in b.of("confirm_request")]
     assert set(codes) <= set("23456789")
-    assert all(a != b_ for a, b_ in zip(codes, codes[1:]))
+    assert all(a != b_ for a, b_ in itertools.pairwise(codes))
 
 
 async def test_approval_for_an_earlier_request_does_not_count(bench, rig):
@@ -1218,6 +1376,7 @@ async def test_approval_for_an_earlier_request_does_not_count(bench, rig):
 
 
 # --- the speaker must not approve ---
+
 
 def audio_out(seconds):
     data = bytes(int(48000 * seconds))
@@ -1283,14 +1442,16 @@ async def test_interruption_does_not_extend_finished_playback(bench, rig):
 
 # --- wrong codes ---
 
+
 async def ask_again(b, session, id):
     seen = len(b.of("confirm_request"))
     session.say(calls((id, "press_keys", {"keys": ["enter"]})))
     await until(lambda: len(b.of("confirm_request")) == seen + 1)
 
 
-@pytest.mark.parametrize("phrase", ["cho phép {wrong}", "Đồng ý {wrong}.", "cho phép 1",
-                                    "cho phép 25"])
+@pytest.mark.parametrize(
+    "phrase", ["cho phép {wrong}", "Đồng ý {wrong}.", "cho phép 1", "cho phép 25"]
+)
 async def test_wrong_code_refuses_the_request(bench, rig, phrase):
     b, session = await asked(bench, rig)
     await say_and_pause(b, session, phrase)
@@ -1356,6 +1517,7 @@ async def test_spoken_and_clicked_refusals_are_not_wrong_codes(bench, rig):
 
 # --- the model saying the phrase itself ---
 
+
 def said(text):
     return content(output_transcription=types.Transcription(text=text))
 
@@ -1366,10 +1528,17 @@ async def model_says(b, session, *deltas):
     await until(lambda: len(b.of("transcript")) == seen + len(deltas))
 
 
-@pytest.mark.parametrize("deltas", [
-    ["Hãy nói cho phép 5"], ["Bạn ĐỒNG Ý chứ?"], ["cho ph", "ép"], ["cho", "phép"],
-    [unicodedata.normalize("NFD", "đồng ý")], ["x " * 500, "cho ", "phép"],
-])
+@pytest.mark.parametrize(
+    "deltas",
+    [
+        ["Hãy nói cho phép 5"],
+        ["Bạn ĐỒNG Ý chứ?"],
+        ["cho ph", "ép"],
+        ["cho", "phép"],
+        [unicodedata.normalize("NFD", "đồng ý")],
+        ["x " * 500, "cho ", "phép"],
+    ],
+)
 async def test_model_saying_the_phrase_blocks_voice_approval(bench, rig, deltas):
     b, session = await asked(bench, rig)
     await model_says(b, session, *deltas)
@@ -1404,6 +1573,7 @@ async def test_model_speech_blocks_only_the_request_it_followed(bench, rig):
 
 
 # --- the model cannot click Allow itself ---
+
 
 @pytest.mark.parametrize("same_message", [True, False])
 async def test_nothing_runs_while_a_confirmation_is_open(bench, rig, same_message):

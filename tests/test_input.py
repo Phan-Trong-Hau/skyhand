@@ -19,7 +19,9 @@ def names_for(*codes):
 CTRL = names_for(ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL)
 ALT = names_for(ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT)
 FATAL_WITH_CTRL_ALT = names_for(
-    ecodes.KEY_DELETE, ecodes.KEY_KPDOT, ecodes.KEY_BACKSPACE,
+    ecodes.KEY_DELETE,
+    ecodes.KEY_KPDOT,
+    ecodes.KEY_BACKSPACE,
     *(getattr(ecodes, f"KEY_F{n}") for n in range(1, 13)),
 )
 PRINT_SCREEN = names_for(ecodes.KEY_SYSRQ)
@@ -38,11 +40,32 @@ def test_to_abs():
     assert (to_abs(0), to_abs(500), to_abs(1000)) == (0, 32768, 65535)
 
 
-@pytest.mark.parametrize("name", [
-    "hyperspace", "", "ctrl+c", "ctrl c", "ctrl-c", " delete", "delete\n", "KEY_DELETE",
-    "111", 111, None, "left ctrl", "page_up", "keypaddot",
-    "sysrq", "sysreq", "power", "sleep", "suspend", "power2", "f13",
-])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "hyperspace",
+        "",
+        "ctrl+c",
+        "ctrl c",
+        "ctrl-c",
+        " delete",
+        "delete\n",
+        "KEY_DELETE",
+        "111",
+        111,
+        None,
+        "left ctrl",
+        "page_up",
+        "keypaddot",
+        "sysrq",
+        "sysreq",
+        "power",
+        "sleep",
+        "suspend",
+        "power2",
+        "f13",
+    ],
+)
 def test_unknown_key(name):
     with pytest.raises(ValueError):
         key_code(name)
@@ -55,7 +78,9 @@ def test_key_code_ignores_case():
 def test_dangerous_keys_have_names():
     assert CTRL and ALT and PRINT_SCREEN
     assert {key_code(n) for n in FATAL_WITH_CTRL_ALT} == {
-        ecodes.KEY_DELETE, ecodes.KEY_KPDOT, ecodes.KEY_BACKSPACE,
+        ecodes.KEY_DELETE,
+        ecodes.KEY_KPDOT,
+        ecodes.KEY_BACKSPACE,
         *(getattr(ecodes, f"KEY_F{n}") for n in range(1, 13)),
     }
 
@@ -82,7 +107,10 @@ def test_no_name_reaches_a_forbidden_code():
 
 async def test_move(rig):
     await rig.desktop.move(500, 1000)
-    assert rig.ptr.events == [(ecodes.EV_ABS, ecodes.ABS_X, 32768), (ecodes.EV_ABS, ecodes.ABS_Y, 65535)]
+    assert rig.ptr.events == [
+        (ecodes.EV_ABS, ecodes.ABS_X, 32768),
+        (ecodes.EV_ABS, ecodes.ABS_Y, 65535),
+    ]
     assert rig.ptr.syns == 1
 
 
@@ -130,7 +158,9 @@ async def test_scroll_uses_the_wheel_device(rig, dy, step):
 
 
 async def test_wheel_defaults_to_pointer():
-    async def no_sleep(_): pass
+    async def no_sleep(_):
+        pass
+
     ptr = FakeDevice()
     d = Desktop(ptr, FakeDevice(), None, sleep=no_sleep)
     await d.scroll(1, 1, 1)
@@ -148,8 +178,12 @@ async def test_type_text_pastes(rig):
 async def test_press_releases_in_reverse(rig):
     await rig.desktop.press(["ctrl", "shift", "v"])
     assert names(rig.kbd.events) == [
-        "KEY_LEFTCTRL:1", "KEY_LEFTSHIFT:1", "KEY_V:1",
-        "KEY_V:0", "KEY_LEFTSHIFT:0", "KEY_LEFTCTRL:0",
+        "KEY_LEFTCTRL:1",
+        "KEY_LEFTSHIFT:1",
+        "KEY_V:1",
+        "KEY_V:0",
+        "KEY_LEFTSHIFT:0",
+        "KEY_LEFTCTRL:0",
     ]
 
 
@@ -185,12 +219,12 @@ async def test_every_interruption_leaves_nothing_held(rig, action, error):
         rig.log.clear()
         rig.sleeps.clear()
 
-        def hook():
+        def hook(stop_at=stop_at):
             if len(rig.sleeps) == stop_at and error is asyncio.CancelledError:
                 raise error
 
         rig.hook = hook
-        abort = lambda: error is Aborted and len(rig.sleeps) >= stop_at
+        abort = lambda stop_at=stop_at: error is Aborted and len(rig.sleeps) >= stop_at
         with pytest.raises(error):
             await ACTIONS[action](rig.desktop, abort)
         assert not held(rig.log), stop_at
@@ -229,8 +263,12 @@ async def test_concurrent_actions_do_not_combine_keys(rig):
     rig.desktop.sleep = yielding
     await asyncio.gather(rig.desktop.press(["ctrl", "alt"]), rig.desktop.press(["delete"]))
     assert names(rig.kbd.events) == [
-        "KEY_LEFTCTRL:1", "KEY_LEFTALT:1", "KEY_LEFTALT:0", "KEY_LEFTCTRL:0",
-        "KEY_DELETE:1", "KEY_DELETE:0",
+        "KEY_LEFTCTRL:1",
+        "KEY_LEFTALT:1",
+        "KEY_LEFTALT:0",
+        "KEY_LEFTCTRL:0",
+        "KEY_DELETE:1",
+        "KEY_DELETE:0",
     ]
 
 
@@ -274,7 +312,11 @@ def test_open_desktop(monkeypatch):
     open_desktop().close()
     pointer, keyboard, wheel = made
     assert pointer.name == "skyhand-pointer"
-    assert pointer.capabilities[ecodes.EV_KEY] == [ecodes.BTN_LEFT, ecodes.BTN_RIGHT, ecodes.BTN_MIDDLE]
+    assert pointer.capabilities[ecodes.EV_KEY] == [
+        ecodes.BTN_LEFT,
+        ecodes.BTN_RIGHT,
+        ecodes.BTN_MIDDLE,
+    ]
     absinfo = evdev.AbsInfo(0, 0, 65535, 0, 0, 0)
     assert pointer.capabilities[ecodes.EV_ABS] == [(ecodes.ABS_X, absinfo), (ecodes.ABS_Y, absinfo)]
     assert wheel.capabilities == {
@@ -332,7 +374,7 @@ async def test_wl_copy_takes_text_on_stdin(monkeypatch):
     process = FakeProcess()
     calls = fake_exec(monkeypatch, process)
     await skyinput._wl_copy("--secret chào")
-    (argv, kwargs), = calls
+    ((argv, kwargs),) = calls
     assert argv == ("wl-copy", "--type", "text/plain;charset=utf-8")
     assert process.stdin == "--secret chào".encode()
     # wl-copy stays alive to serve the clipboard; a pipe would never close.
@@ -378,7 +420,9 @@ async def test_fresh_device_can_move_to_the_origin(monkeypatch):
         def __init__(self, capabilities, name):
             super().__init__()
 
-    async def no_sleep(_): pass
+    async def no_sleep(_):
+        pass
+
     monkeypatch.setattr(evdev, "UInput", FakeUInput)
     monkeypatch.setattr(skyinput.time, "sleep", lambda _: None)
     desktop = open_desktop()

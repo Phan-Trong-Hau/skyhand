@@ -71,9 +71,13 @@ def main() -> None:
     try:
         connect = gemini_connect(settings)
         token = secrets.token_urlsafe(24)
-        app = create_app(settings, guard,
-                         lambda emit: LiveBridge(connect, desktop, guard, emit),
-                         token, _STATIC_DIR)
+        app = create_app(
+            settings,
+            guard,
+            lambda emit: LiveBridge(connect, desktop, guard, emit),
+            token,
+            _STATIC_DIR,
+        )
         # In the fragment, which the browser never sends to any server.
         print(f"Open http://{settings.host}:{settings.port}/#{token}", flush=True)
         uvicorn.run(app, **server_options(settings))

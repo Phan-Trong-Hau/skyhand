@@ -24,35 +24,74 @@ def _declare(name: str, description: str, properties: dict, required: list[str])
 
 
 DECLARATIONS: list[dict] = [
-    _declare("move", f"Move the mouse pointer. {_COORDS_NOTE}",
-             {"x": _COORD, "y": _COORD}, ["x", "y"]),
-    _declare("click", f"Click at a point. {_COORDS_NOTE}", {
-        "x": _COORD,
-        "y": _COORD,
-        "button": {"type": "string", "enum": ["left", "right", "middle"]},
-        "count": {"type": "integer", "minimum": 1, "maximum": 2,
-                  "description": "2 for a double click"},
-    }, ["x", "y"]),
-    _declare("drag", f"Drag with the left button from one point to another. {_COORDS_NOTE}",
-             {"x1": _COORD, "y1": _COORD, "x2": _COORD, "y2": _COORD}, ["x1", "y1", "x2", "y2"]),
-    _declare("scroll", f"Scroll at a point. {_COORDS_NOTE}", {
-        "x": _COORD,
-        "y": _COORD,
-        "dy": {"type": "integer", "minimum": -_MAX_SCROLL, "maximum": _MAX_SCROLL,
-               "description": "wheel steps; positive scrolls down"},
-    }, ["x", "y", "dy"]),
-    _declare("type_text", (
-        "Type text into the focused field by pasting it with ctrl+v; this overwrites the "
-        "clipboard. Terminals need ctrl+shift+v afterwards, sent with press_keys."
-    ), {"text": {"type": "string", "description": f"at most {_MAX_TEXT} characters"}}, ["text"]),
-    _declare("press_keys", "Press keys together, for example ['ctrl', 'c'] or ['enter'].", {
-        "keys": {"type": "array", "items": {"type": "string"},
-                 "minItems": 1, "maxItems": _MAX_KEYS},
-    }, ["keys"]),
+    _declare(
+        "move", f"Move the mouse pointer. {_COORDS_NOTE}", {"x": _COORD, "y": _COORD}, ["x", "y"]
+    ),
+    _declare(
+        "click",
+        f"Click at a point. {_COORDS_NOTE}",
+        {
+            "x": _COORD,
+            "y": _COORD,
+            "button": {"type": "string", "enum": ["left", "right", "middle"]},
+            "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2,
+                "description": "2 for a double click",
+            },
+        },
+        ["x", "y"],
+    ),
+    _declare(
+        "drag",
+        f"Drag with the left button from one point to another. {_COORDS_NOTE}",
+        {"x1": _COORD, "y1": _COORD, "x2": _COORD, "y2": _COORD},
+        ["x1", "y1", "x2", "y2"],
+    ),
+    _declare(
+        "scroll",
+        f"Scroll at a point. {_COORDS_NOTE}",
+        {
+            "x": _COORD,
+            "y": _COORD,
+            "dy": {
+                "type": "integer",
+                "minimum": -_MAX_SCROLL,
+                "maximum": _MAX_SCROLL,
+                "description": "wheel steps; positive scrolls down",
+            },
+        },
+        ["x", "y", "dy"],
+    ),
+    _declare(
+        "type_text",
+        (
+            "Type text into the focused field by pasting it with ctrl+v; this overwrites the "
+            "clipboard. Terminals need ctrl+shift+v afterwards, sent with press_keys."
+        ),
+        {"text": {"type": "string", "description": f"at most {_MAX_TEXT} characters"}},
+        ["text"],
+    ),
+    _declare(
+        "press_keys",
+        "Press keys together, for example ['ctrl', 'c'] or ['enter'].",
+        {
+            "keys": {
+                "type": "array",
+                "items": {"type": "string"},
+                "minItems": 1,
+                "maxItems": _MAX_KEYS,
+            },
+        },
+        ["keys"],
+    ),
 ]
 
 
-def _int(args: Mapping, name: str, low: int = 0, high: int = 1000, default: int | None = None) -> int:
+def _int(
+    args: Mapping, name: str, low: int = 0, high: int = 1000, default: int | None = None
+) -> int:
     value = args.get(name, default)
     if type(value) is not int or not low <= value <= high:  # bool is not accepted
         raise ValueError(f"{name} must be an integer from {low} to {high}")
@@ -63,8 +102,12 @@ def _click_args(args: Mapping) -> dict:
     button = args.get("button", "left")
     if button not in ("left", "right", "middle"):
         raise ValueError("button must be left, right or middle")
-    return {"x": _int(args, "x"), "y": _int(args, "y"), "button": button,
-            "count": _int(args, "count", 1, 2, default=1)}
+    return {
+        "x": _int(args, "x"),
+        "y": _int(args, "y"),
+        "button": button,
+        "count": _int(args, "count", 1, 2, default=1),
+    }
 
 
 def _text_args(args: Mapping) -> dict:
@@ -77,8 +120,11 @@ def _text_args(args: Mapping) -> dict:
 
 def _key_args(args: Mapping) -> dict:
     keys = args.get("keys")
-    if (not isinstance(keys, (list, tuple)) or not 0 < len(keys) <= _MAX_KEYS
-            or not all(isinstance(key, str) for key in keys)):
+    if (
+        not isinstance(keys, (list, tuple))
+        or not 0 < len(keys) <= _MAX_KEYS
+        or not all(isinstance(key, str) for key in keys)
+    ):
         raise ValueError(f"keys must be a list of 1 to {_MAX_KEYS} strings")
     return {"keys": list(keys)}
 
@@ -88,8 +134,14 @@ _TOOLS = {
     "move": (lambda a: {n: _int(a, n) for n in ("x", "y")}, "move"),
     "click": (_click_args, "click"),
     "drag": (lambda a: {n: _int(a, n) for n in ("x1", "y1", "x2", "y2")}, "drag"),
-    "scroll": (lambda a: {"x": _int(a, "x"), "y": _int(a, "y"),
-                          "dy": _int(a, "dy", -_MAX_SCROLL, _MAX_SCROLL)}, "scroll"),
+    "scroll": (
+        lambda a: {
+            "x": _int(a, "x"),
+            "y": _int(a, "y"),
+            "dy": _int(a, "dy", -_MAX_SCROLL, _MAX_SCROLL),
+        },
+        "scroll",
+    ),
     "type_text": (_text_args, "type_text"),
     "press_keys": (_key_args, "press"),
 }
@@ -103,7 +155,7 @@ async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Gua
     try:
         args = {} if args is None else args
         if not isinstance(args, Mapping):
-            raise ValueError("arguments must be an object")
+            raise ValueError("arguments must be an object")  # noqa: TRY004 - the model sees this message
         kwargs = validate(args)
         if name == "press_keys":
             if reason := guard.check_keys(kwargs["keys"]):
@@ -123,6 +175,6 @@ async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Gua
             raise Aborted
     except Aborted:
         return {"error": "stopped"}
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - every failure goes back to the model
         return {"error": str(exc) or type(exc).__name__}
     return {"ok": True}

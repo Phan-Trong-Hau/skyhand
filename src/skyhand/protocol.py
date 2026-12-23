@@ -24,8 +24,14 @@ def confirm_request(call_id: str, name: str, args: dict, code: str, voice: bool)
     code is the digit a spoken approval must end with ("cho phép 5"); voice is
     False once only the button can approve.
     """
-    return {"type": "confirm_request", "id": call_id, "name": name, "args": args,
-            "code": code, "voice": voice}
+    return {
+        "type": "confirm_request",
+        "id": call_id,
+        "name": name,
+        "args": args,
+        "code": code,
+        "voice": voice,
+    }
 
 
 def confirm_closed(call_id: str, allowed: bool) -> dict:

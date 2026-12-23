@@ -95,8 +95,14 @@ def _never() -> bool:
 class Desktop:
     """Mouse and keyboard actions, one at a time, never leaving keys held."""
 
-    def __init__(self, pointer, keyboard, clipboard: Callable[[str], Awaitable[None]],
-                 sleep=asyncio.sleep, wheel=None):
+    def __init__(
+        self,
+        pointer,
+        keyboard,
+        clipboard: Callable[[str], Awaitable[None]],
+        sleep=asyncio.sleep,
+        wheel=None,
+    ):
         self.pointer = pointer
         self.keyboard = keyboard
         self.wheel = pointer if wheel is None else wheel
@@ -111,8 +117,9 @@ class Desktop:
         async with self._action(abort):
             await self._move(x, y, abort)
 
-    async def click(self, x: int, y: int, button: str = "left", count: int = 1,
-                    abort=_never) -> None:
+    async def click(
+        self, x: int, y: int, button: str = "left", count: int = 1, abort=_never
+    ) -> None:
         code = _BUTTONS[button]
         async with self._action(abort):
             await self._move(x, y, abort)
@@ -129,8 +136,9 @@ class Desktop:
             await self._pause(abort)
             for step in range(1, _DRAG_STEPS + 1):
                 t = step / _DRAG_STEPS
-                await self._move(round(x1 + (x2 - x1) * t), round(y1 + (y2 - y1) * t),
-                                 abort, _STEP_PAUSE)
+                await self._move(
+                    round(x1 + (x2 - x1) * t), round(y1 + (y2 - y1) * t), abort, _STEP_PAUSE
+                )
 
     async def scroll(self, x: int, y: int, dy: int, abort=_never) -> None:
         """Scroll at a point; dy > 0 scrolls down."""
@@ -243,16 +251,22 @@ def open_desktop() -> Desktop:
 
     absinfo = AbsInfo(0, 0, _ABS_MAX, 0, 0, 0)
     specs = (
-        ("skyhand-pointer", {
-            ecodes.EV_KEY: list(_BUTTONS.values()),
-            ecodes.EV_ABS: [(ecodes.ABS_X, absinfo), (ecodes.ABS_Y, absinfo)],
-        }),
+        (
+            "skyhand-pointer",
+            {
+                ecodes.EV_KEY: list(_BUTTONS.values()),
+                ecodes.EV_ABS: [(ecodes.ABS_X, absinfo), (ecodes.ABS_Y, absinfo)],
+            },
+        ),
         ("skyhand-keyboard", {ecodes.EV_KEY: sorted(set(KEY_NAMES.values()))}),
         # Separate, because libinput may ignore a wheel on an absolute device.
-        ("skyhand-wheel", {
-            ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL],
-            ecodes.EV_KEY: [ecodes.BTN_LEFT],
-        }),
+        (
+            "skyhand-wheel",
+            {
+                ecodes.EV_REL: [ecodes.REL_X, ecodes.REL_Y, ecodes.REL_WHEEL],
+                ecodes.EV_KEY: [ecodes.BTN_LEFT],
+            },
+        ),
     )
     devices = []
     try:

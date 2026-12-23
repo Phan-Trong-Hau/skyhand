@@ -23,7 +23,7 @@ async def _visit(desktop: Desktop) -> None:
 def main() -> None:
     argparse.ArgumentParser(
         description="Di chuột thật tới 5 điểm, cách nhau 2 giây, không bấm gì. "
-                    "Cần quyền ghi /dev/uinput. Ctrl+C để dừng.",
+        "Cần quyền ghi /dev/uinput. Ctrl+C để dừng.",
     ).parse_args()  # exits on --help, before any device exists
     try:
         desktop = open_desktop()

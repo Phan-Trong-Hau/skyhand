@@ -19,6 +19,7 @@ dev = [
     "pytest>=9",
     "pytest-asyncio>=1.5",
     "httpx>=0.29",
+    "ruff>=0.17.8",
 ]
 
 [build-system]
@@ -32,3 +33,7 @@ packages = ["src/skyhand"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+extend-exclude = ["*.md"]

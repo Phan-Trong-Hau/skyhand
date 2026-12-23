@@ -6,14 +6,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 _PORT = 8766
 # Centre of buttons 1 to 10, in percent of the page: scattered, never adjacent.
-_POSITIONS = ((12, 22), (78, 70), (45, 15), (20, 80), (88, 25),
-              (55, 52), (8, 50), (65, 88), (33, 40), (92, 90))
+_POSITIONS = (
+    (12, 22),
+    (78, 70),
+    (45, 15),
+    (20, 80),
+    (88, 25),
+    (55, 52),
+    (8, 50),
+    (65, 88),
+    (33, 40),
+    (92, 90),
+)
 
 
 def _page() -> bytes:
     buttons = "".join(
         f'<button data-n="{n}" style="left:{x}%;top:{y}%">{n}</button>'
-        for n, (x, y) in enumerate(_POSITIONS, 1))
+        for n, (x, y) in enumerate(_POSITIONS, 1)
+    )
     return f"""<!doctype html>
 <html lang="vi">
 <meta charset="utf-8">
@@ -68,11 +79,13 @@ class _Handler(BaseHTTPRequestHandler):
 def main() -> None:
     argparse.ArgumentParser(
         description=f"Mở trang 10 nút đánh số tại http://127.0.0.1:{_PORT}/ . "
-                    "Đạt khi bấm đúng thứ tự ít nhất 8/10. Script không động vào chuột.",
+        "Đạt khi bấm đúng thứ tự ít nhất 8/10. Script không động vào chuột.",
     ).parse_args()
     with ThreadingHTTPServer(("127.0.0.1", _PORT), _Handler) as server:
-        print(f"Mở http://127.0.0.1:{_PORT}/ (nhấn F11 cho toàn màn hình). Ctrl+C để thoát.",
-              flush=True)
+        print(
+            f"Mở http://127.0.0.1:{_PORT}/ (nhấn F11 cho toàn màn hình). Ctrl+C để thoát.",
+            flush=True,
+        )
         try:
             server.serve_forever()
         except KeyboardInterrupt:

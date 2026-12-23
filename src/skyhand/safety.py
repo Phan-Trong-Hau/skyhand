@@ -6,8 +6,14 @@ _BLOCKED_KEY_PARTS = ("sysrq", "sysreq", "power", "sleep", "suspend")
 _BLOCKED_WITH_CTRL_ALT = {"delete", "backspace", *(f"f{n}" for n in range(1, 13))}
 # Keypad dot is Delete to the Linux console when NumLock is off.
 _ALIASES = {
-    "control": "ctrl", "ctl": "ctrl", "option": "alt", "altgr": "alt",
-    "del": "delete", "kpdot": "delete", "kpdecimal": "delete", "kpdelete": "delete",
+    "control": "ctrl",
+    "ctl": "ctrl",
+    "option": "alt",
+    "altgr": "alt",
+    "del": "delete",
+    "kpdot": "delete",
+    "kpdecimal": "delete",
+    "kpdelete": "delete",
 }
 _SIDED_MODIFIER = re.compile(r"(?:left|right|l|r)?(ctrl|control|ctl|alt)(?:left|right|l|r)?")
 # PrintScreen is the SysRq key on Linux, so with Alt it is magic SysRq.
