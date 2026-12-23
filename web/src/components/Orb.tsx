@@ -37,7 +37,7 @@ export function Orb({ state, micLevel, outLevel, onMode, className }: Props) {
       size = element.clientWidth;
       element.width = element.height = Math.round(size * scale);
       ctx?.setTransform(scale, 0, 0, scale, 0, 0);
-      if (mode) ctx && painter.draw(ctx, size);
+      if (ctx && mode) painter.draw(ctx, size); // resizing cleared it
     };
     const tick = (now: number) => {
       request = requestAnimationFrame(tick);
@@ -65,11 +65,12 @@ export function Orb({ state, micLevel, outLevel, onMode, className }: Props) {
 
     fit();
     run();
-    addEventListener("resize", fit);
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
     document.addEventListener("visibilitychange", run);
     return () => {
       cancelAnimationFrame(request);
-      removeEventListener("resize", fit);
+      observer.disconnect();
       document.removeEventListener("visibilitychange", run);
     };
   }, [still]);

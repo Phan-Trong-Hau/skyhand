@@ -5,7 +5,7 @@ import { memo } from "react";
 import { useStickToBottom } from "../lib/hooks";
 import type { Line } from "../lib/store";
 
-export function Transcript({ lines }: { lines: Line[] }) {
+export function Transcript({ lines, dropped }: { lines: Line[]; dropped: number }) {
   const { ref, pinned, onScroll, toBottom } = useStickToBottom<HTMLDivElement>(lines);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -24,7 +24,7 @@ export function Transcript({ lines }: { lines: Line[] }) {
           </p>
         )}
         {lines.map((line, i) => (
-          <Bubble key={i} line={line} first={lines[i - 1]?.who !== line.who} />
+          <Bubble key={dropped + i} line={line} first={lines[i - 1]?.who !== line.who} />
         ))}
       </div>
       {!pinned && (

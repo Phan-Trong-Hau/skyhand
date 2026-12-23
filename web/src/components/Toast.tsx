@@ -12,11 +12,13 @@ export function Toast({ warning }: { warning: string | null }) {
     setClosed(false);
   }
   return (
-    <AnimatePresence>
-      {warning && !closed && (
-        <Message key={warning} text={warning} close={() => setClosed(true)} />
-      )}
-    </AnimatePresence>
+    <div role="alert">
+      <AnimatePresence>
+        {warning && !closed && (
+          <Message key={warning} text={warning} close={() => setClosed(true)} />
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 
@@ -24,7 +26,6 @@ function Message({ text, close }: { text: string; close: () => void }) {
   const present = useIsPresent();
   return (
     <m.div
-      role="alert"
       inert={!present}
       aria-hidden={!present}
       initial={{ opacity: 0, y: -20, scale: 0.96 }}

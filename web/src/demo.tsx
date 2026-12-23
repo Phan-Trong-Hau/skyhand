@@ -22,11 +22,11 @@ const act = (name: string, args: Record<string, unknown>, error?: string): Event
   args,
   result: error ? { error } : { ok: true },
 });
-const ask = (voice = true): Event => ({
+const ask = (voice = true, text = "git status\nrm -rf ./build\u202e# hsilbup\n"): Event => ({
   type: "confirm_request",
   id: `ask-${calls++}`,
   name: "type_text",
-  args: { text: "git status\nrm -rf ./build\u202e# hsilbup\n" },
+  args: { text },
   code: "7",
   voice,
 });
@@ -58,6 +58,7 @@ const SCENES = {
   armed: ARMED,
   confirm: [...ARMED, ask()],
   button: [...ARMED, ask(false)],
+  long: [...ARMED, ask(true, `echo xong${"\n".repeat(60)}rm -rf ~\n`)],
   limit: [...ARMED, act("click", { x: 88, y: 41 }, LIMIT)],
   ended: [...ARMED, { type: "ended", detail: "Đã ngừng chia sẻ màn hình." }],
   error: [

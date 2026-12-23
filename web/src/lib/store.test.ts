@@ -51,6 +51,7 @@ describe("transcript", () => {
     const state = run(events);
     expect(state.lines).toHaveLength(200);
     expect(state.lines[0]?.text).toBe("60");
+    expect(state.dropped).toBe(60);
     expect(state.actions).toHaveLength(50);
     expect(state.actions[0]?.id).toBe("10");
     expect(typeof state.actions[0]?.at).toBe("number");

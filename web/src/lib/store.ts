@@ -33,6 +33,8 @@ export interface AppState {
   detail: string;
   armed: boolean;
   lines: Line[];
+  /** How many older lines have been let go; numbers the rest. */
+  dropped: number;
   actions: Action[];
   warning: string | null;
   confirm: Confirm | null;
@@ -55,6 +57,7 @@ export const initialState: AppState = {
   detail: "",
   armed: false,
   lines: [],
+  dropped: 0,
   actions: [],
   warning: null,
   confirm: null,
@@ -87,8 +90,9 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       const line = state.lines[open];
       const lines = line
         ? state.lines.with(open, { ...line, text: line.text + ev.text })
-        : [...state.lines, { who: ev.who, text: ev.text, done: false }].slice(-MAX_LINES);
-      return { ...state, lines };
+        : [...state.lines, { who: ev.who, text: ev.text, done: false }];
+      const extra = Math.max(0, lines.length - MAX_LINES);
+      return { ...state, lines: lines.slice(extra), dropped: state.dropped + extra };
     }
     case "turn_complete":
       return { ...state, lines: close(state.lines) };

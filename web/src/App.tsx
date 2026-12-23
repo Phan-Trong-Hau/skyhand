@@ -36,16 +36,20 @@ export function Window({ session }: { session: Session }) {
       {screen && <ScreenPreview screen={screen} />}
     </>
   );
-  const transcript = <Transcript lines={state.lines} />;
+  const transcript = <Transcript lines={state.lines} dropped={state.dropped} />;
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig
         reducedMotion="user"
         transition={{ type: "spring", visualDuration: 0.35, bounce: 0.18 }}
       >
-        <div className="relative flex h-dvh min-h-[480px] flex-col overflow-hidden">
+        <div className="relative flex h-dvh flex-col overflow-hidden">
           <StatusBar state={state} />
-          <main className="flex min-h-0 flex-1 max-[999px]:flex-col">
+          {/* In a short window this scrolls; the dock stays where it is. */}
+          <main
+            inert={state.confirm !== null}
+            className="flex min-h-0 flex-1 max-[999px]:flex-col max-[999px]:overflow-y-auto"
+          >
             {started && wide && (
               <Panel title="Hoạt động" from={-24} className="mb-3 ml-3 w-[300px]">
                 {feed}
@@ -58,7 +62,7 @@ export function Window({ session }: { session: Session }) {
               </Panel>
             )}
             {started && !wide && (
-              <section className="glass mx-3 mb-[92px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-[20px]">
+              <section className="glass mx-3 mb-[92px] flex min-h-[240px] flex-1 flex-col overflow-hidden rounded-[20px]">
                 <Segmented
                   label="Bảng"
                   tabs={[

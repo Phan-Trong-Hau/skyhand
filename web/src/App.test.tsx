@@ -36,7 +36,7 @@ const failed = (id: string, error: string) => ({
 const LIMIT = "action limit reached, ask the user";
 
 let narrow = false;
-let resized = () => {};
+const observers = new Set<{ callback: () => void; elements: Set<Element> }>();
 
 function show(state: Partial<AppState>) {
   session.state = { ...live, ...state };
@@ -51,6 +51,8 @@ function show(state: Partial<AppState>) {
 }
 
 const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const resize = (element: Element) =>
+  act(() => observers.forEach((o) => o.elements.has(element) && o.callback()));
 const sheet = () => screen.getByRole("alertdialog");
 
 beforeEach(() => {
@@ -64,11 +66,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
+      entry;
       constructor(callback: () => void) {
-        resized = callback;
+        this.entry = { callback, elements: new Set<Element>() };
+        observers.add(this.entry);
       }
-      observe() {}
-      disconnect() {}
+      observe(element: Element) {
+        this.entry.elements.add(element);
+      }
+      disconnect() {
+        observers.delete(this.entry);
+      }
     },
   );
   HTMLCanvasElement.prototype.getContext = (() => null) as never;
@@ -137,10 +145,10 @@ test("a warning is an alert that can be dismissed, and a new one shows again", (
   const view = show({ warning: "Không gửi được hình" });
   expect(screen.getByRole("alert").textContent).toContain("Không gửi được hình");
   fireEvent.click(button(/Đóng thông báo/));
-  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByRole("button", { name: /Đóng thông báo/ })).toBeNull();
   view.update({ warning: null });
   view.update({ warning: "Không gửi được hình" });
-  expect(screen.getByRole("alert")).toBeTruthy();
+  expect(button(/Đóng thông báo/)).toBeTruthy();
 });
 
 test("the transcript renders markup literally", () => {
@@ -172,7 +180,7 @@ test("the transcript stays at its end when its panel shrinks", () => {
   show({ lines: [{ who: "model", text: "một", done: true }] });
   const log = screen.getByRole("log");
   Object.defineProperty(log, "scrollHeight", { value: 700 });
-  resized();
+  resize(log);
   expect(log.scrollTop).toBe(700);
 });
 
@@ -287,4 +295,124 @@ test("after Allow it counts down, points at the target window and can be cancell
   expect(screen.getByRole("timer").textContent).toBe("0");
   fireEvent.click(within(sheet()).getByRole("button", { name: /^Huỷ/ }));
   expect(session.confirm).toHaveBeenCalledWith("c1", false);
+});
+
+test("the orb is drawn at its current size, and stops watching when it goes", () => {
+  const { container, unmount } = show({});
+  const canvas = container.querySelector("canvas")!;
+  Object.defineProperty(canvas, "clientWidth", { value: 190 });
+  resize(canvas);
+  expect(canvas.width).toBe(190);
+  expect(canvas.height).toBe(190);
+  unmount();
+  expect(observers.size).toBe(0);
+});
+
+/** Give the argument box a layout, which jsdom has none of. */
+function layOut(sizes: { scrollHeight: number; clientHeight: number }) {
+  const box = sheet().querySelector("#confirm-args")!;
+  for (const [name, value] of Object.entries(sizes)) {
+    Object.defineProperty(box, name, { value, configurable: true });
+  }
+  resize(box);
+  return box;
+}
+
+test("arguments that do not fit must be read to the end before either approval", () => {
+  const text = `echo${"\n".repeat(80)}rm -rf ~`;
+  show({ armed: true, confirm: { ...request, args: { text } } });
+  const allow = within(sheet()).getByRole<HTMLButtonElement>("button", { name: /^Cho phép/ });
+  const box = layOut({ scrollHeight: 900, clientHeight: 200 });
+  act(() => void vi.advanceTimersByTime(1000));
+  expect(allow.disabled).toBe(true);
+  expect(sheet().textContent).toMatch(/Còn nữa, cuộn xuống/);
+  expect(sheet().textContent).not.toContain("cho phép 7");
+
+  box.scrollTop = 400;
+  fireEvent.scroll(box);
+  expect(allow.disabled).toBe(true);
+  box.scrollTop = 700;
+  fireEvent.scroll(box);
+  expect(allow.disabled).toBe(false);
+  expect(sheet().textContent).not.toMatch(/Còn nữa/);
+  expect(sheet().textContent).toContain("cho phép 7");
+
+  // Going back up is fine; a smaller window means reading again.
+  box.scrollTop = 0;
+  fireEvent.scroll(box);
+  expect(allow.disabled).toBe(false);
+  expect(sheet().textContent).toMatch(/Còn nữa/);
+  layOut({ scrollHeight: 1200, clientHeight: 100 });
+  expect(allow.disabled).toBe(true);
+});
+
+test("the sheet is described by the arguments and by how to answer", () => {
+  show({ armed: true, confirm: request });
+  const described = sheet()
+    .getAttribute("aria-describedby")!
+    .split(" ")
+    .map((id) => document.getElementById(id)!.textContent)
+    .join(" ");
+  expect(described).toContain("rm -rf ~");
+  expect(described).toContain("cho phép 7");
+});
+
+test("an open request makes the page behind it inert, but not the dock", () => {
+  const view = show({ armed: true, confirm: request });
+  const main = view.container.querySelector("main")!;
+  expect(main.inert || main.hasAttribute("inert")).toBe(true);
+  expect(button(/^STOP/).closest("[inert]")).toBeNull();
+  view.update({ armed: true });
+  expect(main.hasAttribute("inert")).toBe(false);
+});
+
+test("focus goes back when the sheet closes, unless the user moved it", () => {
+  const view = show({ armed: true });
+  const toggle = screen.getByRole("switch");
+  toggle.focus();
+  view.update({ armed: true, confirm: request });
+  expect(document.activeElement).toBe(sheet());
+  view.update({ armed: true });
+  expect(document.activeElement).toBe(toggle);
+
+  view.update({ armed: true, confirm: { ...request, id: "c2" } });
+  button(/^STOP/).focus();
+  view.update({ armed: true });
+  expect(document.activeElement).toBe(button(/^STOP/));
+});
+
+test("a request that arrives while the last sheet is leaving is fully usable", () => {
+  const view = show({ armed: true, confirm: request });
+  act(() => void vi.advanceTimersByTime(1000));
+  view.update({ armed: true });
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  // Even if the server used the same id again.
+  view.update({ armed: true, confirm: { ...request, code: "4" } });
+  expect(sheet().closest("[inert]")).toBeNull();
+  expect(document.activeElement).toBe(sheet());
+  const allow = within(sheet()).getByRole<HTMLButtonElement>("button", { name: /^Cho phép/ });
+  expect(allow.disabled).toBe(true);
+  act(() => void vi.advanceTimersByTime(1000));
+  fireEvent.click(allow);
+  expect(session.confirm).toHaveBeenCalledWith("c1", true);
+});
+
+test("live regions are there before they have something to say", () => {
+  const view = show(initialState);
+  const regions = () => [...view.container.querySelectorAll("[role=status], [role=alert]")];
+  const before = regions();
+  view.update({ armed: true, warning: "Có lỗi", actions: [failed("1", LIMIT)] });
+  expect(regions()).toEqual(before);
+  view.update({ armed: true, confirm: request });
+  const notice = document.getElementById("confirm-notice");
+  view.update({ armed: true, confirm: { ...request, decision: "countdown" } });
+  expect(document.getElementById("confirm-notice")).toBe(notice);
+});
+
+test("bubbles keep their element when old lines are dropped", () => {
+  const line = (text: string) => ({ who: "user" as const, text, done: true });
+  const view = show({ lines: [line("một"), line("hai")] });
+  const second = screen.getByText("hai");
+  view.update({ lines: [line("hai"), line("ba")], dropped: 1 });
+  expect(screen.getByText("hai")).toBe(second);
 });
