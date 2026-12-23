@@ -583,6 +583,45 @@ async def test_quota_error_no_retry(bench, caplog, marker):
     assert "AIzaSECRET" not in detail + caplog.text
 
 
+@pytest.mark.parametrize(
+    "code,reason,marker",
+    [
+        (
+            1011,
+            "You exceeded your current quota, please check your plan and billing details.",
+            "RESOURCE_EXHAUSTED",
+        ),
+        (1011, "YOU EXCEEDED YOUR CURRENT QUOTA", "RESOURCE_EXHAUSTED"),
+        (
+            1008,
+            "models/secret-x is not found for API version v1beta, or is not supported for",
+            "NOT_FOUND",
+        ),
+        (1007, "API key not valid. Please pass a valid API key.", "API key"),
+    ],
+)
+@pytest.mark.parametrize("receiving", [False, True])
+async def test_plain_close_reason_is_fatal(bench, caplog, code, reason, marker, receiving):
+    caplog.set_level(logging.DEBUG)
+    # As the SDK reports a closed WebSocket: a plain string and no status.
+    with pytest.raises(errors.APIError) as raised:
+        errors.APIError.raise_error(code, reason, None)
+    b = bench(FakeSession(raised.value) if receiving else raised.value)
+    await asyncio.wait_for(b.bridge.run(), 2)
+    assert b.sleeps == [] and b.states()[-1] == "error"
+    detail = b.of("status")[-1]["detail"]
+    assert detail.endswith(f" {code} {marker}")
+    assert reason not in detail + caplog.text
+
+
+async def test_other_plain_close_reasons_are_retried(bench):
+    with pytest.raises(errors.APIError) as raised:
+        errors.APIError.raise_error(1011, "Internal error encountered.", None)
+    b = bench(raised.value, FakeSession())
+    await b.start()
+    assert b.states() == ["connecting", "reconnecting", "connected"]
+
+
 async def test_emit_failure_does_not_drop_the_session(bench, caplog):
     session = FakeSession([heard("secretword")])
     b = bench(session)

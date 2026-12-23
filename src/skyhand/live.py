@@ -40,6 +40,11 @@ _BACKOFF = (1, 2, 4, 8)
 _MAX_UTTERANCE = 2000
 _STOP_WORDS = {"dừng", "stop"}
 _FATAL = ("RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND")
+# What a closed WebSocket gives instead of a status: only a sentence.
+_FATAL_REASONS = {
+    "exceeded your current quota": "RESOURCE_EXHAUSTED",
+    "is not found for api version": "NOT_FOUND",
+}
 _STOPPED = {"error": "stopped"}
 _DENIED = {"error": "user did not approve"}
 _CONFIRM_TIMEOUT = 30
@@ -115,6 +120,9 @@ def _describe(exc: BaseException) -> tuple[str, bool]:
     """Return (detail, fatal). The message itself is left out: it may hold secrets."""
     text = str(exc)
     marker = next((m for m in _FATAL if m in text), None)
+    if marker is None:
+        lowered = text.casefold()
+        marker = next((m for reason, m in _FATAL_REASONS.items() if reason in lowered), None)
     code = getattr(exc, "code", None)
     parts = [type(exc).__name__, code if isinstance(code, int) else None, marker]
     return " ".join(str(p) for p in parts if p is not None), marker is not None
