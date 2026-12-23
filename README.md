@@ -13,10 +13,11 @@ chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 Cần [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ hoặc 24.15+ và npm.
 
 ```sh
-sudo apt install wl-clipboard
-uv sync
-cd web && npm ci && npm run build && cd ..
+make setup    # cài thư viện, dựng trang web, in các lệnh cần sudo
+make doctor   # kiểm tra máy đã sẵn sàng chưa (không in API key)
 ```
+
+`make setup` không tự chạy `sudo`: hãy chạy `sudo apt install wl-clipboard` và luật udev dưới đây.
 
 ### Quyền dùng uinput
 
@@ -46,7 +47,7 @@ curl -X POST http://127.0.0.1:8765/api/stop
 Chạy từ thư mục gốc của repo (để đọc được `.env`):
 
 ```sh
-uv run skyhand
+make run      # hoặc: uv run skyhand
 ```
 
 Mở đúng link được in ra (có mã truy cập sau dấu `#`; đừng gửi link này cho ai), bấm
@@ -60,6 +61,14 @@ nói "dừng" hoặc "stop", hoặc phím tắt ở trên.
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
 - Sau 15 thao tác mà bạn không nói gì, skyhand bị chặn cho tới khi bạn nói tiếp.
+
+### Chạy như dịch vụ (tùy chọn)
+
+`make setup` in ra lệnh cài `deploy/skyhand.service` làm dịch vụ systemd của người dùng. Khi
+đó mã truy cập không vào log: link được ghi vào `$XDG_RUNTIME_DIR/skyhand/url` (chỉ bạn đọc
+được) và `make open` mở nó. Mã đổi mỗi lần dịch vụ khởi động lại. Xem log bằng
+`journalctl --user -u skyhand`: mỗi sự kiện một dòng (trạng thái phiên, tên thao tác, kết
+quả, độ trễ), không có key, mã, tiếng, hình hay chữ đã gõ. `GET /healthz` trả `{"ok":true}`.
 
 ## Duyệt thao tác rủi ro
 
@@ -140,8 +149,8 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
 ## Phát triển
 
 ```sh
-uv run pytest -q
-cd web && npm test && npm run build
+make dev      # dựng lại trang khi sửa (tải lại tab); sửa Python thì chạy lại
+make lint test build
 ```
 
 Kiểm tra lỗ hổng trong thư viện:

@@ -17,6 +17,7 @@ from google.genai import errors, types
 from . import protocol
 from .config import Settings
 from .input import Desktop, key_code
+from .logging import event as log_event
 from .safety import Guard
 from .tools import DECLARATIONS, dispatch
 
@@ -31,6 +32,7 @@ SYSTEM_INSTRUCTION = (
     'wait for the user\'s spoken yes. If the user says stop or "dừng", stop at once.'
 )
 
+_TOOL_NAMES = {tool["name"] for tool in DECLARATIONS}
 _MAX_AUDIO_CHUNKS = 25
 _MAX_QUEUED_CALLS = 8
 _FRAME_INTERVAL = 1.0
@@ -294,6 +296,8 @@ class LiveBridge:
             await asyncio.wait([main])
 
     async def _emit(self, event: dict | bytes) -> None:
+        if isinstance(event, dict) and event["type"] == "status":
+            log_event("session", state=event["state"])
         try:
             await self._emit_to(event)
         except Exception as exc:  # noqa: BLE001 - reported by type only
@@ -544,13 +548,14 @@ class LiveBridge:
                 await self._respond(link, [(call, _STOPPED)])
                 continue
             link.unapproved = link.unanswered = _is_risky(call.name, call.args, self._guard)
+            started = self._clock()
             child = asyncio.create_task(self._perform(link, call, generation))
             link.running, link.withdrawn = (call, child), False
             # wait() leaves the child to _drop if this worker is cancelled.
             await asyncio.wait([child])
             link.running = None
             result = link.cancelled_result() if child.cancelled() else child.result()
-            await self._emit_action(call, result)
+            await self._emit_action(call, result, self._clock() - started)
             if not link.withdrawn:
                 await self._respond(link, [(call, result)])
 
@@ -617,7 +622,17 @@ class LiveBridge:
         while self._still_allowed(generation):
             await asyncio.sleep(_GUARD_POLL)
 
-    async def _emit_action(self, call: types.FunctionCall, result: dict) -> None:
+    async def _emit_action(
+        self, call: types.FunctionCall, result: dict, seconds: float | None = None
+    ) -> None:
+        # Only our own tool names, and never the error: the model writes both.
+        fields = {
+            "name": call.name if call.name in _TOOL_NAMES else "unknown",
+            "result": "error" if "error" in result else "ok",
+        }
+        if seconds is not None:  # includes any wait for approval
+            fields["latency_ms"] = round(seconds * 1000)
+        log_event("action", **fields)
         await self._emit(protocol.action(call.id, call.name, dict(call.args or {}), result))
 
     async def _respond(self, link: _Link, answers: list) -> None:

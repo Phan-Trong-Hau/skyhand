@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import os
 import socket
 from contextlib import asynccontextmanager, contextmanager
 
@@ -834,3 +835,149 @@ def test_repeated_arm_does_not_reset_the_budget(app_rig, client):
             pass
         arm(sock)
         assert app_rig.guard.check_action() == "action limit reached, ask the user"
+
+
+# --- failure paths keep the key out of the log ---
+
+
+def failing(where):
+    """A bridge whose named method raises an error that carries the key."""
+
+    class Failing(FakeBridge):
+        pass
+
+    async def fail(self, *args):
+        raise RuntimeError(f"request refused: x-goog-api-key: {KEY}")
+
+    setattr(Failing, where, fail)
+    return Failing
+
+
+def broken_factory(emit):
+    raise RuntimeError(KEY)
+
+
+async def broken_send(message):
+    if message["type"] in ("websocket.send", "websocket.close"):
+        raise RuntimeError(KEY)
+
+
+@pytest.mark.parametrize("where", ["factory", "run", "audio", "close", "send"])
+async def test_failure_logs_hold_no_key(app_rig, caplog, monkeypatch, where):
+    caplog.set_level(logging.DEBUG)
+    # A close that raised leaves the bridge running until the teardown gives up.
+    monkeypatch.setattr(server, "_TEARDOWN_TIMEOUT", 0.05)
+    app_rig.make = {"factory": broken_factory, "send": FakeBridge}.get(where) or failing(where)
+    incoming = [{"type": "websocket.connect"}]
+    if where == "audio":
+        incoming.append({"type": "websocket.receive", "bytes": b"\x01ab"})
+    if where == "send":
+        incoming.append({"type": "websocket.receive", "text": '{"type":"stop"}'})
+    if where == "close":
+        incoming.append({"type": "websocket.disconnect", "code": 1001})
+    app_task = drive(app_rig.app, GOOD, incoming, send=broken_send if where == "send" else None)
+    if where == "run":  # the page stays open after the bridge dies
+        task = asyncio.create_task(app_task)
+        async with asyncio.timeout(2):
+            while "RuntimeError" not in caplog.text:
+                await asyncio.sleep(0)
+        task.cancel()
+        await asyncio.wait([task])
+    else:
+        await app_task
+    assert "RuntimeError" in caplog.text  # the failure itself is reported
+    assert KEY not in caplog.text
+
+
+@pytest.mark.parametrize("stuck", ["close", "run"])
+async def test_an_abandoned_teardown_is_logged(app_rig, caplog, monkeypatch, stuck):
+    monkeypatch.setattr(server, "_TEARDOWN_TIMEOUT", 0.05)
+
+    class Stuck(FakeBridge):
+        async def run(self):
+            await asyncio.Event().wait() if stuck == "run" else await self.done.wait()
+
+        async def close(self):
+            if stuck == "close":
+                await asyncio.Event().wait()
+            self.done.set()
+
+    app_rig.make = Stuck
+    gone = [{"type": "websocket.connect"}, {"type": "websocket.disconnect", "code": 1001}]
+    await drive(app_rig.app, GOOD, gone)
+    errors = [r.getMessage() for r in caplog.records if r.levelno == logging.ERROR]
+    assert errors == ["bridge teardown abandoned after 0.05 s"]
+
+
+async def test_a_clean_teardown_logs_no_error(app_rig, caplog):
+    gone = [{"type": "websocket.connect"}, {"type": "websocket.disconnect", "code": 1001}]
+    await drive(app_rig.app, GOOD, gone)
+    assert not [r for r in caplog.records if r.levelno >= logging.WARNING]
+
+
+# --- health and the URL file ---
+
+
+def test_healthz(client):
+    response = client.get("/healthz")
+    assert response.status_code == 200 and response.content == b'{"ok":true}'
+    assert response.headers["x-frame-options"] == "DENY"
+    foreign = client.get("/healthz", headers={"host": "evil.example"})
+    assert foreign.status_code == 400 and "ok" not in foreign.text
+
+
+def test_healthz_beside_the_build(dist):
+    with TestClient(Rig(dist).app, base_url=BASE) as client:
+        assert client.get("/healthz").json() == {"ok": True}
+
+
+@pytest.fixture
+def service(monkeypatch, tmp_path):
+    runtime = tmp_path / "run"
+    runtime.mkdir()
+    monkeypatch.setenv("SKYHAND_SERVICE", "1")
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(runtime))
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: "sekrit-token")
+    return runtime
+
+
+@pytest.mark.parametrize("stale", [False, True])
+def test_service_writes_the_url_privately_and_never_prints_it(
+    monkeypatch, tmp_path, capfd, service, stale
+):
+    url_file = service / "skyhand" / "url"
+    if stale:  # left behind, and too open
+        url_file.parent.mkdir(mode=0o755)
+        url_file.write_text("old" * 100)
+        url_file.chmod(0o644)
+    seen = {}
+
+    def run(app, **options):
+        seen["url"] = url_file.read_text()
+        seen["modes"] = (url_file.stat().st_mode & 0o777, url_file.parent.stat().st_mode & 0o777)
+
+    with launched(monkeypatch, tmp_path, FakeDesktop):
+        monkeypatch.setattr(entry.uvicorn, "run", run)
+        previous = os.umask(0)
+        try:
+            entry.main()
+        finally:
+            os.umask(previous)
+    assert seen == {"url": "http://127.0.0.1:8765/#sekrit-token\n", "modes": (0o600, 0o700)}
+    captured = capfd.readouterr()
+    assert "sekrit-token" not in captured.out + captured.err
+    assert str(url_file) in captured.out
+    assert not url_file.exists()  # the token dies with the process
+
+
+def test_service_without_a_runtime_dir_stops(monkeypatch, tmp_path, capsys, service):
+    monkeypatch.delenv("XDG_RUNTIME_DIR")
+    with (
+        launched(monkeypatch, tmp_path, FakeDesktop) as calls,
+        pytest.raises(SystemExit) as stopped,
+    ):
+        entry.main()
+    captured = capsys.readouterr()
+    assert stopped.value.code == 1 and calls == {}
+    assert "XDG_RUNTIME_DIR" in captured.err
+    assert "sekrit-token" not in captured.out + captured.err

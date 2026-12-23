@@ -261,7 +261,9 @@ async def _serve_client(
 async def _close_bridge(bridge: LiveBridge, runner: asyncio.Task | None) -> None:
     closing = asyncio.create_task(bridge.close())
     waiting = [closing, runner] if runner else [closing]
-    await asyncio.wait(waiting, timeout=_TEARDOWN_TIMEOUT)
+    _, pending = await asyncio.wait(waiting, timeout=_TEARDOWN_TIMEOUT)
+    if pending:
+        log.error("bridge teardown abandoned after %s s", _TEARDOWN_TIMEOUT)
     if closing.done() and (error := closing.exception()):
         log.error("bridge close failed: %s", type(error).__name__)
     for task in waiting:
@@ -306,6 +308,10 @@ def create_app(
             await _serve_client(socket, client, guard, bridge_factory)
         finally:
             current = None
+
+    @app.get("/healthz")
+    async def health() -> dict:
+        return {"ok": True}
 
     @app.post("/api/stop", response_model=None)
     async def stop(request: Request) -> dict | JSONResponse:
