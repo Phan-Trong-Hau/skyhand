@@ -46,6 +46,7 @@ _PHRASE_GAP = 1.5  # this much silence ends a spoken answer
 _MAX_PHRASE = 100
 _YES = {"cho phép", "đồng ý"}
 _NO = {"không", "từ chối"}
+_MAX_WRONG_CODES = 2  # then only the button approves
 # The digit a spoken approval must carry, and the ways it may be transcribed.
 _CODES = {
     "2": {"2", "hai"}, "3": {"3", "ba"}, "4": {"4", "bốn", "tư"}, "5": {"5", "năm"},
@@ -200,6 +201,9 @@ class LiveBridge:
         # or "button", None for a refusal) and the code to say.
         self._confirming: tuple[str, asyncio.Future, str] | None = None
         self._code = ""  # of the latest request, so the next one differs
+        self._wrong_codes = 0  # spoken so far; kept across reconnects
+        self._model_text = ""  # the end of what the model has said
+        self._model_said_yes = False  # an approval phrase, since the latest request
         self._playing_until = float("-inf")  # the model's audio, as the page plays it
         self._last_frame = float("-inf")
         self._utterance = ""
@@ -326,7 +330,7 @@ class LiveBridge:
     async def _drop(self, link: _Link) -> None:
         self._link = None
         self._utterance, self._stops_seen = "", 0
-        self._phrase = ""
+        self._phrase = self._model_text = ""
         running = link.running
         link.calls.clear()
         if running and not running[1].cancelling():
@@ -380,7 +384,9 @@ class LiveBridge:
             # that alone must not refuse it.
             answered = self._confirming and self._confirming[1].done()
             link.cancel_calls(spare_running=link.unanswered and not answered)
-            self._playing_until = float("-inf")  # the page drops what it has queued
+            # The page drops what it has queued, but the echo of what it already
+            # played may still be on its way.
+            self._playing_until = min(self._playing_until, self._clock())
             self._end_utterance()
             await self._emit(protocol.interrupted())
         if content.model_turn:
@@ -390,6 +396,7 @@ class LiveBridge:
                     await self._emit(part.inline_data.data)
         said = content.output_transcription
         if said and said.text:
+            self._watch_model_speech(said.text)
             await self._emit(protocol.transcript("model", said.text))
         if content.turn_complete:
             self._end_utterance()
@@ -399,6 +406,14 @@ class LiveBridge:
         # Audio arrives faster than it plays, so chunks queue up after each other.
         start = max(self._playing_until, self._clock())
         self._playing_until = start + len(pcm) / _PCM_BYTES_PER_SECOND
+
+    def _watch_model_speech(self, delta: str) -> None:
+        """Note an approval phrase the model completes: the microphone may hear it."""
+        before = self._model_text
+        text = before + delta
+        if _count_approvals(text) > _count_approvals(before):
+            self._model_said_yes = True
+        self._model_text = text[-_MAX_PHRASE:]
 
     def _listen_for_answer(self, link: _Link, delta: str) -> None:
         """Collect microphone speech up to a pause, to read it as a whole."""
@@ -423,9 +438,14 @@ class LiveBridge:
         words = _words(phrase)
         if " ".join(words) in _NO:
             answers.set_result(None)
-        elif (not self._phrase_echo and len(words) == 3 and " ".join(words[:2]) in _YES
-                and words[2] in _CODES[self._confirming[2]]):
-            answers.set_result("voice")
+        elif len(words) == 3 and " ".join(words[:2]) in _YES and _is_code(words[2]):
+            if words[2] not in _CODES[self._confirming[2]]:
+                # One guess per request, whoever spoke it.
+                self._wrong_codes += 1
+                answers.set_result(None)
+            elif not (self._phrase_echo or self._model_said_yes
+                      or self._wrong_codes >= _MAX_WRONG_CODES):
+                answers.set_result("voice")
 
     async def _heard(self, link: _Link, delta: str) -> None:
         self._guard.user_spoke()
@@ -526,6 +546,7 @@ class LiveBridge:
         answer = asyncio.get_running_loop().create_future()
         self._code = secrets.choice([code for code in _CODES if code != self._code])
         self._confirming = (call.id, answer, self._code)
+        self._model_said_yes = False
         timeout = asyncio.create_task(self._sleep(_CONFIRM_TIMEOUT))
         approval = None
         try:
@@ -561,6 +582,16 @@ class LiveBridge:
 
 def _words(speech: str) -> list[str]:
     return re.findall(r"\w+", unicodedata.normalize("NFC", speech).casefold())
+
+
+def _is_code(word: str) -> bool:
+    return word.isdecimal() or any(word in spoken for spoken in _CODES.values())
+
+
+def _count_approvals(speech: str) -> int:
+    # Spaces are ignored, as deltas may drop them.
+    joined = "".join(_words(speech))
+    return sum(joined.count(phrase.replace(" ", "")) for phrase in _YES)
 
 
 def _count_stops(utterance: str) -> int:

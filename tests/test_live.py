@@ -1033,7 +1033,7 @@ async def test_voice_denies(bench, rig, deltas):
 
 
 @pytest.mark.parametrize("deltas", [
-    ["cho phép"], ["đồng ý"], ["cho phép {wrong}"], ["đồng ý {wrong}"], ["{c}"], ["cho phép{c}"],
+    ["cho phép"], ["đồng ý"], ["cho phép đâu"], ["{c}"], ["cho phép{c}"],
     ["đừng cho phép {c}"], ["đừng ", "cho phép {c}"], ["cho phép {c}", " đâu"],
     ["tôi đồng ý {c}"], ["cho phép {c}" + "." * 200 + " đâu"], ["chophép {c}"],
     ["cho phép {c} {c}"],
@@ -1213,7 +1213,8 @@ async def test_approval_for_an_earlier_request_does_not_count(bench, rig):
     session.say(calls(ENTER))
     await until(lambda: len(b.of("confirm_request")) == 2)
     await say_and_pause(b, session, f"cho phép {old}")  # transcribed late
-    assert len(b.of("confirm_closed")) == 1 and not rig.log
+    await until(lambda: len(session.responses) == 2)  # a wrong code, so refused
+    assert [r.response for r in session.responses] == [DENIED] * 2 and not rig.log
 
 
 # --- the speaker must not approve ---
@@ -1258,9 +1259,143 @@ async def test_denial_is_heard_during_playback(bench, rig):
     await assert_denied(b, rig, session)
 
 
-async def test_interruption_ends_playback(bench, rig):
+async def test_interruption_ends_playback_but_keeps_the_margin(bench, rig):
     b, session = await playing(bench, rig)
+    session.say(content(interrupted=True))
+    for at in (100.0, 100.9):
+        b.now = at
+        await say_and_pause(b, session, "cho phép {c}")
+    assert not b.of("confirm_closed") and not rig.log
+    b.now = 101.0
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
+
+
+async def test_interruption_does_not_extend_finished_playback(bench, rig):
+    b, session = await playing(bench, rig)
+    b.now = 103.0
     session.say(content(interrupted=True))
     await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: session.responses)
     assert session.responses[0].response == {"ok": True}
+
+
+# --- wrong codes ---
+
+async def ask_again(b, session, id):
+    seen = len(b.of("confirm_request"))
+    session.say(calls((id, "press_keys", {"keys": ["enter"]})))
+    await until(lambda: len(b.of("confirm_request")) == seen + 1)
+
+
+@pytest.mark.parametrize("phrase", ["cho phép {wrong}", "Đồng ý {wrong}.", "cho phép 1",
+                                    "cho phép 25"])
+async def test_wrong_code_refuses_the_request(bench, rig, phrase):
+    b, session = await asked(bench, rig)
+    await say_and_pause(b, session, phrase)
+    await assert_denied(b, rig, session)
+    await say_and_pause(b, session, "cho phép {c}")
+    assert len(b.of("confirm_closed")) == 1 and not rig.log
+
+
+async def test_wrong_code_during_playback_refuses(bench, rig):
+    b, session = await playing(bench, rig)
+    await say_and_pause(b, session, "cho phép {wrong}")
+    await assert_denied(b, rig, session)
+
+
+async def test_one_wrong_code_leaves_voice_approval_on(bench, rig):
+    b, session = await asked(bench, rig)
+    await say_and_pause(b, session, "cho phép {wrong}")
+    await ask_again(b, session, "r2")
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: len(session.responses) == 2)
+    assert session.responses[1].response == {"ok": True}
+
+
+@pytest.mark.parametrize("reconnect", [False, True])
+async def test_two_wrong_codes_require_the_button(bench, rig, reconnect):
+    first, second = FakeSession([calls(ENTER)]), FakeSession()
+    b = bench(first, second)
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    await say_and_pause(b, first, "cho phép {wrong}")
+    await ask_again(b, first, "r2")
+    await say_and_pause(b, first, "cho phép {wrong}")
+    await until(lambda: len(first.responses) == 2)
+    session = first
+    if reconnect:
+        first.say(GOAWAY)
+        await until(lambda: b.states().count("connected") == 2)
+        session = second
+    await ask_again(b, session, "r3")
+    await say_and_pause(b, session, "cho phép {c}")
+    assert len(b.of("confirm_closed")) == 2 and not rig.log
+    await say_and_pause(b, session, "không")  # denial by voice still works
+    await until(lambda: len(b.of("confirm_closed")) == 3)
+    assert b.of("confirm_closed")[-1] == protocol.confirm_closed("r3", False)
+    await ask_again(b, session, "r4")
+    b.bridge.confirm("r4", True)
+    await until(lambda: pressed(rig))
+    assert b.of("confirm_closed")[-1] == protocol.confirm_closed("r4", True)
+
+
+async def test_spoken_and_clicked_refusals_are_not_wrong_codes(bench, rig):
+    b, session = await asked(bench, rig)
+    await say_and_pause(b, session, "không")
+    for n in range(3):
+        await ask_again(b, session, f"n{n}")
+        b.bridge.confirm(f"n{n}", False)
+    await ask_again(b, session, "last")
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: pressed(rig))
+
+
+# --- the model saying the phrase itself ---
+
+def said(text):
+    return content(output_transcription=types.Transcription(text=text))
+
+
+async def model_says(b, session, *deltas):
+    seen = len(b.of("transcript"))
+    session.say(*map(said, deltas))
+    await until(lambda: len(b.of("transcript")) == seen + len(deltas))
+
+
+@pytest.mark.parametrize("deltas", [
+    ["Hãy nói cho phép 5"], ["Bạn ĐỒNG Ý chứ?"], ["cho ph", "ép"], ["cho", "phép"],
+    [unicodedata.normalize("NFD", "đồng ý")], ["x " * 500, "cho ", "phép"],
+])
+async def test_model_saying_the_phrase_blocks_voice_approval(bench, rig, deltas):
+    b, session = await asked(bench, rig)
+    await model_says(b, session, *deltas)
+    await say_and_pause(b, session, "cho phép {c}")
+    assert not b.of("confirm_closed") and not rig.log
+    b.bridge.confirm("r", True)  # the button still works
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
+
+
+async def test_phrase_the_model_finishes_after_the_request_blocks(bench, rig):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await model_says(b, session, "cho ")
+    await ask_again(b, session, "r")
+    await model_says(b, session, "phép")
+    await say_and_pause(b, session, "cho phép {c}")
+    assert not b.of("confirm_closed") and not rig.log
+
+
+async def test_model_speech_blocks_only_the_request_it_followed(bench, rig):
+    b, session = await asked(bench, rig)
+    await model_says(b, session, "cho phép")
+    b.bridge.confirm("r", False)
+    await until(lambda: session.responses)
+    await ask_again(b, session, "r2")
+    await model_says(b, session, " nhé, tôi chờ")
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: len(session.responses) == 2)
+    assert session.responses[1].response == {"ok": True}
