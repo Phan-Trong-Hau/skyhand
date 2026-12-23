@@ -17,3 +17,5 @@ export function useSkyhand() {
   const { start, end, arm, stop, confirm, micLevel, outLevel } = client;
   return { state, screen, start, end, arm, stop, confirm, micLevel, outLevel };
 }
+
+export type Session = ReturnType<typeof useSkyhand>;

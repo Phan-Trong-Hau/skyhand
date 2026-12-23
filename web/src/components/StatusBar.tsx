@@ -1,0 +1,73 @@
+import clsx from "clsx";
+import { MousePointer2 } from "lucide-react";
+import * as m from "motion/react-m";
+import { useEffect, useState } from "react";
+import type { AppState } from "../lib/store";
+
+export function StatusBar({ state }: { state: AppState }) {
+  const [label, dot] = connection(state);
+  return (
+    <header className="relative z-41 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 px-5 pt-3 md:h-14 md:grid-cols-[1fr_auto_1fr] md:pt-0">
+      <div className="flex items-center gap-3">
+        <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink">
+          <img src="/favicon.svg" alt="" className="size-[18px]" />
+          skyhand
+        </span>
+        <span
+          role="status"
+          className="flex h-6 items-center gap-1.5 rounded-full bg-well px-2.5 text-[12px] font-medium text-ink-2"
+        >
+          <span className={clsx("size-[7px] rounded-full", dot)} />
+          {label}
+        </span>
+      </div>
+      <div
+        role="status"
+        className="max-md:order-last max-md:col-span-2 max-md:justify-self-center"
+      >
+        {state.armed && (
+          <m.span
+            initial={{ opacity: 0, scale: 0.9 }}
+            animate={{ opacity: 1, scale: 1 }}
+            className="flex h-7 items-center gap-1.5 rounded-full bg-amber px-3.5 text-[13px] font-semibold text-amber-on max-md:mt-2"
+          >
+            <MousePointer2 className="size-3.5" fill="currentColor" aria-hidden />
+            Đang cho phép điều khiển
+          </m.span>
+        )}
+      </div>
+      <div className="h-6 justify-self-end">{state.phase === "live" && <SessionTimer />}</div>
+    </header>
+  );
+}
+
+function connection({ phase, status }: AppState): [label: string, dot: string] {
+  if (phase === "idle") return ["Chưa kết nối", "bg-ink-3"];
+  if (phase === "ended") {
+    return status === "error" ? ["Lỗi", "bg-stop"] : ["Đã kết thúc", "bg-ink-3"];
+  }
+  if (phase === "starting" || !status) return ["Đang bắt đầu", "bg-accent"];
+  if (status === "connected") return ["Đã kết nối", "bg-ok"];
+  if (status === "error") return ["Lỗi", "bg-stop"];
+  return [status === "connecting" ? "Đang kết nối" : "Đang kết nối lại", "bg-amber"];
+}
+
+/** Counts from when it appears, so a new session starts at zero. */
+function SessionTimer() {
+  const [start] = useState(Date.now);
+  const [now, setNow] = useState(start);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.floor((now - start) / 1000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return (
+    <span
+      aria-label="Thời gian phiên"
+      className="text-[13px] font-medium leading-6 tabular-nums text-ink-2"
+    >
+      {pad(Math.floor(seconds / 60))}:{pad(seconds % 60)}
+    </span>
+  );
+}

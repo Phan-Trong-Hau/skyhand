@@ -1,0 +1,159 @@
+/**
+ * Dev builds only: the window fed with made-up events, for work on its looks.
+ * `?demo` plays a session after Start; `?demo=<scene>` opens on one still scene.
+ */
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { Window } from "./App";
+import type { ServerEvent, Who } from "./lib/protocol";
+import { type AppState, initialState, type LocalEvent, reduce } from "./lib/store";
+import type { Session } from "./lib/useSkyhand";
+
+type Event = ServerEvent | LocalEvent;
+
+const say = (who: Who, text: string): Event[] => [
+  { type: "transcript", who, text },
+  { type: "turn_complete" },
+];
+let calls = 0;
+const act = (name: string, args: Record<string, unknown>, error?: string): Event => ({
+  type: "action",
+  id: `demo-${calls++}`,
+  name,
+  args,
+  result: error ? { error } : { ok: true },
+});
+const ask = (voice = true): Event => ({
+  type: "confirm_request",
+  id: `ask-${calls++}`,
+  name: "type_text",
+  args: { text: "git status\nrm -rf ./build\u202e# hsilbup\n" },
+  code: "7",
+  voice,
+});
+
+const LIVE: Event[] = [
+  { type: "starting" },
+  { type: "status", state: "connected", detail: "" },
+  ...say("user", "Chào skyhand, bạn thấy màn hình của mình không?"),
+  ...say("model", "Mình thấy rồi. Bạn đang mở trình duyệt và một cửa sổ Terminal."),
+];
+const ARMED: Event[] = [
+  ...LIVE,
+  { type: "armed", value: true },
+  ...say("user", "Mở trình soạn thảo và gõ xin chào giúp mình."),
+  ...say("model", "Được, mình mở trình soạn thảo."),
+  act("move", { x: 512, y: 978 }),
+  act("click", { x: 512, y: 978 }),
+  act("click", { x: 430, y: 402, count: 2 }),
+  act("type_text", { text: "Xin chào! Hôm nay mình cùng viết ghi chú nhé." }),
+  act("scroll", { x: 500, y: 500, dy: 3 }),
+  act("press_keys", { keys: ["ctrl", "alt", "delete"] }, "blocked key combination"),
+  ...say("model", "Xong rồi, mình đã gõ lời chào vào ghi chú mới."),
+];
+const LIMIT = "action limit reached, ask the user";
+
+const SCENES = {
+  idle: [],
+  live: LIVE,
+  armed: ARMED,
+  confirm: [...ARMED, ask()],
+  button: [...ARMED, ask(false)],
+  limit: [...ARMED, act("click", { x: 88, y: 41 }, LIMIT)],
+  ended: [...ARMED, { type: "ended", detail: "Đã ngừng chia sẻ màn hình." }],
+  error: [
+    ...ARMED,
+    { type: "status", state: "error", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
+    { type: "ended", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
+  ],
+  warning: [...LIVE, { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." }],
+} satisfies Record<string, Event[]>;
+
+class DemoSession {
+  private snapshot: { state: AppState; screen: MediaStream | null } = {
+    state: initialState,
+    screen: null,
+  };
+  private readonly listeners = new Set<() => void>();
+  private timers: ReturnType<typeof setTimeout>[] = [];
+
+  constructor(scene: string | null) {
+    if (scene && Object.hasOwn(SCENES, scene)) {
+      this.apply(...SCENES[scene as keyof typeof SCENES]);
+    }
+    if (this.snapshot.state.phase === "live") this.share();
+  }
+
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+  getSnapshot = () => this.snapshot;
+
+  start = async () => {
+    this.apply({ type: "starting" });
+    this.share();
+    [...ARMED, ask()].slice(1).forEach((event, i) => this.later(900 * (i + 1), event));
+  };
+  end = () => this.finish({ type: "ended", detail: "" });
+  arm = () => this.apply({ type: "armed", value: true });
+  stop = () => {
+    this.cancel();
+    this.apply({ type: "stop_clicked" });
+  };
+  confirm = (id: string, allow: boolean) => {
+    const open = this.snapshot.state.confirm;
+    if (open?.id !== id) return;
+    if (!allow && open.decision === "countdown") return this.stop();
+    if (!allow) return this.apply({ type: "confirm_closed", id, allowed: false });
+    this.apply({ type: "allow_clicked", id });
+    const { name, args } = open;
+    this.later(3600, { type: "action", id, name, args, result: { ok: true } });
+  };
+
+  micLevel = () => Math.max(0, Math.sin(Date.now() / 900)) * wave(130);
+  outLevel = () => (Date.now() % 9000 > 6000 ? 0.02 + wave(170) : 0);
+
+  /** A drawn stand-in for the shared screen. */
+  private share() {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 640, height: 360 });
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !canvas.captureStream) return;
+    ctx.fillStyle = "#3b6ea8";
+    ctx.fillRect(0, 0, 640, 360);
+    ctx.fillStyle = "#f5f5f7";
+    ctx.fillRect(110, 60, 420, 220);
+    this.snapshot = { ...this.snapshot, screen: canvas.captureStream(1) };
+  }
+
+  private finish(event: Event) {
+    this.cancel();
+    this.snapshot = { ...this.snapshot, screen: null };
+    this.apply(event);
+  }
+  private later(ms: number, event: Event) {
+    this.timers.push(setTimeout(() => this.apply(event), ms));
+  }
+  private cancel() {
+    this.timers.forEach(clearTimeout);
+    this.timers = [];
+  }
+  private apply(...events: Event[]) {
+    this.snapshot = { ...this.snapshot, state: events.reduce(reduce, this.snapshot.state) };
+    this.listeners.forEach((listener) => listener());
+  }
+}
+
+const wave = (period: number) => 0.09 * (1 + Math.sin(Date.now() / period)) * 0.8;
+
+export default function Demo() {
+  const [demo] = useState(
+    () => new DemoSession(new URLSearchParams(location.search).get("demo")),
+  );
+  const { state, screen } = useSyncExternalStore(demo.subscribe, demo.getSnapshot);
+  useEffect(() => {
+    document.documentElement.dataset.ready = "skyhand-demo";
+  }, []);
+  const { start, end, arm, stop, confirm, micLevel, outLevel } = demo;
+  const session: Session = { state, screen, start, end, arm, stop, confirm, micLevel, outLevel };
+  return <Window session={session} />;
+}
