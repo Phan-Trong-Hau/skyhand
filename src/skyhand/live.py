@@ -415,6 +415,9 @@ class LiveBridge:
             self._model_said_yes = True
         self._model_text = text[-_MAX_PHRASE:]
 
+    def _voice_allowed(self) -> bool:
+        return self._wrong_codes < _MAX_WRONG_CODES
+
     def _listen_for_answer(self, link: _Link, delta: str) -> None:
         """Collect microphone speech up to a pause, to read it as a whole."""
         if not self._phrase:
@@ -444,7 +447,7 @@ class LiveBridge:
                 self._wrong_codes += 1
                 answers.set_result(None)
             elif not (self._phrase_echo or self._model_said_yes
-                      or self._wrong_codes >= _MAX_WRONG_CODES):
+                      or not self._voice_allowed()):
                 answers.set_result("voice")
 
     async def _heard(self, link: _Link, delta: str) -> None:
@@ -551,7 +554,7 @@ class LiveBridge:
         approval = None
         try:
             await self._emit(protocol.confirm_request(
-                call.id, call.name, dict(call.args or {}), self._code))
+                call.id, call.name, dict(call.args or {}), self._code, self._voice_allowed()))
             await self._unless_stopped(
                 asyncio.wait([answer, timeout], return_when=asyncio.FIRST_COMPLETED), generation)
             if answer.done() and self._still_allowed(generation):

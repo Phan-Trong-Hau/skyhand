@@ -18,12 +18,14 @@ def action(call_id: str, name: str, args: dict, result: dict) -> dict:
     return {"type": "action", "id": call_id, "name": name, "args": args, "result": result}
 
 
-def confirm_request(call_id: str, name: str, args: dict, code: str) -> dict:
+def confirm_request(call_id: str, name: str, args: dict, code: str, voice: bool) -> dict:
     """Ask the user to approve a risky call, showing exactly what it would do.
 
-    code is the digit a spoken approval must end with ("cho phép 5").
+    code is the digit a spoken approval must end with ("cho phép 5"); voice is
+    False once only the button can approve.
     """
-    return {"type": "confirm_request", "id": call_id, "name": name, "args": args, "code": code}
+    return {"type": "confirm_request", "id": call_id, "name": name, "args": args,
+            "code": code, "voice": voice}
 
 
 def confirm_closed(call_id: str, allowed: bool) -> dict:

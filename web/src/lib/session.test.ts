@@ -418,7 +418,7 @@ describe("refused connections", () => {
 });
 
 describe("controls", () => {
-  const request = { type: "confirm_request", id: "c1", name: "press_keys", args: {}, code: "5" };
+  const request = { type: "confirm_request", id: "c1", name: "press_keys", args: {}, code: "5", voice: true };
 
   it("sends arm and stop, trusting only the server about armed", async () => {
     const client = await live();

@@ -11,6 +11,7 @@ const request: ServerEvent = {
   name: "press_keys",
   args: { keys: ["enter"] },
   code: "5",
+  voice: true,
 };
 const closed = (allowed: boolean): ServerEvent => ({ type: "confirm_closed", id: "c1", allowed });
 const action = (id: string): ServerEvent => ({
@@ -63,8 +64,10 @@ describe("confirmation", () => {
       name: "press_keys",
       args: { keys: ["enter"] },
       code: "5",
+      voice: true,
       decision: "pending",
     });
+    expect(run([{ ...request, voice: false }]).confirm?.voice).toBe(false);
   });
 
   it("closes without a countdown on voice approval", () => {

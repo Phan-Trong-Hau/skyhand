@@ -17,6 +17,8 @@ export type ServerEvent =
       name: string;
       args: Record<string, unknown>;
       code: string;
+      /** False once only the button can approve. */
+      voice: boolean;
     }
   | { type: "confirm_closed"; id: string; allowed: boolean };
 
@@ -48,7 +50,12 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     ["connecting", "connected", "reconnecting", "error"].includes(e.state as string) &&
     isString(e.detail),
   armed: (e) => typeof e.value === "boolean",
-  confirm_request: (e) => isString(e.id) && isString(e.name) && isObject(e.args) && isString(e.code),
+  confirm_request: (e) =>
+    isString(e.id) &&
+    isString(e.name) &&
+    isObject(e.args) &&
+    isString(e.code) &&
+    typeof e.voice === "boolean",
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
 };
 

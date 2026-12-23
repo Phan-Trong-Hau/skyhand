@@ -21,6 +21,8 @@ export interface Confirm {
   name: string;
   args: Record<string, unknown>;
   code: string;
+  /** Whether saying the code can still approve; if not, only the button can. */
+  voice: boolean;
   /** "countdown" once the user clicked Allow: the server acts 3 s later. */
   decision: "pending" | "countdown";
 }
@@ -101,8 +103,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       };
     }
     case "confirm_request": {
-      const { id, name, args, code } = ev;
-      return { ...state, confirm: { id, name, args, code, decision: "pending" } };
+      const { id, name, args, code, voice } = ev;
+      return { ...state, confirm: { id, name, args, code, voice, decision: "pending" } };
     }
     case "allow_clicked":
       return confirm?.id === ev.id

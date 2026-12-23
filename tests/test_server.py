@@ -281,7 +281,7 @@ def test_oversize_closed(app_rig, client, message):
 
 def test_emit_reaches_browser(app_rig, client):
     events = [protocol.transcript("model", "xin chào \ud800"),
-              protocol.confirm_request("c", "press_keys", {"keys": ["enter"]}, "5")]
+              protocol.confirm_request("c", "press_keys", {"keys": ["enter"]}, "5", True)]
     with ws(client) as sock:
         sync(sock)
         app_rig.bridge.outbound = [b"pcm!", *events]

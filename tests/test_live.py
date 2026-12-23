@@ -778,9 +778,9 @@ async def asked(bench, rig, spec=ENTER):
 
 
 def test_confirm_events():
-    assert protocol.confirm_request("i", "type_text", {"text": "a\n"}, "7") == {
+    assert protocol.confirm_request("i", "type_text", {"text": "a\n"}, "7", False) == {
         "type": "confirm_request", "id": "i", "name": "type_text", "args": {"text": "a\n"},
-        "code": "7"}
+        "code": "7", "voice": False}
     assert protocol.confirm_closed("i", True) == {
         "type": "confirm_closed", "id": "i", "allowed": True}
 
@@ -801,7 +801,7 @@ def test_confirm_events():
 ])
 async def test_risky_call_waits_for_approval(bench, rig, name, args):
     b, session = await asked(bench, rig, ("r", name, args))
-    assert b.of("confirm_request") == [protocol.confirm_request("r", name, args, code_of(b))]
+    assert b.of("confirm_request") == [protocol.confirm_request("r", name, args, code_of(b), True)]
     assert code_of(b) in "23456789"
     await asyncio.sleep(0.01)
     assert not rig.log and not rig.clip and not session.responses
@@ -1330,6 +1330,8 @@ async def test_two_wrong_codes_require_the_button(bench, rig, reconnect):
         await until(lambda: b.states().count("connected") == 2)
         session = second
     await ask_again(b, session, "r3")
+    # The page is told, so it stops offering the spoken phrase.
+    assert [e["voice"] for e in b.of("confirm_request")] == [True, True, False]
     await say_and_pause(b, session, "cho phép {c}")
     assert len(b.of("confirm_closed")) == 2 and not rig.log
     await say_and_pause(b, session, "không")  # denial by voice still works

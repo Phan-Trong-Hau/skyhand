@@ -17,7 +17,7 @@ export default function App() {
       </button>
       {state.confirm && (
         <button type="button" onClick={() => confirm(state.confirm!.id, true)}>
-          Cho phép ({state.confirm.code})
+          Cho phép{state.confirm.voice && ` (${state.confirm.code})`}
         </button>
       )}
       <pre>{JSON.stringify(state, null, 2)}</pre>
