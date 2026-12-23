@@ -7,7 +7,7 @@ import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 
-from evdev import ecodes
+from evdev import AbsInfo, UInput, ecodes
 
 log = logging.getLogger(__name__)
 
@@ -250,10 +250,19 @@ async def _wl_copy(text: str) -> None:
         raise RuntimeError(f"wl-copy failed with status {process.returncode}")
 
 
+class _VirtualDevice(UInput):
+    """A uinput device that is only ever written to.
+
+    evdev also opens the new /dev/input/eventN for reading. That is not
+    permitted here, nor needed, and it retries for 2 s per device.
+    """
+
+    def _find_device(self, fd: int) -> None:
+        return None
+
+
 def open_desktop() -> Desktop:
     """Create the virtual devices. Needs write access to /dev/uinput."""
-    from evdev import AbsInfo, UInput
-
     absinfo = AbsInfo(0, 0, _ABS_MAX, 0, 0, 0)
     specs = (
         (
@@ -276,7 +285,7 @@ def open_desktop() -> Desktop:
     devices = []
     try:
         for name, capabilities in specs:
-            devices.append(UInput(capabilities, name=name))
+            devices.append(_VirtualDevice(capabilities, name=name))
     except BaseException:
         for device in devices:
             device.close()

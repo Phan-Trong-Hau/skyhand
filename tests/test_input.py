@@ -2,6 +2,7 @@ import asyncio
 import logging
 
 import evdev
+import evdev.uinput
 import pytest
 from evdev import ecodes
 from fakes import FakeDevice, names
@@ -324,7 +325,7 @@ def test_open_desktop(monkeypatch):
             made.append(self)
 
     waits = []
-    monkeypatch.setattr(evdev, "UInput", FakeUInput)
+    monkeypatch.setattr(skyinput, "_VirtualDevice", FakeUInput)
     monkeypatch.setattr(skyinput.time, "sleep", waits.append)
     open_desktop().close()
     pointer, keyboard, wheel = made
@@ -354,7 +355,7 @@ def test_open_desktop_closes_devices_on_failure(monkeypatch):
                 raise OSError("no uinput")
             made.append(self)
 
-    monkeypatch.setattr(evdev, "UInput", FailsSecond)
+    monkeypatch.setattr(skyinput, "_VirtualDevice", FailsSecond)
     with pytest.raises(OSError):
         open_desktop()
     assert made[0].closed == 1
@@ -432,6 +433,34 @@ async def test_release_all_during_an_action(rig):
     assert not held(rig.log)
 
 
+def test_uinput_never_looks_for_its_event_node(monkeypatch):
+    """That node is not readable, and evdev retries it for 2 s per device."""
+    calls = []
+
+    class Kernel:  # evdev's C module
+        __file__ = evdev.uinput._uinput.__file__
+        maxnamelen = 80
+
+        def __getattr__(self, name):
+            def call(*args):
+                calls.append((name, *args))
+                return {"open": 99, "get_sysname": "input99"}.get(name)
+
+            return call
+
+    monkeypatch.setattr(evdev.uinput, "_uinput", Kernel())
+    monkeypatch.setattr(evdev.UInput, "_verify", lambda self: None)
+    monkeypatch.setattr(evdev.uinput.time, "sleep", pytest.fail)
+    monkeypatch.setattr(evdev.uinput, "InputDevice", pytest.fail)
+    device = skyinput._VirtualDevice({ecodes.EV_KEY: [ecodes.KEY_A]}, name="skyhand-test")
+    assert device.device is None
+    assert "create" in [name for name, *_ in calls]
+    assert "get_sysname" not in [name for name, *_ in calls]
+    device.close()
+    device.close()
+    assert [call for call in calls if call[0] == "close"] == [("close", 99)]
+
+
 async def test_fresh_device_can_move_to_the_origin(monkeypatch):
     class FakeUInput(FakeDevice):
         def __init__(self, capabilities, name):
@@ -440,7 +469,7 @@ async def test_fresh_device_can_move_to_the_origin(monkeypatch):
     async def no_sleep(_):
         pass
 
-    monkeypatch.setattr(evdev, "UInput", FakeUInput)
+    monkeypatch.setattr(skyinput, "_VirtualDevice", FakeUInput)
     monkeypatch.setattr(skyinput.time, "sleep", lambda _: None)
     desktop = open_desktop()
     desktop.sleep = no_sleep
