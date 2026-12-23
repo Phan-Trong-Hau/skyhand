@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { frame, parseEvent } from "./protocol";
+
+describe("frame", () => {
+  it("prefixes the tag", () => {
+    const out = new Uint8Array(frame(2, new Uint8Array([7, 8]).buffer));
+    expect([...out]).toEqual([2, 7, 8]);
+  });
+});
+
+describe("parseEvent", () => {
+  const valid = [
+    { type: "transcript", who: "user", text: "a" },
+    { type: "turn_complete" },
+    { type: "interrupted" },
+    { type: "action", id: "1", name: "click", args: { x: 1 }, result: { ok: true } },
+    { type: "action", id: "1", name: "click", args: {}, result: { error: "busy" } },
+    { type: "status", state: "connected", detail: "" },
+    { type: "armed", value: true },
+    { type: "confirm_request", id: "1", name: "press_keys", args: { keys: ["enter"] }, code: "5" },
+    { type: "confirm_closed", id: "1", allowed: false },
+  ];
+  it.each(valid)("accepts $type", (event) => {
+    expect(parseEvent(JSON.stringify(event))).toEqual(event);
+  });
+
+  it.each([
+    "not json",
+    "null",
+    "[]",
+    '"x"',
+    '{"type":"nope"}',
+    '{"type":"__proto__"}',
+    '{"type":"toString"}',
+    '{"type":"transcript","who":"root","text":"a"}',
+    '{"type":"transcript","who":"user","text":1}',
+    '{"type":"status","state":"weird","detail":""}',
+    '{"type":"armed","value":"yes"}',
+    '{"type":"action","id":"1","name":"click","args":[],"result":{"ok":true}}',
+    '{"type":"action","id":"1","name":"click","args":{},"result":{}}',
+    '{"type":"confirm_request","id":"1","name":"a","args":{},"code":5}',
+    '{"type":"confirm_closed","id":"1"}',
+  ])("rejects %s", (data) => {
+    expect(parseEvent(data)).toBeNull();
+  });
+});

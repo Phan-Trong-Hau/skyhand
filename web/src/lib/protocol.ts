@@ -1,0 +1,73 @@
+/** The wire protocol shared with src/skyhand/protocol.py and server.py. */
+
+export type Who = "user" | "model";
+export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "error";
+export type ToolResult = { ok: true } | { error: string };
+
+export type ServerEvent =
+  | { type: "transcript"; who: Who; text: string }
+  | { type: "turn_complete" }
+  | { type: "interrupted" }
+  | { type: "action"; id: string; name: string; args: Record<string, unknown>; result: ToolResult }
+  | { type: "status"; state: ConnectionStatus; detail: string }
+  | { type: "armed"; value: boolean }
+  | {
+      type: "confirm_request";
+      id: string;
+      name: string;
+      args: Record<string, unknown>;
+      code: string;
+    }
+  | { type: "confirm_closed"; id: string; allowed: boolean };
+
+export type ClientMessage =
+  | { type: "arm" }
+  | { type: "stop" }
+  | { type: "confirm"; id: string; allow: boolean };
+
+export const AUDIO_TAG = 1;
+export const FRAME_TAG = 2;
+
+type Fields = Record<string, unknown>;
+
+const isObject = (value: unknown): value is Fields =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isString = (value: unknown): value is string => typeof value === "string";
+
+const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
+  transcript: (e) => (e.who === "user" || e.who === "model") && isString(e.text),
+  turn_complete: () => true,
+  interrupted: () => true,
+  action: (e) =>
+    isString(e.id) &&
+    isString(e.name) &&
+    isObject(e.args) &&
+    isObject(e.result) &&
+    (e.result.ok === true || isString(e.result.error)),
+  status: (e) =>
+    ["connecting", "connected", "reconnecting", "error"].includes(e.state as string) &&
+    isString(e.detail),
+  armed: (e) => typeof e.value === "boolean",
+  confirm_request: (e) => isString(e.id) && isString(e.name) && isObject(e.args) && isString(e.code),
+  confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
+};
+
+/** A server event, or null for anything malformed or unknown. */
+export function parseEvent(data: string): ServerEvent | null {
+  let event: unknown;
+  try {
+    event = JSON.parse(data);
+  } catch {
+    return null;
+  }
+  if (!isObject(event) || !isString(event.type) || !Object.hasOwn(CHECKS, event.type)) return null;
+  return CHECKS[event.type as ServerEvent["type"]](event) ? (event as ServerEvent) : null;
+}
+
+/** A binary message: one tag byte, then the payload. */
+export function frame(tag: typeof AUDIO_TAG | typeof FRAME_TAG, payload: ArrayBuffer): ArrayBuffer {
+  const out = new Uint8Array(payload.byteLength + 1);
+  out[0] = tag;
+  out.set(new Uint8Array(payload), 1);
+  return out.buffer;
+}
