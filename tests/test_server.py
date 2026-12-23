@@ -1,0 +1,695 @@
+import asyncio
+import json
+import logging
+import socket
+import sys
+import threading
+from contextlib import asynccontextmanager, contextmanager
+
+import pytest
+import uvicorn
+from evdev.uinput import UInputError
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+from test_live import FakeConnect, FakeSession, calls
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+from skyhand import __main__ as entry
+from skyhand import protocol, server
+from skyhand.config import Settings
+from skyhand.live import LiveBridge
+from skyhand.safety import Guard
+
+TOKEN = "s3cret-token"
+KEY = "AIza-very-secret-key"
+HOST = "127.0.0.1:8765"
+ORIGIN = f"http://{HOST}"
+BASE = f"http://{HOST}"
+JPEG = b"\xff\xd8\xff\xe0frame"
+MIB = 1 << 20
+
+
+class FakeBridge:
+    def __init__(self, emit):
+        self.emit = emit
+        self.chunks, self.frames, self.confirms = [], [], []
+        self.closed = self.running = False
+        self.outbound: list = []  # emitted when an audio chunk b"go" arrives
+        self.done = asyncio.Event()
+
+    async def run(self):
+        self.running = True
+        await self.done.wait()
+
+    async def audio(self, chunk):
+        self.chunks.append(chunk)
+        if chunk == b"go":
+            for item in self.outbound:
+                await self.emit(item)
+
+    async def frame(self, jpeg):
+        self.frames.append(jpeg)
+
+    def confirm(self, id, allow):
+        self.confirms.append((id, allow))
+
+    async def close(self):
+        self.closed = True
+        self.done.set()
+
+
+class Rig:
+    def __init__(self, static_dir=None, port=8765, make=FakeBridge):
+        self.guard = Guard()
+        self.bridges: list[FakeBridge] = []
+        self.make = make
+        settings = Settings(api_key=KEY, port=port)
+        self.app = server.create_app(settings, self.guard, self.factory, TOKEN, static_dir)
+
+    def factory(self, emit):
+        self.bridges.append(self.make(emit))
+        return self.bridges[-1]
+
+    @property
+    def bridge(self):
+        return self.bridges[-1]
+
+
+@pytest.fixture
+def app_rig():
+    return Rig()
+
+
+@pytest.fixture
+def client(app_rig):
+    with TestClient(app_rig.app, base_url=BASE) as client:
+        yield client
+
+
+def headers(host=HOST, origin=ORIGIN):
+    given = {"host": host, "origin": origin}
+    return {name: value for name, value in given.items() if value is not None}
+
+
+def ws(client, token=TOKEN, **kwargs):
+    url = "/ws" if token is None else f"/ws?token={token}"
+    return client.websocket_connect(url, headers=headers(**kwargs))
+
+
+def refused(client, url, sent_headers):
+    with pytest.raises(WebSocketDisconnect) as closed:
+        with client.websocket_connect(url, headers=sent_headers):
+            pass
+    return closed.value.code
+
+
+def sync(sock):
+    """Round-trip so everything sent before has been handled."""
+    sock.send_text('{"type":"stop"}')
+    assert sock.receive_json() == protocol.armed(False)
+
+
+def arm(sock):
+    sock.send_text('{"type":"arm"}')
+    assert sock.receive_json() == protocol.armed(True)
+
+
+# --- who may connect ---
+
+@pytest.mark.parametrize("query", [
+    "", "?token=", "?token=wrong", f"?token={TOKEN}x", "?token=%C3%A9",
+    f"?token={TOKEN}&token={TOKEN}", f"?token=x&token={TOKEN}", f"?TOKEN={TOKEN}",
+])
+def test_ws_rejects_missing_or_wrong_token(app_rig, client, query):
+    assert refused(client, "/ws" + query, headers()) == 1008
+    assert app_rig.bridges == []
+
+
+@pytest.mark.parametrize("origin", [
+    None, "", "null", "http://evil.example", "https://127.0.0.1:8765", "http://127.0.0.1",
+    "http://127.0.0.1:8766", "http://127.0.0.1:8765/", "http://127.0.0.1:8765.evil.com",
+    "http://[::1]:8765", "http://0.0.0.0:8765", "HTTP://127.0.0.1:8765", "file://",
+])
+def test_ws_rejects_foreign_origin(app_rig, client, origin):
+    assert refused(client, f"/ws?token={TOKEN}", headers(origin=origin)) == 1008
+    assert app_rig.bridges == []
+
+
+@pytest.mark.parametrize("host", [
+    "", "evil.example", "evil.example:8765", "127.0.0.1", "localhost", "127.0.0.1:80",
+    "[::1]:8765", "0.0.0.0:8765", "localhost.:8765", "LOCALHOST:8765", "127.1:8765",
+    "127.0.0.1:8765@evil.example", "192.168.1.5:8765",
+])
+def test_rejects_foreign_host(app_rig, client, host):
+    for response in (client.get("/", headers={"host": host}),
+                     client.post("/api/stop", headers={"host": host})):
+        assert response.status_code == 400
+        assert response.headers["x-frame-options"] == "DENY"
+    assert refused(client, f"/ws?token={TOKEN}", headers(host=host)) == 1008
+    assert app_rig.bridges == []
+
+
+def test_localhost_is_accepted(client):
+    with ws(client, host="localhost:8765", origin="http://localhost:8765") as sock:
+        arm(sock)
+
+
+@pytest.mark.parametrize("name", ["host", "origin"])
+async def test_rejects_repeated_headers(app_rig, name):
+    pairs = [(b"host", HOST.encode()), (b"origin", ORIGIN.encode())]
+    pairs.append((name.encode(), b"http://evil.example"))
+    sent = await drive(app_rig.app, pairs, [{"type": "websocket.connect"}])
+    assert sent == [{"type": "websocket.close", "code": 1008, "reason": ""}]
+
+
+def test_empty_token_is_refused_at_startup():
+    with pytest.raises(ValueError):
+        server.create_app(Settings(api_key=KEY), Guard(), FakeBridge, "", None)
+
+
+def test_second_client_rejected(app_rig, client):
+    with ws(client) as first:
+        arm(first)
+        with ws(client) as second:
+            with pytest.raises(WebSocketDisconnect) as closed:
+                second.receive_text()
+            assert closed.value.code == 1013
+        assert app_rig.guard.armed and len(app_rig.bridges) == 1
+        assert not app_rig.bridge.closed
+        # a stranger is told nothing about whether the slot is taken
+        assert refused(client, "/ws?token=wrong", headers()) == 1008
+        sync(first)
+
+
+def test_slot_is_free_after_disconnect(app_rig, client):
+    with ws(client) as sock:
+        arm(sock)
+    with ws(client) as sock:
+        arm(sock)
+    assert len(app_rig.bridges) == 2 and app_rig.bridges[0].closed
+
+
+def test_failing_bridge_factory_frees_the_slot(app_rig, client):
+    def broken(emit):
+        raise RuntimeError(KEY)
+
+    app_rig.make = broken
+    with ws(client) as sock:
+        with pytest.raises(WebSocketDisconnect) as closed:
+            sock.receive_text()
+    assert closed.value.code == 1011
+    app_rig.make = FakeBridge
+    with ws(client) as sock:
+        arm(sock)
+
+
+# --- inbound messages ---
+
+def test_tagged_binary_routed(app_rig, client):
+    with ws(client) as sock:
+        sock.send_bytes(b"\x01\x00\x01\x02\x03")
+        sock.send_bytes(b"\x02" + JPEG)
+        sync(sock)
+        assert app_rig.bridge.chunks == [b"\x00\x01\x02\x03"]
+        assert app_rig.bridge.frames == [JPEG]
+
+
+@pytest.mark.parametrize("message", [
+    b"", b"\x01", b"\x02", b"\x00ab", b"\x03ab",
+    b"\x01abc",  # half a sample
+    b"\x01" + bytes(server._MAX_AUDIO + 2),
+    b"\x02not a jpeg", b"\x02\x89PNG\r\n", b"\x02\xff\xd8",
+])
+def test_bad_binary_ignored(app_rig, client, message):
+    with ws(client) as sock:
+        sock.send_bytes(message)
+        sync(sock)
+        assert app_rig.bridge.chunks == [] and app_rig.bridge.frames == []
+
+
+def test_confirm_routed(app_rig, client):
+    with ws(client) as sock:
+        sock.send_text('{"type":"confirm","id":"c1","allow":true}')
+        sock.send_text('{"type":"confirm","id":"c2","allow":false}')
+        sync(sock)
+        assert app_rig.bridge.confirms == [("c1", True), ("c2", False)]
+
+
+@pytest.mark.parametrize("text", [
+    "", "x", "null", "1", '"arm"', "[]", '["arm"]', "{}", '{"type":1}', '{"type":["arm"]}',
+    '{"type":"ARM"}', '{"type":"armed","value":true}', '{"type":"arm","x":1}',
+    '{"type":"confirm"}', '{"type":"confirm","id":"c"}', '{"type":"confirm","id":1,"allow":true}',
+    '{"type":"confirm","id":null,"allow":true}', '{"type":"confirm","id":"c","allow":"true"}',
+    '{"type":"confirm","id":"c","allow":1}', '{"type":"confirm","id":"c","allow":true,"x":1}',
+    "[" * 4000, "[" * 500_000, '{"type":"arm"}' + " " * 5000,
+])
+def test_bad_text_ignored(app_rig, client, text):
+    with ws(client) as sock:
+        sock.send_text(text)
+        sync(sock)  # the first reply is to the stop, so nothing answered the text
+        assert not app_rig.guard.armed
+        assert app_rig.bridge.confirms == []
+
+
+def test_arm_stop_roundtrip(app_rig, client):
+    with ws(client) as sock:
+        arm(sock)
+        assert app_rig.guard.armed
+        generation = app_rig.guard.generation
+        sync(sock)
+        assert not app_rig.guard.armed and app_rig.guard.generation > generation
+
+
+@pytest.mark.parametrize("message", [
+    {"bytes": b"\x01" + bytes(MIB)},
+    {"text": "x" * (MIB + 1)},
+    {"text": "é" * (MIB // 2 + 1)},
+])
+def test_oversize_closed(app_rig, client, message):
+    with ws(client) as sock:
+        arm(sock)
+        sock.send({"type": "websocket.receive", **message})
+        with pytest.raises(WebSocketDisconnect) as closed:
+            sock.receive_text()
+        assert closed.value.code == 1009
+        assert not app_rig.guard.armed and app_rig.bridge.closed
+        assert app_rig.bridge.chunks == []
+
+
+# --- outbound ---
+
+def test_emit_reaches_browser(app_rig, client):
+    events = [protocol.transcript("model", "xin chào \ud800"),
+              protocol.confirm_request("c", "press_keys", {"keys": ["enter"]})]
+    with ws(client) as sock:
+        sync(sock)
+        app_rig.bridge.outbound = [b"pcm!", *events]
+        sock.send_bytes(b"\x01go")
+        assert sock.receive_bytes() == b"pcm!"
+        assert [sock.receive_json() for _ in events] == events
+
+
+async def test_queue_drops_oldest_audio_and_never_events():
+    queue = server._Client(Guard())
+    for n in range(server._MAX_QUEUE):
+        await queue.emit(bytes([n]))
+    await queue.emit(protocol.turn_complete())
+    await queue.emit(b"new")
+    items = list(queue.outbox)
+    assert len(items) == server._MAX_QUEUE == 200
+    assert items[0] == bytes([2]) and items[-1] == b"new"
+    assert json.loads(items[-2]) == protocol.turn_complete()
+
+
+async def test_queue_of_only_events_drops_audio_then_fails_safe():
+    guard = Guard()
+    guard.arm()
+    queue = server._Client(guard)
+    for _ in range(server._MAX_QUEUE):
+        await queue.emit(protocol.turn_complete())
+    await queue.emit(b"audio")
+    assert len(queue.outbox) == server._MAX_QUEUE and b"audio" not in queue.outbox
+    assert guard.armed and not queue.failed.is_set()
+    await queue.emit(protocol.turn_complete())
+    assert not guard.armed and queue.failed.is_set()
+    await queue.emit(protocol.turn_complete())
+    assert len(queue.outbox) <= server._MAX_QUEUE
+
+
+async def drive(app, pairs, incoming, send=None, query=f"token={TOKEN}"):
+    """Run one websocket connection against the app; returns what it sent."""
+    scope = {"type": "websocket", "path": "/ws", "raw_path": b"/ws", "root_path": "",
+             "scheme": "ws", "query_string": query.encode(), "headers": pairs,
+             "subprotocols": []}
+    queue: asyncio.Queue = asyncio.Queue()
+    for message in incoming:
+        queue.put_nowait(message)
+    sent = []
+
+    async def record(message):
+        sent.append(message)
+        if send:
+            await send(message)
+
+    await asyncio.wait_for(app(scope, queue.get, record), 5)
+    return sent
+
+
+GOOD = [(b"host", HOST.encode()), (b"origin", ORIGIN.encode())]
+
+
+async def stalled(message):
+    if message["type"] == "websocket.send" or message["type"] == "websocket.close":
+        await asyncio.Event().wait()
+
+
+async def test_emit_never_blocks_and_a_stalled_client_is_dropped(app_rig, monkeypatch):
+    monkeypatch.setattr(server, "_CLOSE_TIMEOUT", 0.05)
+
+    class Flood(FakeBridge):
+        async def run(self):
+            app_rig.guard.arm()
+            await asyncio.sleep(0.05)
+            async with asyncio.timeout(1):  # a blocking emit would hang here
+                for _ in range(500):
+                    await self.emit(protocol.turn_complete())
+            await self.done.wait()
+
+    app_rig.make = Flood
+    await drive(app_rig.app, GOOD, [{"type": "websocket.connect"}], send=stalled)
+    assert not app_rig.guard.armed and app_rig.bridge.closed
+
+
+async def test_send_timeout_drops_the_client(app_rig, monkeypatch):
+    monkeypatch.setattr(server, "_SEND_TIMEOUT", 0.05)
+    monkeypatch.setattr(server, "_CLOSE_TIMEOUT", 0.05)
+
+    class Talk(FakeBridge):
+        async def run(self):
+            app_rig.guard.arm()
+            await self.emit(b"pcm!")
+            await self.done.wait()
+
+    app_rig.make = Talk
+    await drive(app_rig.app, GOOD, [{"type": "websocket.connect"}], send=stalled)
+    assert not app_rig.guard.armed and app_rig.bridge.closed
+
+
+async def test_a_hung_bridge_close_does_not_hold_the_slot(app_rig, monkeypatch):
+    monkeypatch.setattr(server, "_TEARDOWN_TIMEOUT", 0.05)
+
+    class Hung(FakeBridge):
+        async def close(self):
+            await asyncio.Event().wait()
+
+    app_rig.make = Hung
+    gone = [{"type": "websocket.connect"}, {"type": "websocket.disconnect", "code": 1001}]
+    await drive(app_rig.app, GOOD, gone)
+    app_rig.make = FakeBridge
+    sent = await drive(app_rig.app, GOOD, gone)
+    assert [m["type"] for m in sent][0] == "websocket.accept" and len(app_rig.bridges) == 2
+
+
+async def test_cancelled_handler_still_disarms(app_rig):
+    async def hold():
+        await drive(app_rig.app, GOOD, [{"type": "websocket.connect"}])
+
+    task = asyncio.create_task(hold())
+    await asyncio.sleep(0.05)
+    app_rig.guard.arm()
+    task.cancel()
+    await asyncio.wait([task])
+    assert not app_rig.guard.armed and app_rig.bridge.closed
+
+
+@pytest.mark.parametrize("failure", [None, RuntimeError(KEY)])
+def test_dead_bridge_disarms_and_cannot_be_armed(app_rig, client, failure):
+    class Dies(FakeBridge):
+        async def run(self):
+            app_rig.guard.arm()
+            if failure:
+                raise failure
+
+    app_rig.make = Dies
+    with ws(client) as sock:
+        if failure:
+            assert sock.receive_json() == protocol.status("error", "RuntimeError")
+        assert sock.receive_json() == protocol.armed(False)
+        sock.send_text('{"type":"arm"}')
+        assert sock.receive_json() == protocol.armed(False)
+        assert not app_rig.guard.armed
+
+
+# --- stop, disconnect, static files, headers ---
+
+def test_stop_endpoint_disarms_and_notifies(app_rig, client):
+    with ws(client) as sock:
+        arm(sock)
+        response = client.post("/api/stop", headers={"origin": "http://evil.example"})
+        assert response.json() == {"ok": True}
+        assert sock.receive_json() == protocol.armed(False)
+        assert not app_rig.guard.armed
+
+
+def test_stop_endpoint_without_a_client(app_rig, client):
+    app_rig.guard.arm()
+    assert client.post("/api/stop").json() == {"ok": True}
+    assert not app_rig.guard.armed
+    app_rig.guard.arm()
+    assert client.get("/api/stop").status_code in (404, 405)
+    assert app_rig.guard.armed
+
+
+def test_disconnect_disarms_and_closes(app_rig, client):
+    with ws(client) as sock:
+        arm(sock)
+        bridge = app_rig.bridge
+        assert bridge.running
+    assert not app_rig.guard.armed and bridge.closed
+
+
+def test_csp_header(client):
+    for response in (client.get("/"), client.get("/nope"), client.post("/api/stop")):
+        policy = response.headers["content-security-policy"]
+        directives = dict(part.strip().split(" ", 1) for part in policy.split(";"))
+        assert directives == {
+            "default-src": "'self'",
+            "style-src": "'self' 'unsafe-inline'",
+            "img-src": "'self' data: blob:",
+            "connect-src": "'self' ws://127.0.0.1:8765 ws://localhost:8765",
+            "frame-ancestors": "'none'",
+            "object-src": "'none'",
+            "base-uri": "'none'",
+            "worker-src": "'self' blob:",
+        }
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert response.headers["referrer-policy"] == "no-referrer"
+        assert response.headers["x-frame-options"] == "DENY"
+
+
+@pytest.mark.parametrize("path", ["/docs", "/redoc", "/openapi.json"])
+def test_no_api_docs(client, path):
+    assert client.get(path).status_code == 404
+
+
+def test_placeholder_without_a_build(tmp_path):
+    for static_dir in (None, tmp_path / "missing", tmp_path):
+        with TestClient(Rig(static_dir).app, base_url=BASE) as client:
+            response = client.get("/")
+            assert response.status_code == 200 and "npm run build" in response.text
+
+
+@pytest.fixture
+def dist(tmp_path):
+    (tmp_path / "secret").write_text("TOPSECRET")
+    built = tmp_path / "dist"
+    (built / "assets").mkdir(parents=True)
+    (built / "index.html").write_text("<p>app</p>")
+    (built / "assets" / "a.js").write_text("js()")
+    (built / "leak").symlink_to(tmp_path / "secret")
+    (built / "up").symlink_to(tmp_path)
+    return built
+
+
+def test_serves_the_build(dist):
+    with TestClient(Rig(dist).app, base_url=BASE) as client:
+        assert client.get("/").text == "<p>app</p>"
+        response = client.get("/assets/a.js")
+        assert response.text == "js()"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+
+def test_real_bridge_over_the_socket(rig):
+    session = FakeSession()
+    guard = Guard()
+    app = server.create_app(
+        Settings(api_key=KEY), guard,
+        lambda emit: LiveBridge(FakeConnect(session), rig.desktop, guard, emit), TOKEN, None)
+    with TestClient(app, base_url=BASE) as client:
+        with ws(client) as sock:
+            assert sock.receive_json() == protocol.status("connecting")
+            assert sock.receive_json() == protocol.status("connected")
+            arm(sock)
+            client.portal.call(session.say, calls(("c1", "press_keys", {"keys": ["enter"]})))
+            assert sock.receive_json()["type"] == "confirm_request"
+            sock.send_text('{"type":"confirm","id":"c1","allow":false}')
+            assert sock.receive_json() == protocol.confirm_closed("c1", False)
+            assert sock.receive_json()["result"] == {"error": "user did not approve"}
+        with ws(client) as sock:  # the slot is free once the first bridge is down
+            assert sock.receive_json() == protocol.status("connecting")
+    assert not guard.armed and rig.log == []
+
+
+# --- a real server on loopback ---
+
+def free_port():
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+@asynccontextmanager
+async def serving(static_dir=None):
+    port = free_port()
+    rig = Rig(static_dir, port=port)
+    options = entry.server_options(Settings(api_key=KEY, port=port))
+    uv = uvicorn.Server(uvicorn.Config(rig.app, **options))
+    task = asyncio.create_task(uv.serve())
+    try:
+        async with asyncio.timeout(5):
+            while not uv.started:
+                await asyncio.sleep(0.01)
+        rig.port = port
+        rig.url = f"ws://127.0.0.1:{port}/ws?token={TOKEN}"
+        rig.origin = f"http://127.0.0.1:{port}"
+        yield rig
+    finally:
+        uv.should_exit = True
+        await asyncio.wait_for(task, 10)
+
+
+async def raw_http(port, request: bytes) -> bytes:
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    writer.write(request)
+    await writer.drain()
+    reply = await asyncio.wait_for(reader.read(), 5)
+    writer.close()
+    return reply
+
+
+@pytest.mark.parametrize("path", [
+    "/../secret", "/..%2fsecret", "/%2e%2e/secret", "/%2e%2e%2fsecret", "/assets/../../secret",
+    "/assets/%2e%2e/%2e%2e/secret", "/..%5csecret", "//etc/passwd", "/%2fetc%2fpasswd",
+    "/leak", "/up/secret", "/secret%00", "/" + "a" * 5000, "/%c0%ae%c0%ae/secret",
+])
+async def test_static_files_cannot_escape(dist, path):
+    async with serving(dist) as rig:
+        reply = await raw_http(rig.port, (
+            f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{rig.port}\r\n"
+            "Connection: close\r\n\r\n").encode())
+    assert b"TOPSECRET" not in reply and b"root:" not in reply
+    assert reply.split()[1] in (b"404", b"400")
+
+
+async def test_real_server_refuses_without_upgrading():
+    async with serving() as rig:
+        for url, origin in ((rig.url, "http://evil.example"), (rig.url + "x", rig.origin)):
+            with pytest.raises(InvalidStatus) as refusal:
+                async with connect(url, origin=origin):
+                    pass
+            assert refusal.value.response.status_code == 403
+        with pytest.raises(InvalidStatus):  # a rebound name, whatever it resolves to
+            async with connect(rig.url.replace("127.0.0.1", "evil.example"),
+                               origin=rig.origin, host="127.0.0.1", port=rig.port):
+                pass
+        reply = await raw_http(rig.port, b"GET / HTTP/1.0\r\n\r\n")  # no Host at all
+        assert reply.split()[1] == b"400"
+        assert rig.bridges == []
+
+
+@pytest.mark.parametrize("message", [
+    bytes(MIB + 1), [bytes(MIB // 2), bytes(MIB // 2), bytes(16)],
+])
+async def test_real_server_closes_oversize_with_1009(message):
+    async with serving() as rig:
+        async with connect(rig.url, origin=rig.origin, compression=None) as sock:
+            with pytest.raises(ConnectionClosed) as closed:
+                await sock.send(message)
+                await asyncio.wait_for(sock.recv(), 5)
+            assert closed.value.rcvd.code == 1009
+        assert rig.bridge.chunks == [] and rig.bridge.frames == []
+
+
+async def test_logs_hold_no_secrets(caplog, capfd):
+    entry.configure_logging()
+    caplog.set_level(logging.DEBUG)
+    typed, audio = "typed-hunter2", b"AUDIOSECRET!"
+    frame = JPEG + b"FRAMESECRET"
+    async with serving() as rig:
+        async with connect(rig.url, origin=rig.origin) as sock:
+            await sock.send(b"\x01" + audio)
+            await sock.send(b"\x02" + frame)
+            await sock.send(json.dumps({"type": "confirm", "id": typed, "allow": True}))
+            await sock.send("{" + typed)
+            await sock.send('{"type":"arm"}')
+            assert json.loads(await sock.recv()) == protocol.armed(True)
+            rig.bridge.outbound = [protocol.action("c", "type_text", {"text": typed}, {"ok": True}),
+                                   b"MODELAUDIO", {"type": typed, "bad": object()}]
+            with pytest.raises(ConnectionClosed):  # the unserialisable event ends the session
+                await sock.send(b"\x01go")
+                while True:
+                    await asyncio.wait_for(sock.recv(), 5)
+        for url in (rig.url, rig.url + "bad"):
+            with pytest.raises(InvalidStatus):
+                async with connect(url, origin="http://evil.example"):
+                    pass
+    captured = capfd.readouterr()
+    logged = caplog.text + captured.out + captured.err
+    for secret in (TOKEN, KEY, typed, "AUDIOSECRET", "FRAMESECRET", "MODELAUDIO"):
+        assert secret not in logged
+    for name in ("websockets", "websockets.client", "google_genai.live", "uvicorn.error"):
+        assert not logging.getLogger(name).isEnabledFor(logging.DEBUG)
+    assert not logging.getLogger("uvicorn.error").isEnabledFor(logging.INFO)  # logs the URL
+
+
+# --- entry point ---
+
+@contextmanager
+def launched(monkeypatch, tmp_path, desktop, key=KEY):
+    calls = {}
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GEMINI_API_KEY", key)
+    monkeypatch.setattr(entry, "open_desktop", desktop)
+    monkeypatch.setattr(entry, "gemini_connect", lambda settings: "connect")
+    monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))
+    yield calls
+
+
+class FakeDesktop:
+    closed = False
+
+    def close(self):
+        self.closed = True
+
+
+def test_main(monkeypatch, tmp_path, capsys):
+    desktop = FakeDesktop()
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: f"tok{n}")
+    with launched(monkeypatch, tmp_path, lambda: desktop) as calls:
+        entry.main()
+    assert "http://127.0.0.1:8765/#tok24" in capsys.readouterr().out
+    assert calls["host"] == "127.0.0.1" and calls["port"] == 8765
+    assert calls["access_log"] is False and calls["log_level"] == "warning"
+    assert calls["ws_max_size"] == MIB
+    assert desktop.closed
+
+
+@pytest.mark.parametrize("error", [PermissionError("no"), UInputError("no")])
+def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
+    def denied():
+        raise error
+
+    with launched(monkeypatch, tmp_path, denied) as calls:
+        with pytest.raises(SystemExit) as stopped:
+            entry.main()
+    assert stopped.value.code == 1 and calls == {}
+    assert "60-skyhand-uinput.rules" in capsys.readouterr().err
+
+
+def test_main_without_a_key(monkeypatch, tmp_path, capsys):
+    with launched(monkeypatch, tmp_path, pytest.fail, key="") as calls:
+        with pytest.raises(SystemExit) as stopped:
+            entry.main()
+    assert stopped.value.code == 1 and calls == {}
+    assert "GEMINI_API_KEY" in capsys.readouterr().err
+
+
+async def test_a_dropped_client_cannot_rearm():
+    guard = Guard()
+    queue = server._Client(guard)
+    queue.fail()
+    runner = asyncio.create_task(asyncio.sleep(1))
+    server._handle_control('{"type":"arm"}', queue, FakeBridge(queue.emit), guard, runner)
+    runner.cancel()
+    assert not guard.armed
