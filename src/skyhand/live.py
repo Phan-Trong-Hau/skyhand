@@ -278,11 +278,11 @@ class _Link:
 
     def turn_goes_on(self, now: float) -> None:
         """The model says or does something; if that begins a turn, note what it saw."""
-        if self.in_turn or not self.sent:
+        if self.in_turn:
             return
         self.in_turn = True
         old = [shot for at, shot in self.sent if at <= now - _THINKING]
-        self.seen = old[-1] if old else self.sent[0][1]
+        self.seen = old[-1] if old else None
 
     def _cancel_running(self) -> None:
         if not self.running[1].cancelling():  # once: it may be cleaning up

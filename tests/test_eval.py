@@ -525,8 +525,9 @@ def _turn_complete():
 
 
 @pytest.fixture
-async def pictures(rig):
+async def pictures(rig, monkeypatch):
     """The page's frames, without which the bridge lets no click through."""
+    monkeypatch.setattr("skyhand.live._THINKING", 0)
 
     async def stream():
         while True:

@@ -1882,6 +1882,18 @@ async def test_frame_sent_as_the_model_was_deciding_does_not_count_as_seen(bench
     assert (await answer(session, 2)).response == {"ok": True}
 
 
+async def test_first_frame_sent_as_the_model_was_deciding_does_not_count(bench, rig):
+    session = FakeSession()
+    b = bench(session, blind=False)
+    await b.start()
+    await show_screen(b, b"first", screen())
+    await until(lambda: session.video)
+    b.now += 0.4
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert pictures(session) == [[("image/jpeg", b"first")]] and not rig.log
+
+
 async def test_video_sent_within_a_turn_does_not_count_as_seen(bench, rig):
     b, session = await watching(bench)
     session.say(calls(move("a")))
