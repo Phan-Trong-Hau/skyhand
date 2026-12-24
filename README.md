@@ -170,7 +170,8 @@ giác:
 Một số phím bị chặn hẳn, không duyệt được: SysRq, các phím nguồn/ngủ, Alt+PrintScreen, và
 Ctrl+Alt cộng Delete, Backspace hoặc F1 đến F12.
 
-Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Không trả lời trong 30
+Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Với phím, trang hiện cả chữ mà skyhand đã gõ từ lần
+Enter trước, để bạn biết Enter sẽ gửi gì (skyhand không biết bạn tự gõ thêm gì hay con trỏ đang ở cửa sổ nào). Không trả lời trong 30
 giây là từ chối. Có hai cách duyệt:
 
 1. **Bằng giọng nói** (nên dùng, vì không làm mất focus của cửa sổ đích): nói đúng

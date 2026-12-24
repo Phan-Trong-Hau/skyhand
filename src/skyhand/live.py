@@ -63,6 +63,7 @@ _STOP_WORDS = {"dừng", "stop"}
 _TYPING_BLOCK = 2.0
 _MIN_ECHO = 8
 _MAX_TYPED = 200_000  # characters remembered, the latest
+_MAX_SHOWN = 20_000  # of what it typed since the last Enter, in a request
 _NOTE = "[skyhand]"  # starts what we tell the model ourselves, sent as text too
 _FATAL = ("RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND")
 # What a closed WebSocket gives instead of a status: only a sentence.
@@ -338,6 +339,7 @@ class LiveBridge:
         self._acting = False  # an action may be sending input right now
         self._acted_at = float("-inf")  # when the last one ended
         self._typed: deque[str] = deque()  # by the model
+        self._unsent: list[str] = []  # typed by the model since its last Enter
         self._all_selected = False  # by its ctrl+a, and not yet replaced or deleted
         self._message_at = float("-inf")  # when the user last typed a message
         self._last_frame = float("-inf")  # when one was last passed on
@@ -887,6 +889,15 @@ class LiveBridge:
             self._typed.append(piece)
             while sum(map(len, self._typed)) > _MAX_TYPED:
                 self._typed.popleft()
+            if call.name == "press_keys" and self._unsent:
+                self._unsent[-1] += piece  # key by key, it is one text
+            else:
+                self._unsent.append(piece)
+            self._unsent = _end_of(self._unsent, _MAX_SHOWN)
+        elif call.name == "press_keys":
+            codes = {_code(key) for key in call.args["keys"]}
+            if codes & {ecodes.KEY_ENTER, ecodes.KEY_KPENTER} and not codes & _SHIFT_KEYS:
+                self._unsent = []
 
     def _note_selection(self, call: types.FunctionCall) -> None:
         # A click may keep the selection (a toolbar button), so it changes nothing.
@@ -916,7 +927,12 @@ class LiveBridge:
         try:
             await self._emit(
                 protocol.confirm_request(
-                    call.id, call.name, dict(call.args or {}), self._code, voice
+                    call.id,
+                    call.name,
+                    dict(call.args or {}),
+                    self._code,
+                    voice,
+                    list(self._unsent) if call.name == "press_keys" else None,
                 )
             )
             await self._unless_stopped(
@@ -1023,6 +1039,17 @@ def _typed_by(name: str, args: dict | None) -> str:
     keys = [key for key in keys if isinstance(key, str) and _code(key) not in _SHIFT_KEYS]
     typed = [" " if key.casefold() == "space" else key for key in keys]
     return "".join(typed) if all(len(key) == 1 for key in typed) else ""
+
+
+def _end_of(pieces: list[str], limit: int) -> list[str]:
+    """The last characters of the pieces; "…" stands for what is left out."""
+    kept: list[str] = []
+    for piece in reversed(pieces):
+        if len(piece) > limit:
+            return ["…" + piece[len(piece) - limit :], *kept]
+        kept.insert(0, piece)
+        limit -= len(piece)
+    return kept
 
 
 def _folded(text: str) -> str:

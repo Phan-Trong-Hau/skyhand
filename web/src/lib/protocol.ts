@@ -20,6 +20,8 @@ export type ServerEvent =
       code: string;
       /** False once only the button can approve. */
       voice: boolean;
+      /** What the model has typed since its last Enter; absent if nothing. */
+      typed?: string[];
     }
   /** "off": only the button can approve now; "repeat": the phrase was ignored, as the model was audible. */
   | { type: "confirm_voice"; id: string; state: "off" | "repeat" }
@@ -73,7 +75,8 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     isString(e.name) &&
     isObject(e.args) &&
     isString(e.code) &&
-    typeof e.voice === "boolean",
+    typeof e.voice === "boolean" &&
+    (e.typed === undefined || (Array.isArray(e.typed) && e.typed.every(isString))),
   confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
   text_refused: (e) => e.reason === "busy" || e.reason === "echo",

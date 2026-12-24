@@ -23,6 +23,8 @@ export interface Confirm {
   code: string;
   /** Whether saying the code can still approve; if not, only the button can. */
   voice: boolean;
+  /** What the model has typed since its last Enter, which a key may now send. */
+  typed?: string[];
   /** The phrase was said but ignored, and has to be said again. */
   repeat: boolean;
   /** "countdown" once the user clicked Allow: the server acts 3 s later. */
@@ -181,8 +183,9 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       };
     }
     case "confirm_request": {
-      const { id, name, args, code, voice } = ev;
-      return { ...state, confirm: { id, name, args, code, voice, repeat: false, decision: "pending" } };
+      const { id, name, args, code, voice, typed } = ev;
+      const asked = { id, name, args, code, voice, repeat: false, decision: "pending" as const };
+      return { ...state, confirm: typed ? { ...asked, typed } : asked };
     }
     case "confirm_voice": {
       if (confirm?.id !== ev.id) return state;

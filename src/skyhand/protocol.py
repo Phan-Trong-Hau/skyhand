@@ -22,13 +22,16 @@ def action(call_id: str, name: str, args: dict, result: dict) -> dict:
     return {"type": "action", "id": call_id, "name": name, "args": args, "result": result}
 
 
-def confirm_request(call_id: str, name: str, args: dict, code: str, voice: bool) -> dict:
+def confirm_request(
+    call_id: str, name: str, args: dict, code: str, voice: bool, typed: list[str] | None = None
+) -> dict:
     """Ask the user to approve a risky call, showing exactly what it would do.
 
     code is the digit a spoken approval must end with ("cho phép 5"); voice is
-    False once only the button can approve; see also confirm_voice.
+    False once only the button can approve; see also confirm_voice. typed, left
+    out if empty, is what the model has typed and not yet sent with Enter.
     """
-    return {
+    event = {
         "type": "confirm_request",
         "id": call_id,
         "name": name,
@@ -36,6 +39,7 @@ def confirm_request(call_id: str, name: str, args: dict, code: str, voice: bool)
         "code": code,
         "voice": voice,
     }
+    return {**event, "typed": typed} if typed else event
 
 
 def confirm_voice(call_id: str, state: str) -> dict:

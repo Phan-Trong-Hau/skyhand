@@ -77,7 +77,7 @@ function Sheet({ confirm, ...props }: SheetProps) {
 }
 
 function Request({
-  confirm: { id, name, args, code, voice, repeat, decision },
+  confirm: { id, name, args, code, voice, typed, repeat, decision },
   mic,
   answer,
   sheet,
@@ -135,6 +135,19 @@ function Request({
                 </dd>
               </div>
             ))}
+            {typed && (
+              <div className="py-1">
+                <dt className="text-[12px] text-ink-2">Chữ skyhand đã gõ từ lần Enter trước</dt>
+                {typed.map((text, i) => (
+                  <dd
+                    key={i}
+                    className="mt-0.5 whitespace-break-spaces font-mono leading-[1.55] text-ink [overflow-wrap:anywhere]"
+                  >
+                    <Value value={text} />
+                  </dd>
+                ))}
+              </div>
+            )}
             {Object.keys(args).length === 0 && <div className="text-ink-2">Không có tham số.</div>}
           </dl>
         </div>
