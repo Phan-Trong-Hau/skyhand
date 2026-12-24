@@ -36,6 +36,8 @@ _TOOL_NAMES = {tool["name"] for tool in DECLARATIONS}
 _MAX_AUDIO_CHUNKS = 25
 _MAX_QUEUED_CALLS = 8
 _FRAME_INTERVAL = 1.0
+_FRAME_WAIT = 0.5  # at most, for a frame that shows what an action did
+_SILENCE_MS = 500  # of silence ends the user's turn
 _BACKOFF = (1, 2, 4, 8)
 _MAX_UTTERANCE = 2000
 _STOP_WORDS = {"dừng", "stop"}
@@ -103,6 +105,11 @@ def build_config(handle: str | None) -> types.LiveConnectConfig:
         thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
         input_audio_transcription=types.AudioTranscriptionConfig(),
         output_audio_transcription=types.AudioTranscriptionConfig(),
+        realtime_input_config=types.RealtimeInputConfig(
+            automatic_activity_detection=types.AutomaticActivityDetection(
+                silence_duration_ms=_SILENCE_MS
+            )
+        ),
         context_window_compression=types.ContextWindowCompressionConfig(
             sliding_window=types.SlidingWindow()
         ),
@@ -183,6 +190,7 @@ class _Link:
         self.audio: deque[bytes] = deque(maxlen=_MAX_AUDIO_CHUNKS)  # drops the oldest
         self.frame: bytes | None = None
         self.media_ready = asyncio.Event()
+        self.fresh: asyncio.Event | None = None  # set once a frame taken after it is sent
         # (call, guard.generation when it arrived)
         self.calls: deque[tuple[types.FunctionCall, int]] = deque()
         self.calls_ready = asyncio.Event()
@@ -422,8 +430,9 @@ class LiveBridge:
             await link.media_ready.wait()
             link.media_ready.clear()
             while link.frame is not None or link.audio:
+                fresh = None
                 if link.frame is not None:
-                    data, link.frame = link.frame, None
+                    data, link.frame, fresh = link.frame, None, link.fresh
                     media = {"video": types.Blob(data=data, mime_type="image/jpeg")}
                 else:
                     media = {
@@ -435,6 +444,9 @@ class LiveBridge:
                     await link.session.send_realtime_input(**media)
                 except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
                     log.debug("media send failed: %s", type(exc).__name__)
+                else:
+                    if fresh:
+                        fresh.set()
 
     async def _handle_message(self, link: _Link, message: types.LiveServerMessage) -> None:
         update = message.session_resumption_update
@@ -625,13 +637,26 @@ class LiveBridge:
             link.running, link.awaited = (call, child), call
             # wait() leaves the child to _drop if this worker is cancelled.
             await asyncio.wait([child])
+            wanted = link.awaited  # None if the model withdrew it before it ended
+            # The model should see what the action did before it hears that it ran.
+            if not child.cancelled() and "ok" in child.result():
+                await self._see_result(link)
             awaited, link.running, link.awaited = link.awaited, None, None
             result = link.cancelled_result() if child.cancelled() else child.result()
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
                 await self._respond(link, [(awaited, result)])
-            elif not child.cancelled() and not link.unapproved and self._still_allowed(generation):
+            elif not (wanted or child.cancelled() or link.unapproved) and self._still_allowed(
+                generation
+            ):
                 await self._tell(link, call, result)
+
+    async def _see_result(self, link: _Link) -> None:
+        """Send the next frame at once and wait for it, but not for long."""
+        link.frame = None  # taken too early
+        link.fresh = sent = asyncio.Event()
+        self._last_frame = float("-inf")
+        await _first_of(sent.wait(), self._sleep(_FRAME_WAIT))
 
     def _still_allowed(self, generation: int) -> bool:
         return self._guard.armed and self._guard.generation == generation
@@ -655,15 +680,7 @@ class LiveBridge:
 
     async def _unless_stopped(self, awaitable, generation: int) -> None:
         """Wait for it, but no longer than control stays allowed."""
-        tasks = [
-            asyncio.ensure_future(awaitable),
-            asyncio.create_task(self._until_stopped(generation)),
-        ]
-        try:
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-        finally:
-            for task in tasks:
-                task.cancel()
+        await _first_of(awaitable, self._until_stopped(generation))
 
     async def _ask(self, call: types.FunctionCall, generation: int) -> str | None:
         """Wait for "voice" or "button" approval. Everything else is a refusal."""
@@ -735,6 +752,16 @@ class LiveBridge:
             await link.session.send_realtime_input(text=text)
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
             log.warning("text not sent: %s", type(exc).__name__)
+
+
+async def _first_of(*awaitables) -> None:
+    """Wait for whichever ends first and cancel the rest."""
+    tasks = [asyncio.ensure_future(a) for a in awaitables]
+    try:
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+    finally:
+        for task in tasks:
+            task.cancel()
 
 
 def _words(speech: str) -> list[str]:

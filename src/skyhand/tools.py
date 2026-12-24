@@ -8,7 +8,15 @@ from .safety import Guard
 _MAX_TEXT = 2000
 _MAX_KEYS = 4
 _MAX_SCROLL = 10
-_SETTLE = 1.0
+# Seconds from an action until the screen shows its result.
+SETTLE = {
+    "move": 0.2,
+    "scroll": 0.35,
+    "type_text": 0.35,
+    "click": 0.6,
+    "drag": 0.6,
+    "press_keys": 0.6,
+}
 
 _COORD = {"type": "integer", "minimum": 0, "maximum": 1000}
 _COORDS_NOTE = "Coordinates are 0-1000 across the screen, origin at the top left."
@@ -170,7 +178,7 @@ async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Gua
             return guard.generation != generation or not guard.armed
 
         await getattr(desktop, method)(**kwargs, abort=abort)
-        await desktop.sleep(_SETTLE)  # so the next frame shows the result
+        await desktop.sleep(SETTLE[name])  # so the next frame shows the result
         if abort():
             raise Aborted
     except Aborted:

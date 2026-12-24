@@ -5,7 +5,7 @@ from fakes import names
 from google.genai import types
 
 from skyhand.safety import Guard
-from skyhand.tools import DECLARATIONS, dispatch
+from skyhand.tools import DECLARATIONS, SETTLE, dispatch
 
 OK = {"ok": True}
 
@@ -31,7 +31,39 @@ def guard():
 )
 async def test_good_calls(rig, guard, name, args):
     assert await dispatch(name, args, rig.desktop, guard) == OK
-    assert rig.log and rig.sleeps[-1] == 1.0
+    assert rig.log and rig.sleeps[-1] == SETTLE[name]
+
+
+def test_settle_times():
+    assert SETTLE == {
+        "move": 0.2,
+        "scroll": 0.35,
+        "type_text": 0.35,
+        "click": 0.6,
+        "drag": 0.6,
+        "press_keys": 0.6,
+    }
+
+
+@pytest.mark.parametrize(
+    "name,args",
+    [
+        ("move", {"x": 1, "y": 2}),
+        ("click", {"x": 1, "y": 2}),
+        ("drag", {"x1": 0, "y1": 0, "x2": 900, "y2": 900}),
+        ("scroll", {"x": 1, "y": 2, "dy": 1}),
+        ("type_text", {"text": "a"}),
+        ("press_keys", {"keys": ["a"]}),
+    ],
+)
+async def test_stop_during_settle(rig, guard, name, args):
+    def hook():
+        if rig.sleeps[-1] == SETTLE[name]:  # no pause inside an action is that long
+            guard.stop()
+
+    rig.hook = hook
+    assert await dispatch(name, args, rig.desktop, guard) == {"error": "stopped"}
+    assert rig.sleeps[-1] == SETTLE[name]
 
 
 @pytest.mark.parametrize(

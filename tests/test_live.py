@@ -138,6 +138,9 @@ class Bench:
         self.quiet = asyncio.Event()  # set to let the user's pause elapse
         self.countdown = asyncio.Event()  # clear to hold the 3 s delay
         self.countdown.set()
+        self.frame_waits = 0  # waits for a frame that shows an action's result
+        self.frame_timeout = asyncio.Event()  # clear to hold the 0.5 s limit
+        self.frame_timeout.set()
         self.bridge = LiveBridge(
             self.connect,
             rig.desktop,
@@ -152,7 +155,10 @@ class Bench:
         self.events.append(event)
 
     async def sleep(self, seconds):
-        if seconds != 1.5:  # the pause in speech is not part of any assertion
+        if seconds == 0.5:
+            self.frame_waits += 1
+            await self.frame_timeout.wait()
+        elif seconds != 1.5:  # the pause in speech is not part of any assertion
             self.sleeps.append(seconds)
         if seconds == 30 and not self.expire:
             await self.expired.wait()
@@ -211,6 +217,9 @@ def test_config_has_compression_resumption_tools_minimal_thinking():
     names = [d.name for d in config.tools[0].function_declarations]
     assert names == ["move", "click", "drag", "scroll", "type_text", "press_keys"]
     assert build_config(None).session_resumption.handle is None
+    detection = config.realtime_input_config.automatic_activity_detection
+    assert detection.silence_duration_ms == 500
+    assert not detection.disabled
 
 
 def test_system_instruction():
@@ -337,6 +346,107 @@ async def test_second_frame_within_1s_dropped(bench):
         await asyncio.sleep(0.001)
     assert [v.data for v in session.video] == [b"1", b"3"]
     assert session.video[0].mime_type == "image/jpeg"
+
+
+async def moved(bench, *messages, now=100.0):
+    """A held 0.5 s limit, one frame just sent, then a move that has finished."""
+    session = FakeSession()
+    b = bench(session)
+    b.frame_timeout.clear()
+    await b.start()
+    b.now = now
+    await b.bridge.frame(b"before")
+    await until(lambda: session.video)
+    session.say(*(messages or [calls(move("a"))]))
+    await until(lambda: b.frame_waits)
+    return b, session
+
+
+async def test_first_frame_after_an_action_is_sent_at_once(bench):
+    b, session = await moved(bench)
+    assert session.responses == []
+    await b.bridge.frame(b"after")  # no time has passed since "before"
+    await until(lambda: session.responses)
+    assert [v.data for v in session.video] == [b"before", b"after"]
+    assert session.responses[0].response == {"ok": True}
+    await b.bridge.frame(b"next")  # the usual limit is back
+    await asyncio.sleep(0.001)
+    assert [v.data for v in session.video] == [b"before", b"after"]
+
+
+async def test_response_waits_at_most_half_a_second_for_a_frame(bench):
+    b, session = await moved(bench)
+    await asyncio.sleep(0.01)
+    assert session.responses == []
+    b.frame_timeout.set()
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}
+
+
+async def test_response_waits_until_the_new_frame_is_sent(bench):
+    b, session = await moved(bench)
+    session.send_gate = asyncio.Event()
+    await b.bridge.frame(b"after")
+    await asyncio.sleep(0.01)
+    assert session.responses == []
+    session.send_gate.set()
+    await until(lambda: session.responses)
+    assert [v.data for v in session.video] == [b"before", b"after"]
+
+
+async def test_frame_from_before_the_action_ended_does_not_count(bench):
+    session = FakeSession()
+    b = bench(session)
+    b.frame_timeout.clear()
+    entered, release = b.block_desktop()
+    await b.start()
+    session.send_gate = asyncio.Event()
+    await b.bridge.frame(b"sending")  # its send is still under way when the action ends
+    await asyncio.sleep(0.001)
+    session.say(calls(move("a")))
+    await entered.wait()
+    b.now += 1
+    await b.bridge.frame(b"waiting")  # taken during the action, not sent yet
+    release.set()
+    await until(lambda: b.frame_waits)
+    session.send_gate.set()
+    await asyncio.sleep(0.01)
+    assert session.responses == []
+    await b.bridge.frame(b"after")
+    await until(lambda: session.responses)
+    assert [v.data for v in session.video] == [b"sending", b"after"]
+
+
+async def test_refused_action_does_not_wait_for_a_frame(bench):
+    session = FakeSession()
+    b = bench(session)
+    b.frame_timeout.clear()
+    await b.start()
+    b.guard.stop()
+    session.say(calls(move("a")))
+    await until(lambda: session.responses)
+    assert b.frame_waits == 0
+
+
+async def test_call_cancelled_while_waiting_for_a_frame_gets_nothing(bench):
+    b, session = await moved(bench)
+    session.say(cancellation("a"))
+    await until(lambda: session.received == 2)
+    b.frame_timeout.set()
+    await until(lambda: b.of("action"))
+    await asyncio.sleep(0.01)
+    assert session.responses == [] and session.texts == []
+
+
+async def test_reissue_while_waiting_for_a_frame_is_not_run_again(bench, rig):
+    b, session = await moved(bench)
+    events = list(rig.ptr.events)
+    session.say(cancellation("a"), calls(move("b")))
+    await until(lambda: session.received == 3)
+    b.frame_timeout.set()
+    await until(lambda: session.responses)
+    assert [(r.id, r.response) for r in session.responses] == [("b", {"ok": True})]
+    assert rig.ptr.events == events
 
 
 async def test_model_audio_emitted_as_bytes(bench):
