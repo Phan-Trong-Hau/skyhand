@@ -104,7 +104,15 @@ const SCENES = {
   corner: [...ARMED, press("click", { x: 990, y: 12, button: "right", count: 2 })],
   drag: [...ARMED, press("drag", { x1: 250, y1: 262, x2: 105, y2: 690 })],
   unseen: [...ARMED, { ...press("click", { x: 662, y: 709 }), picture: null } as Event],
-  space: [...ARMED, { ...press("press_keys", { keys: ["space"] }), picture: undefined } as Event],
+  space: [
+    ...ARMED,
+    {
+      ...press("press_keys", { keys: ["space"] }),
+      picture: undefined,
+      typed: ["thời tiết"],
+      typed_before: ["xin chào"],
+    } as Event,
+  ],
   fast: [...LIVE, { type: "click_mode", fast: true, accepted: true }, { type: "armed", value: true }],
   notfast: [...ARMED, { type: "click_mode", fast: false, accepted: false }],
   repeat: [...ARMED, ask(true, "git status\n", "again"), { type: "confirm_voice", id: "again", state: "repeat" }],

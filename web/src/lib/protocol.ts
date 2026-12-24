@@ -22,6 +22,8 @@ export type ServerEvent =
       voice: boolean;
       /** What the model has typed since its last Enter; absent if nothing. */
       typed?: string[];
+      /** The end of what it typed before that, which may still wait in another window. */
+      typed_before?: string[];
       /** Which of the frames sent on this connection shows the target, from 1; for a click or drag. */
       frame?: number;
     }
@@ -82,7 +84,9 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     isObject(e.args) &&
     isString(e.code) &&
     typeof e.voice === "boolean" &&
-    (e.typed === undefined || (Array.isArray(e.typed) && e.typed.every(isString))) &&
+    [e.typed, e.typed_before].every(
+      (pieces) => pieces === undefined || (Array.isArray(pieces) && pieces.every(isString)),
+    ) &&
     (e.frame === undefined || typeof e.frame === "number"),
   confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",

@@ -29,13 +29,15 @@ def confirm_request(
     code: str,
     voice: bool,
     typed: list[str] | None = None,
+    typed_before: list[str] | None = None,
     frame: int | None = None,
 ) -> dict:
     """Ask the user to approve a risky call, showing exactly what it would do.
 
     code is the digit a spoken approval must end with ("cho phép 5"); voice is
     False once only the button can approve; see also confirm_voice. typed, left
-    out if empty, is what the model has typed and not yet sent with Enter. frame,
+    out if empty, is what the model has typed since its last Enter, and typed_before
+    the end of what it typed before that: Enter may have gone to another window. frame,
     for a click or drag, is the number of the page's frame that shows the target,
     counted from 1 on each connection. The click goes ahead only if the screen
     still looks the same there.
@@ -50,6 +52,8 @@ def confirm_request(
     }
     if typed:
         event["typed"] = typed
+    if typed_before:
+        event["typed_before"] = typed_before
     if frame:
         event["frame"] = frame
     return event

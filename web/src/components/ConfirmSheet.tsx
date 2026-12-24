@@ -49,7 +49,7 @@ const presses = (name: string) => name === "click" || name === "drag";
 type RequestProps = Props & { confirm: Confirm; sheet: RefObject<HTMLDivElement | null> };
 
 function Request({
-  confirm: { id, name, args, code, voice, typed, picture, repeat, decision },
+  confirm: { id, name, args, code, voice, typed, typedBefore, picture, repeat, decision },
   mic,
   answer,
   sheet,
@@ -114,18 +114,12 @@ function Request({
                 </dd>
               </div>
             ))}
-            {typed && (
-              <div className="py-1">
-                <dt className="text-[12px] text-ink-2">Chữ skyhand đã gõ từ lần Enter trước</dt>
-                {typed.map((text, i) => (
-                  <dd
-                    key={i}
-                    className="mt-0.5 whitespace-break-spaces font-mono leading-[1.55] text-ink [overflow-wrap:anywhere]"
-                  >
-                    <Value value={text} />
-                  </dd>
-                ))}
-              </div>
+            {typed && <Typed title="Chữ skyhand đã gõ từ lần Enter trước" pieces={typed} />}
+            {typedBefore && (
+              <Typed
+                title="Đã gõ trước lần Enter đó, có thể vẫn chưa gửi ở cửa sổ khác"
+                pieces={typedBefore}
+              />
             )}
             {Object.keys(args).length === 0 && <div className="text-ink-2">Không có tham số.</div>}
           </dl>
@@ -240,6 +234,22 @@ function HowToAnswer({ mic, voice, repeat, phrase, missing }: HowToAnswerProps) 
         `${mic ? "Không duyệt bằng giọng nói được nữa" : "Micro đang tắt"}. Chỉ nút bên dưới mới cho phép được.`
       )}
     </p>
+  );
+}
+
+function Typed({ title, pieces }: { title: string; pieces: string[] }) {
+  return (
+    <div className="w-full py-1">
+      <dt className="text-[12px] text-ink-2">{title}</dt>
+      {pieces.map((text, i) => (
+        <dd
+          key={i}
+          className="mt-0.5 whitespace-break-spaces font-mono leading-[1.55] text-ink [overflow-wrap:anywhere]"
+        >
+          <Value value={text} />
+        </dd>
+      ))}
+    </div>
   );
 }
 

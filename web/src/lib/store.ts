@@ -23,8 +23,10 @@ export interface Confirm {
   code: string;
   /** Whether saying the code can still approve; if not, only the button can. */
   voice: boolean;
-  /** What the model has typed since its last Enter, which a key may now send. */
+  /** What the model has typed since its last Enter, which this may now send. */
   typed?: string[];
+  /** And before that Enter, which may have gone to another window. */
+  typedBefore?: string[];
   /** The screen with the target of a click or drag; null if it could not be kept. */
   picture?: Blob | null;
   /** The phrase was said but ignored, and has to be said again. */
@@ -198,9 +200,10 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       };
     }
     case "confirm_request": {
-      const { id, name, args, code, voice, typed } = ev;
+      const { id, name, args, code, voice, typed, typed_before } = ev;
       const confirm: Confirm = { id, name, args, code, voice, repeat: false, decision: "pending" };
       if (typed) confirm.typed = typed;
+      if (typed_before) confirm.typedBefore = typed_before;
       if ("picture" in ev) confirm.picture = ev.picture;
       return { ...state, confirm };
     }

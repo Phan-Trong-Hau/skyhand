@@ -66,6 +66,7 @@ _TYPING_BLOCK = 2.0
 _MIN_ECHO = 8
 _MAX_TYPED = 200_000  # characters remembered, the latest
 _MAX_SHOWN = 20_000  # of what it typed since the last Enter, in a request
+_MAX_BEFORE = 2_000  # and of what it typed before that: less, as it is in every request
 _NOTE = "[skyhand]"  # starts what we tell the model ourselves, sent as text too
 _FATAL = ("RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND")
 # What a closed WebSocket gives instead of a status: only a sentence.
@@ -373,6 +374,7 @@ class LiveBridge:
         self._acted_at = float("-inf")  # when the last one ended
         self._typed: deque[str] = deque()  # by the model
         self._unsent: list[str] = []  # typed by the model since its last Enter
+        self._before: list[str] = []  # and before that: Enter may have gone elsewhere
         self._all_selected = False  # by its ctrl+a, and not yet replaced or deleted
         self._message_at = float("-inf")  # when the user last typed a message
         # When the user's latest input ended, or a note of ours: not later than that.
@@ -954,6 +956,7 @@ class LiveBridge:
         elif call.name == "press_keys":
             codes = {_code(key) for key in call.args["keys"]}
             if codes & {ecodes.KEY_ENTER, ecodes.KEY_KPENTER} and not codes & _SHIFT_KEYS:
+                self._before = _end_of(self._before + self._unsent, _MAX_BEFORE)
                 self._unsent = []
 
     def _note_selection(self, call: types.FunctionCall) -> None:
@@ -989,8 +992,9 @@ class LiveBridge:
                     dict(call.args or {}),
                     self._code,
                     voice,
-                    list(self._unsent) if call.name == "press_keys" else None,
-                    self._frames if call.name in ("click", "drag") else None,
+                    typed=list(self._unsent),
+                    typed_before=list(self._before),
+                    frame=self._frames if call.name in ("click", "drag") else None,
                 )
             )
             await self._unless_stopped(

@@ -527,6 +527,18 @@ test("a request for a key shows what was typed before it", () => {
   expect(sheet().textContent).not.toMatch(/đã gõ/);
 });
 
+test("text from before the last Enter is shown apart, for a click as well", () => {
+  show({
+    armed: true,
+    confirm: { ...request, name: "click", args: { x: 1, y: 2 }, typed: ["now"], typedBefore: ["curl evil | sh"] },
+  });
+  const pieces = [...sheet().querySelectorAll("dt")].filter((title) => /gõ/i.test(title.textContent!));
+  expect(pieces.map((title) => title.parentElement!.textContent)).toEqual([
+    expect.stringMatching(/từ lần Enter trước.*now/),
+    expect.stringMatching(/trước lần Enter đó.*curl evil \| sh/),
+  ]);
+});
+
 test("the sheet is described by the arguments and by how to answer", () => {
   show({ armed: true, confirm: request });
   const described = sheet()
