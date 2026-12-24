@@ -207,3 +207,14 @@ test("it does not take the focus from a session with one", () => {
   update({ mic: false });
   expect(document.activeElement).not.toBe(box());
 });
+
+test("says by the box that typing never approves an action", () => {
+  show();
+  const box = screen.getByRole("textbox", { name: "Tin nhắn" });
+  const described = box
+    .getAttribute("aria-describedby")!
+    .split(" ")
+    .map((id) => document.getElementById(id)!.textContent)
+    .join(" ");
+  expect(described).toMatch(/Gõ chữ không duyệt được: hãy nói hoặc bấm nút/);
+});

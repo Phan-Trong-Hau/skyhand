@@ -11,6 +11,7 @@ describe("frame", () => {
 describe("parseEvent", () => {
   const valid = [
     { type: "transcript", who: "user", text: "a" },
+    { type: "transcript", who: "user", text: "a", typed: true },
     { type: "turn_complete" },
     { type: "interrupted" },
     { type: "action", id: "1", name: "click", args: { x: 1 }, result: { ok: true } },
@@ -39,6 +40,7 @@ describe("parseEvent", () => {
     '{"type":"toString"}',
     '{"type":"transcript","who":"root","text":"a"}',
     '{"type":"transcript","who":"user","text":1}',
+    '{"type":"transcript","who":"user","text":"a","typed":"yes"}',
     '{"type":"status","state":"weird","detail":""}',
     '{"type":"armed","value":"yes"}',
     '{"type":"action","id":"1","name":"click","args":[],"result":{"ok":true}}',

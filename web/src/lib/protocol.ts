@@ -5,7 +5,8 @@ export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "er
 export type ToolResult = { ok: true } | { error: string };
 
 export type ServerEvent =
-  | { type: "transcript"; who: Who; text: string }
+  /** "typed": an accepted typed message, as a whole line; absent for speech. */
+  | { type: "transcript"; who: Who; text: string; typed?: boolean }
   | { type: "turn_complete" }
   | { type: "interrupted" }
   | { type: "action"; id: string; name: string; args: Record<string, unknown>; result: ToolResult }
@@ -45,7 +46,10 @@ const isObject = (value: unknown): value is Fields =>
 const isString = (value: unknown): value is string => typeof value === "string";
 
 const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
-  transcript: (e) => (e.who === "user" || e.who === "model") && isString(e.text),
+  transcript: (e) =>
+    (e.who === "user" || e.who === "model") &&
+    isString(e.text) &&
+    (e.typed === undefined || typeof e.typed === "boolean"),
   turn_complete: () => true,
   interrupted: () => true,
   action: (e) =>

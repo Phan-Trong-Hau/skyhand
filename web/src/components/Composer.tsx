@@ -84,7 +84,7 @@ export function Composer({ session, draft }: Props) {
         onChange={(event) => draft.edit(event.target.value)}
         onKeyDown={onKeyDown}
         aria-label="Tin nhắn"
-        aria-describedby="composer-note composer-length"
+        aria-describedby="composer-note composer-length composer-hint"
         aria-invalid={excess !== null}
         aria-keyshortcuts="Enter"
         enterKeyHint="send"
@@ -98,11 +98,17 @@ export function Composer({ session, draft }: Props) {
         <Toggle label="Loa" on={speaker} onChange={setSpeaker}>
           {speaker ? <Volume2 /> : <VolumeX />}
         </Toggle>
-        <span
-          id="composer-length"
-          className="ml-auto mr-1 text-[12px] tabular-nums text-stop-ink"
-        >
-          {excess}
+        <span className="ml-1 mr-1 min-w-0 flex-1 text-right">
+          {/* The model can type here too, so what is typed is never an approval. */}
+          <span
+            id="composer-hint"
+            className={clsx("block text-balance text-[11px] leading-[1.25] text-ink-2", excess && "sr-only")}
+          >
+            Gõ chữ không duyệt được: hãy nói hoặc bấm nút.
+          </span>
+          <span id="composer-length" className="text-[12px] tabular-nums text-stop-ink">
+            {excess}
+          </span>
         </span>
         <button
           type="button"

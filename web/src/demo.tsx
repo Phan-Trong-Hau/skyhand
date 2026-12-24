@@ -132,7 +132,11 @@ class DemoSession {
     this.apply({ type: "sending", text });
     const answer: Event[] = text.includes("bận")
       ? [{ type: "text_refused", reason: "busy" }]
-      : [{ type: "turn_complete" }, ...say("user", text)];
+      : [
+          { type: "turn_complete" },
+          { type: "transcript", who: "user", text, typed: true },
+          { type: "turn_complete" },
+        ];
     answer.forEach((event) => this.later(50, event));
     return true;
   };

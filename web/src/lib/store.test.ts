@@ -150,9 +150,11 @@ describe("typed messages", () => {
   const send = (text: string): LocalEvent => ({ type: "sending", text });
   const refused = (reason: "busy" | "echo"): ServerEvent => ({ type: "text_refused", reason });
 
-  it("is accepted when the server repeats it as the user's line", () => {
-    expect(run([send("mở tệp"), say("model", "mở tệp"), say("user", "mở")]).typed?.state).toBe("sending");
-    const state = run([send("mở tệp"), { type: "turn_complete" }, say("user", "mở tệp")]);
+  const echoed = (text: string): ServerEvent => ({ type: "transcript", who: "user", text, typed: true });
+
+  it("is accepted on the line the server flags as typed, never on matching words", () => {
+    expect(run([send("mở tệp"), say("model", "mở tệp"), say("user", "mở tệp")]).typed?.state).toBe("sending");
+    const state = run([send("mở tệp"), { type: "turn_complete" }, echoed("mở tệp")]);
     expect(state.typed?.state).toBe("accepted");
     expect(state.lines).toHaveLength(1);
   });
@@ -188,6 +190,6 @@ describe("typed messages", () => {
 
   it("is not left hanging when the session ends", () => {
     expect(run([send("a"), { type: "ended", detail: "" }]).typed?.state).toBe("refused");
-    expect(run([send("a"), say("user", "a"), { type: "ended", detail: "" }]).typed?.state).toBe("accepted");
+    expect(run([send("a"), echoed("a"), { type: "ended", detail: "" }]).typed?.state).toBe("accepted");
   });
 });

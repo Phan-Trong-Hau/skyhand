@@ -157,8 +157,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
         ? state.lines.with(open, { ...line, text: line.text + ev.text })
         : [...state.lines, { who: ev.who, text: ev.text, done: false }];
       const extra = Math.max(0, lines.length - MAX_LINES);
-      // The server repeats a message it takes, whole, as a line of the user's.
-      const accepted = ev.who === "user" && ev.text === typed?.text;
+      // The server flags the line it makes of a message it has taken.
+      const accepted = ev.who === "user" && ev.typed === true;
       return {
         ...state,
         lines: lines.slice(extra),

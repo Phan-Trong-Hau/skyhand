@@ -673,7 +673,7 @@ describe("typed messages", () => {
     expect(client.sendText("  mở tệp\n")).toBe(true);
     expect(client.sendText("nữa")).toBe(false);
     expect(socket().texts).toEqual([text("mở tệp")]);
-    socket().receive({ type: "transcript", who: "user", text: "mở tệp" });
+    socket().receive({ type: "transcript", who: "user", text: "mở tệp", typed: true });
     expect(client.sendText("nữa")).toBe(true);
   });
 
