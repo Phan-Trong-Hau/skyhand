@@ -187,7 +187,8 @@ Chế độ Nhanh không được lưu: nó hết khi phiên kết thúc hoặc 
 ### Duyệt một yêu cầu
 
 Với bấm chuột và kéo thả, trang cắt từ hình màn hình ra chỗ sắp bấm và đánh dấu đúng điểm đó (kéo thả thì cả hai đầu); không có
-hình thì không duyệt được. Ngay trước khi bấm, skyhand so chỗ đó với hình bạn đã xem: nếu khác, nó không bấm.
+hình thì không duyệt được. Ngay trước khi bấm, skyhand so cả phần hình bạn đã xem với màn hình lúc đó: nếu có gì khác, nó không bấm.
+Vì vậy cửa sổ skyhand, đồng hồ hay hoạt hình nằm trong phần hình đó cũng làm nó không bấm.
 
 Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Trang hiện cả chữ mà skyhand đã gõ từ lần
 Enter trước, và riêng phần gõ trước lần đó (tối đa 2.000 ký tự cuối, vì Enter có thể đã vào một cửa sổ khác), để bạn biết thao tác sẽ gửi gì (skyhand không biết bạn tự gõ thêm gì hay con trỏ đang ở cửa sổ nào). Không trả lời trong 30

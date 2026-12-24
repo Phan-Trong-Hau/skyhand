@@ -3487,3 +3487,29 @@ async def test_only_the_end_of_the_text_before_an_enter_is_kept_and_marked(bench
     await request_keys(b, session, "enter")
     await settle_request(b, session, True)
     assert (await request_keys(b, session, "enter"))["typed_before"] == ["…def", "gh"]
+
+
+@pytest.mark.parametrize("how", ["voice", "button"])
+@pytest.mark.parametrize(
+    "name,args,column",
+    [
+        ("click", {"x": 1, "y": 2}, 60),
+        ("drag", {"x1": 900, "y1": 900, "x2": 1, "y2": 2}, 28),
+    ],
+)
+async def test_change_anywhere_in_the_approved_picture_refuses(bench, rig, name, args, column, how):
+    b, session = await watching(bench, fast=False)
+    picture = b"\xff\xd8\xff\xc0\x00\x11\x08" + (864).to_bytes(2) + (1536).to_bytes(2)
+    await show_screen(b, picture, screen())
+    session.say(calls(("r", name, args)))
+    await until(lambda: b.of("confirm_request"))
+    # Outside what the model's own view is compared in, but on the sheet.
+    await show_screen(b, picture, screen(255, column=column))
+    if how == "voice":
+        await say_and_pause(b, session, "cho phép {c}")
+    else:
+        b.bridge.confirm("r", True)
+        await until(lambda: b.of("confirm_closed"))
+        b.countdown.set()
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert not rig.log

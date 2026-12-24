@@ -17,7 +17,7 @@ from google.genai import errors, types
 
 from . import protocol
 from .config import Settings
-from .frames import SIZE, Shot, changed_at
+from .frames import CLICK_CROP, DRAG_CROP, SIZE, Shot, changed_at, changed_in_crop
 from .input import Desktop, key_code
 from .logging import event as log_event
 from .safety import Guard
@@ -871,12 +871,19 @@ class LiveBridge:
     def _still_allowed(self, generation: int) -> bool:
         return self._guard.armed and self._guard.generation == generation
 
-    def _refuse_blind_click(self, call: types.FunctionCall, *seen: Shot | None) -> dict | None:
-        """Why a button may not go down there, if the screen differs from a picture seen."""
+    def _refuse_blind_click(
+        self, call: types.FunctionCall, seen: Shot | None, shown: Shot | None = None
+    ) -> dict | None:
+        """Why a button may not go down there, if the screen is no longer as seen.
+
+        seen: by the model. shown: to the user who approved it, and then nothing
+        in the cut-out may have changed, not just what is next to the target.
+        """
         args, newest = call.args or {}, self._newest
         ends = {"click": [("x", "y")], "drag": [("x1", "y1"), ("x2", "y2")]}.get(call.name)
         if not ends:
             return None
+        crop = CLICK_CROP if call.name == "click" else DRAG_CROP
         points = [(args.get(x), args.get(y)) for x, y in ends]
         if not all(type(v) is int and 0 <= v <= 1000 for point in points for v in point):
             return None  # dispatch refuses it, and says why
@@ -887,9 +894,9 @@ class LiveBridge:
             or self._newest_after < self._acted_at + _CAPTURE_LAG  # it may not show the result
         ):
             refusal = _NO_FRAME
-        elif any(
-            not (shot and shot.overview) or changed_at(shot.overview, newest.overview, *point)
-            for shot in seen
+        elif not (seen and seen.overview) or any(
+            changed_at(seen.overview, newest.overview, *point)
+            or (shown and changed_in_crop(shown, newest, *point, crop))
             for point in points
         ):
             refusal = _CHANGED
@@ -902,15 +909,15 @@ class LiveBridge:
     async def _perform(
         self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
     ) -> dict:
-        pictures = [seen]
+        shown = None
         if link.unapproved:
             # A risky call never reaches dispatch unasked, even if armed just now.
             if not self._guard.armed:
                 return {"error": "control is off"}
             # First, so that the user is shown what the model aimed at.
-            if refusal := self._refuse_blind_click(call, *pictures):
+            if refusal := self._refuse_blind_click(call, seen):
                 return refusal
-            pictures.append(self._newest)
+            shown = self._newest
             approval = await self._ask(call, generation)
             link.unanswered = False
             if not approval:
@@ -930,7 +937,7 @@ class LiveBridge:
             if not self._still_allowed(generation):
                 return _DENIED
             link.unapproved = False
-        if refusal := self._refuse_blind_click(call, *pictures):
+        if refusal := self._refuse_blind_click(call, seen, shown):
             return refusal
         acted = functools.partial(setattr, link, "acted", True)
         starting = functools.partial(self._action_starts, call)
