@@ -537,6 +537,57 @@ describe("controls", () => {
     expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
   });
 
+  describe("with a second monitor", () => {
+    let extended: boolean;
+    let plug: () => void;
+    beforeEach(() => {
+      extended = false;
+      const display = new EventTarget();
+      Object.defineProperty(display, "isExtended", { get: () => extended });
+      vi.stubGlobal("screen", display);
+      plug = () => {
+        extended = true;
+        display.dispatchEvent(new Event("change"));
+      };
+    });
+
+    it("does not arm, and says why each time", async () => {
+      const client = await live();
+      extended = true;
+      client.arm();
+      expect(socket().texts).toEqual([]);
+      const first = state(client).armProblem;
+      expect(first?.text).toMatch(/một màn hình/);
+      client.arm();
+      expect(state(client).armProblem).not.toBe(first); // shown again if it was closed
+      extended = false;
+      client.arm();
+      expect(socket().texts).toEqual([{ type: "arm" }]);
+      expect(state(client).armProblem).toBeNull();
+    });
+
+    it("disarms when one is plugged in", async () => {
+      const client = await live();
+      client.arm();
+      socket().receive({ type: "armed", value: true });
+      plug();
+      expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
+      expect(state(client).armed).toBe(false);
+      expect(state(client).armProblem?.text).toMatch(/một màn hình/);
+    });
+
+    it("stops an arm on its way too, and no longer listens after the session", async () => {
+      const client = await live();
+      client.arm();
+      plug();
+      expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
+      client.end();
+      const sent = socket().texts.length;
+      plug();
+      expect(socket().texts).toHaveLength(sent);
+    });
+  });
+
   it("does not send arm when already armed", async () => {
     const client = await live();
     socket().receive({ type: "armed", value: true });

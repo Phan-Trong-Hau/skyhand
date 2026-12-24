@@ -134,7 +134,7 @@ const vi = {
     title: "Những điều nên biết trước",
     text: "skyhand còn mới. Đây là những chỗ nó chưa làm tốt.",
     items: [
-      ["Mới thử trên một hệ", "skyhand được làm cho Pop!_OS COSMIC (Wayland) với một màn hình. Các hệ khác chưa được kiểm tra."],
+      ["Mới thử trên một hệ", "skyhand được làm cho Pop!_OS COSMIC (Wayland) với một màn hình; có nhiều màn hình thì không bật điều khiển được. Các hệ khác chưa được kiểm tra."],
       ["Giao diện tiếng Việt", "Gemini trả lời bằng ngôn ngữ bạn nói, nhưng giao diện và câu duyệt bằng giọng nói chỉ có tiếng Việt."],
       ["Có thể bấm nhầm", "AI đoán vị trí từ hình ảnh, nên có lúc nhắm sai chỗ hoặc hiểu sai ý bạn. Hãy nhìn điểm được đánh dấu trước khi cho phép."],
       ["Khó bấm vào chỗ đang chuyển động", "Nếu chỗ sắp bấm thay đổi, như video đang chạy, skyhand không bấm, kể cả khi bạn đã cho phép."],
@@ -286,7 +286,7 @@ const en: Copy = {
     title: "Good to know first",
     text: "skyhand is young. This is where it falls short.",
     items: [
-      ["Tried on one system only", "skyhand is made for Pop!_OS COSMIC (Wayland) with a single monitor. Other systems are untested."],
+      ["Tried on one system only", "skyhand is made for Pop!_OS COSMIC (Wayland) with a single monitor; with more than one, control cannot be turned on. Other systems are untested."],
       ["Vietnamese interface", "Gemini answers in the language you speak, but the interface and the spoken approval phrase are in Vietnamese only."],
       ["It can aim at the wrong thing", "The AI judges positions from a picture, so it sometimes misses or misunderstands you. Look at the marked point before you allow a click."],
       ["Moving targets are hard to click", "If the target changes, as in a playing video, skyhand does not click, even after you allowed it."],

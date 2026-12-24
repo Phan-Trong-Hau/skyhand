@@ -1,6 +1,6 @@
 /** One browser session: capture, the socket to skyhand, and playback. */
 
-import { checkSurface, frameSize } from "./capture";
+import { checkSurface, frameSize, manyMonitors, onMonitorChange } from "./capture";
 import { createEncoder, type EncodedFrame, type FrameEncoder } from "./jpeg";
 import { floatTo16k, rms } from "./pcm";
 import { PcmPlayer } from "./playback";
@@ -41,6 +41,8 @@ const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ 
 const NO_FRAMES = "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.";
 const SPEAKER_REFUSED = "Chưa đổi được loa: skyhand đang thao tác. Đợi vài giây rồi bấm lại.";
 const MIC_REFUSED = "Chưa đổi được micro: skyhand đang thao tác. Đợi vài giây rồi bấm lại.";
+const MANY_MONITORS =
+  "Không bật điều khiển: máy có nhiều màn hình, nên có thể bấm nhầm sang màn hình khác. Hãy tắt bớt, chỉ để một màn hình.";
 const NO_SESSION = "Chưa gửi: chưa có phiên nào đang chạy.";
 const CHECK_MONITOR =
   "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.";
@@ -175,8 +177,17 @@ export class SkyhandClient {
   };
 
   arm = (): void => {
-    if (this.run?.accepted && !this.snapshot.state.armed) this.run.send({ type: "arm" });
+    if (!this.run?.accepted || this.snapshot.state.armed) return;
+    const refused = manyMonitors();
+    this.apply({ type: "arm_checked", problem: refused ? MANY_MONITORS : null });
+    if (!refused) this.run.send({ type: "arm" });
   };
+
+  private monitorsChanged(): void {
+    if (!manyMonitors()) return;
+    if (this.snapshot.state.armed) this.apply({ type: "arm_checked", problem: MANY_MONITORS });
+    this.stop(); // in any case: an arm may be on its way
+  }
 
   stop = (): void => {
     this.run?.send({ type: "stop" });
@@ -272,6 +283,8 @@ export class SkyhandClient {
     if (verdict === "rejected") return this.fail(run, PICK_MONITOR);
     if (verdict === "unknown") this.apply({ type: "warning", warning: CHECK_MONITOR });
     track.addEventListener("ended", () => this.finish(run, "Đã ngừng chia sẻ màn hình."));
+
+    run.defer(onMonitorChange(() => this.monitorsChanged()));
 
     run.defer(() => run.closeMic());
     if (useMic) await this.openMic(run);

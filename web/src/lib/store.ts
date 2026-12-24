@@ -59,6 +59,8 @@ export interface AppState {
   /** Why the last message was not sent, until the next one is. */
   refusal: Notice | null;
   /** Why the microphone could not be opened, until it is. */
+  /** Why control was not turned on, or went off. */
+  armProblem: Notice | null;
   micProblem: Notice | null;
   speakerProblem: Notice | null;
   /** Why the click mode was not changed, until it is. */
@@ -87,6 +89,7 @@ export type LocalEvent =
   | { type: "ended"; detail: string }
   | { type: "allow_clicked"; id: string }
   | { type: "stop_clicked" }
+  | { type: "arm_checked"; problem: string | null }
   | { type: "mic"; on: boolean; problem?: string }
   | { type: "speaker"; on: boolean; problem?: string }
   | { type: "sending"; text: string }
@@ -118,6 +121,7 @@ export const initialState: AppState = {
   warning: null,
   failures: 0,
   refusal: null,
+  armProblem: null,
   micProblem: null,
   speakerProblem: null,
   modeProblem: null,
@@ -174,6 +178,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return { ...state, armed: ev.value, confirm: ev.value ? confirm : null };
     case "stop_clicked":
       return { ...state, armed: false, confirm: null };
+    case "arm_checked":
+      return { ...state, armProblem: ev.problem ? { text: ev.problem } : null };
     case "transcript": {
       const open = state.lines.findLastIndex((line) => line.who === ev.who && !line.done);
       const line = state.lines[open];

@@ -12,7 +12,7 @@ const UNSAVED =
  * approved. The layer is under the sheet's, for one that is still fading out.
  */
 export function Toasts({ state }: { state: AppState }) {
-  const { warning, failures, unsaved, refusal, micProblem, speakerProblem, modeProblem, confirm } = state;
+  const { warning, failures, unsaved, refusal, armProblem, micProblem, speakerProblem, modeProblem, confirm } = state;
   const held = confirm !== null;
   return (
     <div
@@ -22,6 +22,7 @@ export function Toasts({ state }: { state: AppState }) {
     >
       <Toast text={warning} about={`${failures} ${warning}`} held={held} />
       <Toast text={unsaved ? UNSAVED : null} about={unsaved} held={held} />
+      <Toast text={armProblem?.text} about={armProblem} held={held} />
       <Toast text={micProblem?.text} about={micProblem} held={held} />
       <Toast text={speakerProblem?.text} about={speakerProblem} held={held} />
       <Toast text={modeProblem?.text} about={modeProblem} held={held} />

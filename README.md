@@ -9,6 +9,10 @@ chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 > miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi chia sẻ màn hình, hãy
 > đóng trình quản lý mật khẩu, file `.env` và các cuộc trò chuyện riêng tư.
 
+> **Chỉ hỗ trợ một màn hình.** Con trỏ ảo không gắn với màn hình nào, nên khi có nhiều màn hình nó có thể bấm ở màn hình khác với
+> hình bạn duyệt. Vì vậy trang không cho bật điều khiển, và tắt điều khiển nếu bạn cắm thêm màn hình; nghe, nhìn và trả lời vẫn dùng
+> được. Việc kiểm tra này dựa vào Chromium (ứng dụng desktop dùng sẵn); trình duyệt không báo số màn hình thì không được bảo vệ.
+
 > **Chỉ hỗ trợ Wayland.** Trên X11 không có hộp thoại chọn màn hình: ứng dụng có thể chia sẻ màn
 > hình mà không hỏi bạn. Đừng dùng skyhand trong phiên X11; hiện chương trình chưa tự chặn việc này.
 
