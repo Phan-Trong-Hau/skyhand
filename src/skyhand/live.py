@@ -73,6 +73,7 @@ _FATAL_REASONS = {
     "exceeded your current quota": "RESOURCE_EXHAUSTED",
     "is not found for api version": "NOT_FOUND",
 }
+_REACTION = 0.25  # no call sooner than this answers a tool response; 0.5 s was the least seen
 _SAME_POINT = 5  # per mille; 1 to 3 were seen
 _STOPPED = {"error": "stopped"}
 _CHANGED = {
@@ -256,6 +257,8 @@ class _Link:
         # with a picture in a tool response, as the model does not look at the video.
         self.sent: deque[tuple[float, Shot]] = deque(maxlen=8)
         self.seen: Shot | None = None
+        # When the last picture went out with a tool response, until it counts as seen.
+        self.answered: tuple[float, Shot] | None = None
         self.in_turn = False
         # (call, guard.generation when it arrived, what the model had seen then)
         self.calls: deque[tuple[types.FunctionCall, int, Shot | None]] = deque()
@@ -299,15 +302,20 @@ class _Link:
                 self._cancel_running()
 
     def turn_goes_on(self, now: float, asked: float) -> None:
-        """The model says or does something; if that begins a turn, note what it saw.
+        """The model says or does something: note what it can have seen by now.
 
-        It answers from what it had when the user's input ended, at `asked`.
+        It begins a turn from what it had when the user's input ended, at `asked`.
+        During one it looks at the pictures in tool responses, but what comes
+        right after a response was on its way before.
         """
-        if self.in_turn:
-            return
-        self.in_turn = True
-        old = [shot for at, shot in self.sent if at <= min(now - _THINKING, asked)]
-        self.seen = old[-1] if old else None
+        if not self.in_turn:
+            self.in_turn = True
+            old = [sent for sent in self.sent if sent[0] <= min(now - _THINKING, asked)]
+            self.seen = old[-1][1] if old else None
+            if old and self.answered and self.answered[0] < old[-1][0]:
+                self.answered = None
+        if self.answered and self.answered[0] <= now - _REACTION:
+            self.seen, self.answered = self.answered[1], None
 
     def _cancel_running(self) -> None:
         if not self.running[1].cancelling():  # once: it may be cleaning up
@@ -841,9 +849,9 @@ class LiveBridge:
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
-                if picture:
-                    link.seen = picture
                 await self._respond(link, [(awaited, result)], picture)
+                if picture:
+                    link.answered = self._clock(), picture
             # Withdrawn, but it ran: unreported, the model might do it again.
             elif (link.acted or not (child.cancelled() or link.unapproved)) and (
                 self._still_allowed(generation)

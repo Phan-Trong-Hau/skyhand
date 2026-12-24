@@ -1860,6 +1860,7 @@ async def test_click_is_refused_where_the_screen_has_changed(bench, rig):
     assert "screen changed" in refused.response["error"]
     assert pictures(session) == [[("image/jpeg", b"new")]]
     assert not rig.log and b.frame_waits == 0
+    b.now += 0.5
     session.say(calls(click("b")))  # now it knows
     assert (await answer(session, 2)).response == {"ok": True}
     assert button_presses(rig) == 1
@@ -1991,6 +1992,7 @@ async def test_refused_clicks_use_up_the_action_limit(bench, rig):
         await show_screen(b, b"new", screen(255 * ((n + 1) % 2)))
         session.say(calls(click(f"c{n}")))
         assert "screen changed" in (await answer(session, n + 1)).response["error"]
+        b.now += 0.5
     await show_screen(b, b"new", screen())
     session.say(calls(click("last")))
     assert "limit reached" in (await answer(session, 16)).response["error"]
@@ -3362,3 +3364,41 @@ async def test_frame_sent_as_the_speech_ended_does_not_count_as_seen(bench, rig)
     await show_screen(b, b"swapped", screen(255))
     session.say(calls(click("a")))
     assert "screen changed" in (await answer(session)).response["error"]
+
+
+async def test_picture_of_a_refusal_counts_only_once_the_model_can_have_looked(bench, rig):
+    b, session = await watching(bench)
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(click("a")))
+    await answer(session)
+    b.now += 0.2
+    session.say(calls(click("b")))  # on its way before the refusal arrived
+    assert "screen changed" in (await answer(session, 2)).response["error"]
+    session.say(calls(click("c"), click("d")))  # and so was this message
+    await answer(session, 4)
+    assert not rig.log
+    b.now += 0.3
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(click("e")))
+    assert (await answer(session, 5)).response == {"ok": True}
+    assert button_presses(rig) == 1
+
+
+async def test_picture_after_an_action_counts_only_once_the_model_can_have_looked(bench, rig):
+    b, session = await watching(bench)
+    b.frame_timeout.clear()
+    session.say(calls(move("a")))
+    await until(lambda: b.frame_waits)
+    b.now += 0.2
+    await show_screen(b, b"maybe old", screen())
+    b.now += 0.12
+    await show_screen(b, b"new", screen(255))
+    await answer(session)
+    assert pictures(session) == [[("image/jpeg", b"new")]]
+    session.say(calls(click("b")))
+    assert "screen changed" in (await answer(session, 2)).response["error"]
+    b.now += 0.3
+    await show_screen(b, b"new", screen(255))
+    b.frame_timeout.set()
+    session.say(calls(click("c")))
+    assert (await answer(session, 3)).response == {"ok": True}
