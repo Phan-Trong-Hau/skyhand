@@ -179,7 +179,8 @@ giây là từ chối. Có hai cách duyệt:
    đang phát tiếng (và 1 giây sau đó) không duyệt được: trang sẽ nhắc bạn nói lại hoặc bấm nút.
    Khi không chắc bạn nói từ lúc nào, trang cũng nhắc như vậy, tới 4 giây sau khi model im. Nếu
    chính model nói ra "cho phép" hoặc "đồng ý" khi yêu cầu đang mở hoặc ngay trước đó, yêu cầu
-   ấy chỉ duyệt được bằng nút và trang bỏ câu cần nói. Đọc sai mã 2 lần thì cả phiên chỉ còn duyệt được bằng nút.
+   ấy chỉ duyệt được bằng nút và trang bỏ câu cần nói. Sau 2 lần đọc sai mã (tính cả các phiên trước) thì chỉ còn duyệt được
+   bằng nút, cho tới khi khởi động lại skyhand.
 2. **Bằng nút "Cho phép"**: bấm vào trang skyhand làm cửa sổ đích mất focus, nên sau khi bấm
    bạn có **3 giây để bấm lại vào cửa sổ cần thao tác**. Giữ im lặng trong lúc đếm ngược:
    nói chen vào có thể hủy thao tác.

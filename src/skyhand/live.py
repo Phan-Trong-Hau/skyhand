@@ -328,7 +328,6 @@ class LiveBridge:
         self._confirming: tuple[str, asyncio.Future, str] | None = None
         self._countdown: asyncio.Event | None = None  # after the button; set to refuse
         self._code = ""  # of the latest request, so the next one differs
-        self._wrong_codes = 0  # spoken so far; kept across reconnects
         self._model_text = ""  # the end of what the model has said
         self._model_said_yes = False  # an approval phrase, since the latest request
         self._playing_until = float("-inf")  # the model's audio, as the page plays it
@@ -669,7 +668,7 @@ class LiveBridge:
             await self._emit(protocol.confirm_voice(self._confirming[0], "off"))
 
     def _voice_allowed(self) -> bool:
-        return self._wrong_codes < _MAX_WRONG_CODES
+        return self._guard.wrong_codes < _MAX_WRONG_CODES
 
     def _listen_for_answer(self, link: _Link, delta: str) -> None:
         """Collect microphone speech up to a pause, to read it as a whole."""
@@ -701,7 +700,7 @@ class LiveBridge:
         elif len(words) == 3 and " ".join(words[:2]) in _YES and _is_code(words[2]):
             if words[2] not in _CODES[self._confirming[2]]:
                 # One guess per request, whoever spoke it.
-                self._wrong_codes += 1
+                self._guard.wrong_codes += 1
                 answers.set_result(None)
             elif self._model_said_yes or not self._voice_allowed():
                 pass  # the page already says that only the button works

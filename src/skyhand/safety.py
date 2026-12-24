@@ -37,6 +37,9 @@ class Guard:
         self.armed = False
         self.generation = 0
         self._used = 0
+        # Spoken approval codes that were wrong. Here, as the guard outlives every
+        # session: only starting skyhand again gives new guesses.
+        self.wrong_codes = 0
 
     def arm(self) -> None:
         # The action budget is left alone: the model moves the mouse, so it can

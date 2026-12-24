@@ -2450,6 +2450,25 @@ async def test_two_wrong_codes_require_the_button(bench, rig, reconnect):
     assert b.of("confirm_closed")[-1] == protocol.confirm_closed("r4", True)
 
 
+async def test_wrong_codes_count_over_all_sessions_of_the_process(bench, rig):
+    # Else reloading the page would allow two more guesses.
+    first, second = bench(FakeSession([calls(ENTER)])), bench(FakeSession([calls(ENTER)]))
+    second.bridge._guard = second.guard = first.guard  # as the server does
+    await first.start()
+    await until(lambda: first.of("confirm_request"))
+    session = first.bridge._link.session
+    await say_and_pause(first, session, "cho phép {wrong}")
+    await ask_again(first, session, "r2")
+    await say_and_pause(first, session, "cho phép {wrong}")
+    await until(lambda: len(first.of("confirm_closed")) == 2)
+    await first.bridge.close()
+    await second.start()
+    await until(lambda: second.of("confirm_request"))
+    assert second.of("confirm_request")[0]["voice"] is False
+    await say_and_pause(second, second.bridge._link.session, "cho phép {c}")
+    assert not second.of("confirm_closed") and not rig.log
+
+
 async def test_spoken_and_clicked_refusals_are_not_wrong_codes(bench, rig):
     b, session = await asked(bench, rig)
     await say_and_pause(b, session, "không")
