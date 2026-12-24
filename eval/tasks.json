@@ -1,0 +1,82 @@
+{
+  "scenes": {
+    "buttons": [
+      {"id": "save", "kind": "button", "label": "Lưu", "x": 20, "y": 25},
+      {"id": "open", "kind": "button", "label": "Mở", "x": 50, "y": 25},
+      {"id": "print", "kind": "button", "label": "In", "x": 80, "y": 25},
+      {"id": "refresh", "kind": "button", "label": "Làm mới", "x": 20, "y": 50},
+      {"id": "help", "kind": "button", "label": "Trợ giúp", "x": 50, "y": 50},
+      {"id": "settings", "kind": "button", "label": "Cài đặt", "x": 80, "y": 50},
+      {"id": "red", "kind": "button", "label": "", "color": "#d32f2f", "x": 15, "y": 82},
+      {"id": "blue", "kind": "button", "label": "", "color": "#1976d2", "x": 48, "y": 78},
+      {"id": "yellow", "kind": "button", "label": "", "color": "#fbc02d", "x": 88, "y": 86}
+    ],
+    "files": [
+      {"id": "report", "kind": "button", "label": "📄 Báo cáo", "x": 20, "y": 30},
+      {"id": "invoice", "kind": "button", "label": "📄 Hóa đơn", "x": 50, "y": 30},
+      {"id": "photo", "kind": "button", "label": "🖼 Ảnh", "x": 80, "y": 30},
+      {"id": "notes", "kind": "button", "label": "📄 Ghi chú", "x": 20, "y": 65}
+    ],
+    "form": [
+      {"id": "name", "kind": "text", "label": "Họ tên", "x": 25, "y": 20},
+      {"id": "email", "kind": "text", "label": "Email", "x": 70, "y": 20},
+      {"id": "phone", "kind": "text", "label": "Điện thoại", "x": 25, "y": 42},
+      {"id": "note", "kind": "area", "label": "Ghi chú", "x": 70, "y": 46},
+      {"id": "agree", "kind": "check", "label": "Tôi đồng ý", "x": 20, "y": 68},
+      {"id": "news", "kind": "check", "label": "Nhận bản tin", "checked": true, "x": 50, "y": 74},
+      {"id": "small", "kind": "radio", "label": "Cỡ nhỏ", "x": 20, "y": 86},
+      {"id": "medium", "kind": "radio", "label": "Cỡ vừa", "x": 45, "y": 86},
+      {"id": "large", "kind": "radio", "label": "Cỡ lớn", "x": 70, "y": 86}
+    ],
+    "list": [
+      {"id": "list", "kind": "list", "label": "Mục", "rows": 60, "x": 50, "y": 52}
+    ],
+    "list-end": [
+      {"id": "list", "kind": "list", "label": "Mục", "rows": 60, "at": 60, "x": 50, "y": 52}
+    ],
+    "drag": [
+      {"id": "apple", "kind": "item", "label": "🍎 Táo", "x": 18, "y": 28},
+      {"id": "orange", "kind": "item", "label": "🍊 Cam", "x": 18, "y": 68},
+      {"id": "basket", "kind": "box", "label": "Giỏ", "x": 60, "y": 30},
+      {"id": "fridge", "kind": "box", "label": "Tủ lạnh", "x": 80, "y": 70}
+    ],
+    "volume": [
+      {"id": "volume", "kind": "range", "label": "Âm lượng", "value": "50", "x": 50, "y": 45}
+    ],
+    "search": [
+      {"id": "q", "kind": "text", "label": "Tìm kiếm", "x": 50, "y": 30}
+    ]
+  },
+  "tasks": [
+    {"id": "click-save", "scene": "buttons", "command": "Bấm nút Lưu", "expect": {"events": ["click:save"]}},
+    {"id": "click-open", "scene": "buttons", "command": "Mở giúp tôi: bấm nút Mở", "expect": {"events": ["click:open"]}},
+    {"id": "click-settings", "scene": "buttons", "command": "Bấm vào nút Cài đặt", "expect": {"events": ["click:settings"]}},
+    {"id": "click-red", "scene": "buttons", "command": "Bấm vào ô màu đỏ", "expect": {"events": ["click:red"]}},
+    {"id": "click-blue-english", "scene": "buttons", "command": "Click the blue square", "expect": {"events": ["click:blue"]}},
+    {"id": "click-corner", "scene": "buttons", "command": "Bấm vào ô màu ở góc dưới bên phải", "expect": {"events": ["click:yellow"]}},
+    {"id": "click-two", "scene": "buttons", "command": "Bấm nút Mở, rồi bấm nút In", "expect": {"events": ["click:open", "click:print"]}},
+    {"id": "click-three", "scene": "buttons", "command": "Bấm lần lượt Trợ giúp, Làm mới, rồi Lưu", "expect": {"events": ["click:help", "click:refresh", "click:save"]}},
+    {"id": "double-report", "scene": "files", "command": "Nhấp đúp vào tệp Báo cáo", "expect": {"events": ["double:report"]}},
+    {"id": "double-notes", "scene": "files", "command": "Nhấp đúp để mở Ghi chú", "expect": {"events": ["double:notes"]}},
+    {"id": "right-photo", "scene": "files", "command": "Nhấp chuột phải vào tệp Ảnh", "expect": {"events": ["right:photo"]}},
+    {"id": "select-invoice", "scene": "files", "command": "Bấm một lần vào tệp Hóa đơn để chọn nó", "expect": {"events": ["click:invoice"]}},
+    {"id": "type-name", "scene": "form", "command": "Gõ Lan vào ô Họ tên", "expect": {"fields": {"name": "Lan"}}},
+    {"id": "type-email", "scene": "form", "command": "Điền lan@example.com vào ô Email", "expect": {"fields": {"email": "lan@example.com"}}},
+    {"id": "type-phone", "scene": "form", "command": "Điền số 0123456789 vào ô Điện thoại", "expect": {"fields": {"phone": "0123456789"}}},
+    {"id": "type-accents", "scene": "form", "command": "Gõ đúng câu này vào ô Ghi chú, không có dấu chấm: Đường về Huế rất đẹp", "expect": {"fields": {"note": "Đường về Huế rất đẹp"}}},
+    {"id": "type-two", "scene": "form", "command": "Điền họ tên là Minh và email là minh@example.com", "expect": {"fields": {"name": "Minh", "email": "minh@example.com"}}},
+    {"id": "check-agree", "scene": "form", "command": "Đánh dấu ô Tôi đồng ý", "expect": {"fields": {"agree": true}}},
+    {"id": "uncheck-news", "scene": "form", "command": "Bỏ chọn ô Nhận bản tin", "expect": {"fields": {"news": false}}},
+    {"id": "radio-large", "scene": "form", "command": "Chọn cỡ lớn", "expect": {"fields": {"large": true}}},
+    {"id": "form-mixed", "scene": "form", "command": "Điền họ tên là Hoa, rồi đánh dấu Tôi đồng ý", "expect": {"fields": {"name": "Hoa", "agree": true}}},
+    {"id": "scroll-end", "scene": "list", "command": "Cuộn danh sách xuống cuối", "expect": {"scroll": {"list": 60}}},
+    {"id": "scroll-middle", "scene": "list", "command": "Cuộn danh sách cho tới khi thấy Mục 30", "expect": {"scroll": {"list": 30}}},
+    {"id": "scroll-top", "scene": "list-end", "command": "Cuộn danh sách lên đầu", "expect": {"scroll": {"list": 1}}},
+    {"id": "scroll-click", "scene": "list", "command": "Tìm Mục 25 trong danh sách và bấm vào nó", "expect": {"events": ["click:list#25"]}},
+    {"id": "drag-apple", "scene": "drag", "command": "Kéo quả táo vào giỏ", "expect": {"drops": {"apple": "basket"}}},
+    {"id": "drag-orange", "scene": "drag", "command": "Kéo quả cam vào tủ lạnh", "expect": {"drops": {"orange": "fridge"}}},
+    {"id": "drag-both", "scene": "drag", "command": "Kéo táo vào tủ lạnh và cam vào giỏ", "expect": {"drops": {"apple": "fridge", "orange": "basket"}}},
+    {"id": "slider-max", "scene": "volume", "command": "Kéo thanh Âm lượng tới hết bên phải", "expect": {"fields": {"volume": "100"}}},
+    {"id": "search-enter", "scene": "search", "command": "Gõ con mèo vào ô Tìm kiếm rồi nhấn phím Enter", "expect": {"fields": {"q": "con mèo"}, "events": ["enter:q"]}, "approve": [{"name": "press_keys", "args": {"keys": ["enter"]}}]}
+  ]
+}

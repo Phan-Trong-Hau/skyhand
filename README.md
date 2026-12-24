@@ -149,6 +149,22 @@ tổng hợp, tốn một ít hạn mức API):
 uv run python scripts/probe_approval.py
 ```
 
+### 4. Tỉ lệ thành công
+
+```sh
+uv run python scripts/eval.py --yes-control-my-mouse
+```
+
+Chạy 30 việc (`eval/tasks.json`) trên một trang đo toàn màn hình và in tỉ lệ đạt cùng trung vị
+thời gian. Script **điều khiển chuột và bàn phím thật**, gửi hình màn hình có trang đo cho
+Gemini (tốn hạn mức API) và ghi đè clipboard. Tắt skyhand trước, vì script dùng cùng cổng.
+Thêm `--only click-save,type-name` để chỉ chạy vài việc.
+
+Dừng bằng cách nhấn phím bất kỳ, bấm chuột, hoặc gọi `/api/stop`. Script cũng tự dừng khi trang
+đo không xác nhận được là con trỏ hay bàn phím đang ở trong trang. Wayland không cho biết cửa
+sổ nào nằm dưới con trỏ, nên chỉ có trang đo tự báo: nếu một cửa sổ khác bật lên đúng trong
+khoảng 0,1 giây giữa lúc xác nhận và lúc bấm, thao tác đó vẫn rơi vào cửa sổ ấy.
+
 ## Rủi ro còn lại
 
 skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi bật điều khiển.

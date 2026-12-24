@@ -1,0 +1,601 @@
+"""scripts/eval.py, against a stand-in browser: no real input, no network."""
+
+import asyncio
+import importlib.util
+import json
+import sys
+from pathlib import Path
+
+import pytest
+from evdev import ecodes
+from fakes import FakeDevice
+from fastapi.testclient import TestClient
+from google.genai import types
+from starlette.websockets import WebSocketDisconnect
+from test_live import FakeConnect, FakeSession
+
+from skyhand.config import Settings
+from skyhand.input import Aborted, Desktop
+from skyhand.live import _count_stops
+from skyhand.safety import Guard
+
+ROOT = Path(__file__).resolve().parents[1]
+_spec = importlib.util.spec_from_file_location("skyhand_eval", ROOT / "scripts" / "eval.py")
+ev = importlib.util.module_from_spec(_spec)
+sys.modules["skyhand_eval"] = ev
+_spec.loader.exec_module(ev)
+
+WS = "ws://127.0.0.1:8765/ws"
+SCENES, TASKS = ev.load_tasks()
+SAVE = {
+    "id": "save",
+    "scene": "buttons",
+    "command": "Bấm nút Lưu",
+    "expect": {"events": ["click:save"]},
+}
+SEARCH = {
+    "id": "search",
+    "scene": "search",
+    "command": "Nhấn Enter",
+    "expect": {"events": ["enter:q"]},
+    "approve": [{"name": "press_keys", "args": {"keys": ["enter"]}}],
+}
+
+
+class Browser:
+    """The test page, fullscreen under the fake devices, until a test breaks it."""
+
+    def __init__(self, page):
+        self.page = page
+        self.covered = False  # another window is on top: the page gets no pointer
+        self.focused = True  # else keys go elsewhere, though the page has not noticed
+        self.shift = 0  # per mille: how far off the pointer lands
+        self.log = []
+        self.at = [0, 0]
+        self.sent = []
+        self.task = None
+        self.on_input = lambda code: None
+
+    def device(self):
+        browser = self
+
+        class Device(FakeDevice):
+            def write(self, etype, code, value):
+                super().write(etype, code, value)
+                browser.log.append((etype, code, value))
+                browser.take(etype, code, value)
+
+        return Device()
+
+    def take(self, etype, code, value):
+        if etype == ecodes.EV_ABS:
+            self.at[code] = value * 1000 / 65535
+            if not self.covered:
+                x, y = self.at
+                self.page.receive({"type": "pointer", "x": x + self.shift, "y": y})
+        elif etype == ecodes.EV_REL and not self.covered:
+            self.page.receive({"type": "wheel"})
+        elif etype == ecodes.EV_KEY and value == 1:
+            if code == ecodes.BTN_LEFT and not self.covered:
+                self.page.receive({"type": "down"})
+                self.on_input(code)
+            elif code in ev.DOM_KEYS and self.focused:
+                self.page.receive({"type": "key", "code": ev.DOM_KEYS[code]})
+                self.on_input(code)
+
+    def send(self, message):  # from the harness to the page
+        self.sent.append(message)
+        if message["type"] == "scene":
+            self.task = message["task"]
+            self.state()
+
+    def state(self, **changes):
+        empty = {"events": [], "fields": {}, "drops": {}, "scroll": {}}
+        self.page.receive({"type": "state", "task": self.task, **empty, **changes})
+
+    def count(self, code):
+        return self.log.count((ecodes.EV_KEY, code, 1))
+
+
+class Rig:
+    def __init__(self):
+        self.guard = Guard(ev.TASK_ACTIONS)
+        self.stop = ev.Stop(self.guard)
+        self.page = ev.Page(self.stop)
+        self.browser = Browser(self.page)
+        self.page.attach(self.browser.send)
+        self.page.receive({"type": "status", "ok": True})
+        self.copied = []
+        inner = Desktop(*(self.browser.device() for _ in range(2)), self.copy)
+        self.desktop = ev.PageDesktop(inner, self.page, self.stop)
+        self.page.watching = True
+        self.guard.arm()
+
+    async def copy(self, text):
+        self.copied.append(text)
+
+    def evaluation(self, connect, tasks):
+        return ev.Evaluation(connect, self.desktop, self.page, self.stop, tasks, SCENES)
+
+
+@pytest.fixture
+def rig(monkeypatch):
+    monkeypatch.setattr(ev, "CONFIRM_SECONDS", 0.05)
+    monkeypatch.setattr(ev, "LOOK_SECONDS", 0.01)
+    monkeypatch.setattr(ev, "SCENE_SECONDS", 0.01)
+    monkeypatch.setattr(ev, "HOLD_SECONDS", 0.05)
+    monkeypatch.setattr(ev, "GIVE_UP_SECONDS", 0.2)
+    monkeypatch.setattr(ev, "STALE_SECONDS", 60)
+    monkeypatch.setattr("skyhand.live._BUTTON_DELAY", 0)
+    return Rig()
+
+
+# --- the tasks file
+
+
+def test_there_are_thirty_distinct_tasks_the_page_can_judge():
+    assert len(TASKS) == 30 == len({task["id"] for task in TASKS})
+    for task in TASKS:
+        elements = {e["id"]: e for e in SCENES[task["scene"]]}
+        expect = task["expect"]
+        assert expect and set(expect) <= {"events", "fields", "drops", "scroll"}, task["id"]
+        for event in expect.get("events", []):
+            kind, target = event.split(":")
+            assert kind in ("click", "double", "right", "enter")
+            name, _, row = target.partition("#")
+            assert name in elements and (not row or int(row) <= elements[name]["rows"])
+        for name, value in expect.get("fields", {}).items():
+            assert elements[name]["kind"] in ("text", "area", "check", "radio", "range")
+            assert value != elements[name].get("value", elements[name].get("checked", False))
+        for item, box in expect.get("drops", {}).items():
+            assert (elements[item]["kind"], elements[box]["kind"]) == ("item", "box")
+        for name, row in expect.get("scroll", {}).items():
+            assert 1 <= row <= elements[name]["rows"]
+
+
+def test_no_task_is_already_done_when_it_starts():
+    for task in TASKS:
+        rows = {e["id"]: [e.get("at", 1), e.get("at", 1)] for e in SCENES[task["scene"]]}
+        blank = {"events": [], "fields": {}, "drops": {}, "scroll": rows}
+        assert not ev.matches(task["expect"], blank), task["id"]
+
+
+def test_no_command_holds_a_word_that_turns_control_off():
+    assert [t["id"] for t in TASKS if _count_stops(t["command"])] == []
+
+
+def test_elements_stay_clear_of_the_screen_edges():
+    for scene in SCENES.values():
+        for element in scene:
+            assert 8 <= element["x"] <= 92 and 12 <= element["y"] <= 92
+
+
+# --- scoring
+
+
+def _state(**changes):
+    return {"events": [], "fields": {}, "drops": {}, "scroll": {}, **changes}
+
+
+@pytest.mark.parametrize(
+    ("expect", "state", "passed"),
+    [
+        ({"events": ["click:a"]}, _state(events=["click:a"]), True),
+        ({"events": ["click:a"]}, _state(events=["click:a", "click:b"]), False),
+        ({"events": ["click:a", "click:b"]}, _state(events=["click:b", "click:a"]), False),
+        ({"fields": {"n": "Đà"}}, _state(fields={"n": "\u0110a\u0300"}), True),
+        ({"fields": {"n": "x"}}, _state(fields={"n": "x", "m": "y"}), False),
+        ({"fields": {"n": "x"}}, _state(fields={"n": "x"}, events=["click:a"]), False),
+        ({"fields": {"n": True}}, _state(fields={"n": True}), True),
+        ({"drops": {"i": "b"}}, _state(drops={"i": "b"}), True),
+        ({"scroll": {"l": 30}}, _state(scroll={"l": [20, 31]}), True),
+        ({"scroll": {"l": 30}}, _state(scroll={"l": [31, 42]}), False),
+        ({"scroll": {"l": 30}}, _state(), False),
+        ({"events": ["click:a"]}, _state(events=["click:a"], scroll={"l": [9, 12]}), True),
+        ({"events": ["click:a"]}, {}, False),
+    ],
+)
+def test_matches(expect, state, passed):
+    assert ev.matches(expect, state) is passed
+
+
+def test_report_gives_the_pass_rate_and_the_median_of_passed_tasks():
+    results = [
+        ev.Result("a", True, 2.0),
+        ev.Result("b", False, None, "hết giờ"),
+        ev.Result("c", True, 4.0),
+        ev.Result("d", True, 9.0),
+    ]
+    text = ev.report(results, 4, None)
+    assert "3/4 (75%)" in text and "4.0 s" in text and "hết giờ" in text
+
+
+def test_report_of_an_aborted_run_says_so_and_scores_only_finished_tasks():
+    text = ev.report([ev.Result("a", True, 2.0)], 30, "bạn đã nhấn phím")
+    assert "bạn đã nhấn phím" in text and "1/1" in text and "1 trong 30" in text
+    assert "0/0" not in ev.report([], 30, "x")
+
+
+# --- staying inside the page
+
+
+async def test_click_waits_until_the_page_has_seen_the_pointer(rig):
+    await rig.desktop.click(300, 400)
+    assert rig.browser.count(ecodes.BTN_LEFT) == 1 and rig.stop.reason is None
+
+
+@pytest.mark.parametrize("fault", ["covered", "shift"])
+@pytest.mark.parametrize(
+    ("method", "args"),
+    [("click", (300, 400)), ("drag", (300, 400, 500, 500)), ("scroll", (300, 400, 3))],
+)
+async def test_nothing_is_pressed_where_the_page_does_not_see_the_pointer(rig, fault, method, args):
+    setattr(rig.browser, fault, 50)
+    with pytest.raises(Aborted):
+        await getattr(rig.desktop, method)(*args)
+    assert rig.stop.reason and not rig.guard.armed
+    assert {etype for etype, *_ in rig.browser.log} == {ecodes.EV_ABS}
+
+
+async def test_a_drag_is_not_started_when_its_end_is_not_on_the_page(rig):
+    inner_take = rig.browser.take
+
+    def take(etype, code, value):
+        rig.browser.covered = etype == ecodes.EV_ABS and rig.browser.at[0] > 600
+        inner_take(etype, code, value)
+
+    rig.browser.take = take
+    with pytest.raises(Aborted):
+        await rig.desktop.drag(300, 400, 800, 400)
+    assert rig.browser.count(ecodes.BTN_LEFT) == 0
+
+
+async def test_the_screen_edge_is_outside(rig):
+    for args in ((0, 500), (500, 1000)):
+        rig.stop.reason = None
+        with pytest.raises(Aborted):
+            await rig.desktop.click(*args)
+    assert rig.browser.log == []
+
+
+async def test_typing_first_proves_the_page_has_the_keyboard(rig):
+    await rig.desktop.type_text("Lan")
+    assert rig.copied == ["Lan"] and rig.stop.reason is None
+    rig.browser.focused = False
+    with pytest.raises(Aborted):
+        await rig.desktop.type_text("bí mật")
+    assert rig.copied == ["Lan"] and rig.browser.count(ecodes.KEY_V) == 1
+    assert rig.stop.reason
+
+
+async def test_keys_that_can_leave_the_page_stop_the_run_unsent(rig):
+    for keys in (["alt", "tab"], ["esc"], ["ctrl", "t"], ["super"], ["f11"], ["enter"], ["nope"]):
+        rig.stop.reason = None
+        with pytest.raises(Aborted):
+            await rig.desktop.press(keys)
+        assert rig.stop.reason
+    assert rig.browser.log == []
+
+
+async def test_only_the_tasks_declared_keys_are_added(rig):
+    rig.desktop.allow([{"name": "press_keys", "args": {"keys": ["enter"]}}])
+    await rig.desktop.press(["Return"])
+    assert rig.browser.count(ecodes.KEY_ENTER) == 1
+    rig.desktop.allow([])
+    with pytest.raises(Aborted):
+        await rig.desktop.press(["enter"])
+
+
+async def test_input_the_page_never_received_stops_the_run(rig):
+    rig.browser.on_input = lambda code: None
+    take = rig.browser.take
+    rig.browser.take = lambda etype, *rest: etype == ecodes.EV_KEY or take(etype, *rest)
+    with pytest.raises(Aborted):
+        await rig.desktop.click(300, 400)
+    assert rig.stop.reason
+
+
+async def test_the_whole_run_has_an_action_budget(rig, monkeypatch):
+    monkeypatch.setattr(ev, "RUN_ACTIONS", 2)
+    await rig.desktop.move(300, 300)
+    await rig.desktop.move(400, 300)
+    with pytest.raises(Aborted):
+        await rig.desktop.move(500, 300)
+    assert "thao tác" in rig.stop.reason
+
+
+# --- what stops a run
+
+
+@pytest.mark.parametrize("message", [{"type": "key", "code": "Escape"}, {"type": "down"}])
+def test_the_users_own_key_or_click_stops(rig, message):
+    rig.page.receive(message)
+    assert rig.stop.reason and not rig.guard.armed
+
+
+def test_keys_before_the_run_do_not_stop_it(rig):
+    rig.page.watching = False
+    rig.page.receive({"type": "key", "code": "Tab"})
+    assert rig.stop.reason is None
+
+
+async def test_a_user_key_during_our_own_input_still_stops(rig):
+    rig.browser.on_input = lambda code: (
+        code == ecodes.KEY_V and rig.page.receive({"type": "key", "code": "Escape"})
+    )
+    with pytest.raises(Aborted):
+        await rig.desktop.type_text("Lan")
+    assert rig.stop.reason
+
+
+def test_losing_fullscreen_or_focus_stops(rig):
+    rig.page.receive({"type": "status", "ok": False})
+    assert rig.stop.reason and not rig.guard.armed
+
+
+def test_a_closed_page_stops(rig):
+    rig.page.detach()
+    assert rig.stop.reason and not rig.page.ok()
+
+
+def test_the_page_may_be_reloaded_before_the_run_and_closed_after_it(rig):
+    rig.page.receive({"type": "ready"})
+    rig.page.watching = False
+    rig.page.detach()
+    assert rig.stop.reason is None
+    assert not rig.page.ready.is_set() and not rig.page.ok()
+
+
+async def test_a_page_lost_before_the_run_gets_no_pointer_moves(rig):
+    rig.page.watching = False
+    rig.page.detach()
+    with pytest.raises(Aborted):
+        await rig.desktop.calibrate()
+    assert rig.stop.reason and rig.browser.log == []
+
+
+def test_a_silent_page_is_not_trusted(rig, monkeypatch):
+    monkeypatch.setattr(ev, "STALE_SECONDS", -1)
+    assert not rig.page.ok()
+
+
+def test_the_first_reason_is_kept_and_control_cannot_return(rig):
+    rig.stop.trip("một")
+    rig.stop.trip("hai")
+    assert rig.stop.reason == "một"
+
+
+@pytest.mark.parametrize(
+    "junk",
+    [
+        None,
+        [],
+        {},
+        {"type": "pointer"},
+        {"type": "pointer", "x": "1", "y": None},
+        {"type": "key"},
+        {"type": "state", "task": 0},
+        {"type": "state", "task": None, "events": 3},
+    ],
+)
+def test_junk_from_the_page_is_ignored(rig, junk):
+    rig.page.receive(junk)
+    assert rig.stop.reason is None
+
+
+# --- the server
+
+
+def _client(rig):
+    settings = Settings(api_key="k", port=8765)
+    app = ev.create_app(settings, rig.page, rig.stop, "tok")
+    return TestClient(app, base_url="http://127.0.0.1:8765")
+
+
+def test_api_stop_needs_no_token_but_refuses_other_sites(rig):
+    client = _client(rig)
+    assert client.post("/api/stop", headers={"origin": "http://evil"}).status_code == 403
+    assert rig.stop.reason is None
+    assert client.post("/api/stop").json() == {"ok": True}
+    assert rig.stop.reason and not rig.guard.armed
+
+
+def test_the_page_is_served_only_to_our_host(rig):
+    client = _client(rig)
+    for path in ("/", "/page.js"):
+        assert client.get(path).status_code == 200
+        assert client.get(path, headers={"host": "evil"}).status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("url", "origin"),
+    [(f"{WS}?token=no", "http://127.0.0.1:8765"), (f"{WS}?token=tok", "http://evil")],
+)
+def test_the_socket_needs_the_token_and_our_origin(rig, url, origin):
+    rig.page.detach()
+    with (
+        pytest.raises(WebSocketDisconnect),
+        _client(rig).websocket_connect(url, headers={"origin": origin}),
+    ):
+        pass
+
+
+def test_the_socket_feeds_the_page_and_its_loss_stops(rig):
+    rig.page.detach()
+    rig.stop.reason = None
+    frames = []
+    rig.page.on_frame = frames.append
+    headers = {"origin": "http://127.0.0.1:8765"}
+    with _client(rig).websocket_connect(f"{WS}?token=tok", headers=headers) as socket:
+        socket.send_bytes(b"\xff\xd8\xffhidden")  # before the page says it is fullscreen
+        socket.send_text("{")
+        socket.send_text(json.dumps({"type": "status", "ok": True}))
+        socket.send_bytes(b"\xff\xd8\xffshown")
+        socket.send_text(json.dumps({"type": "ready"}))
+    assert frames == [b"\xff\xd8\xffshown"]
+    assert rig.stop.reason
+
+
+# --- whole tasks, with a scripted model
+
+
+def _call(name, id="c1", **args):
+    call = types.FunctionCall(id=id, name=name, args=args)
+    return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
+
+
+def _turn_complete():
+    return types.LiveServerMessage(server_content=types.LiveServerContent(turn_complete=True))
+
+
+class Model(FakeSession):
+    """Plays its messages once it is given the command."""
+
+    def __init__(self, *messages):
+        super().__init__()
+        self.messages = messages
+
+    async def send_realtime_input(self, audio=None, video=None, text=None):
+        await super().send_realtime_input(audio=audio, video=video, text=text)
+        if text and self.messages:
+            self.say(*self.messages)
+
+
+async def test_a_task_passes_when_the_page_shows_the_outcome(rig):
+    model = Model(_call("click", x=200, y=250))
+    rig.browser.on_input = lambda code: rig.browser.state(events=["click:save"])
+    run = rig.evaluation(FakeConnect(model), [SAVE])
+    await run.run()
+    assert [(r.id, r.passed) for r in run.results] == [("save", True)]
+    assert run.results[0].seconds > 0 and rig.stop.reason is None
+    assert model.texts == ["Bấm nút Lưu"] and not rig.guard.armed
+
+
+async def test_a_wrong_click_fails_the_task_but_not_the_run(rig):
+    wrong = Model(_call("click", x=500, y=250), _turn_complete())
+    right = Model(_call("click", x=200, y=250))
+    outcomes = iter((["click:open"], ["click:save"]))
+    rig.browser.on_input = lambda code: rig.browser.state(events=next(outcomes))
+    run = rig.evaluation(FakeConnect(wrong, right), [SAVE, {**SAVE, "id": "again"}])
+    await run.run()
+    assert [r.passed for r in run.results] == [False, True] and rig.stop.reason is None
+    assert "click:open" in run.results[0].why
+
+
+async def test_a_task_that_takes_too_long_fails(rig, monkeypatch):
+    monkeypatch.setattr(ev, "TASK_SECONDS", 0.1)
+    run = rig.evaluation(FakeConnect(Model()), [SAVE])
+    await run.run()
+    assert not run.results[0].passed and run.results[0].why and not rig.guard.armed
+
+
+async def test_a_task_that_uses_up_its_actions_fails(rig, monkeypatch):
+    monkeypatch.setattr(ev, "TASK_ACTIONS", 1)
+    monkeypatch.setattr("skyhand.tools.SETTLE", {"move": 0})
+    model = Model(_call("move", x=300, y=300), _call("move", id="c2", x=400, y=300))
+    run = rig.evaluation(FakeConnect(model), [SAVE])
+    await run.run()
+    assert not run.results[0].passed and "thao tác" in run.results[0].why
+
+
+async def test_a_declared_key_is_approved_once(rig):
+    enter = {"keys": ["enter"]}
+    model = Model(
+        _call("press_keys", **enter), _call("press_keys", id="c2", **enter), _turn_complete()
+    )
+    run = rig.evaluation(FakeConnect(model), [SEARCH])
+    await run.run()
+    assert rig.browser.count(ecodes.KEY_ENTER) == 1
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        _call("press_keys", keys=["delete"]),
+        _call("press_keys", keys=["ctrl", "v"]),
+        _call("press_keys", keys=["enter", "shift"]),
+        _call("type_text", text="a\n"),
+        _call("click", x=300, y=300, button="middle"),
+    ],
+)
+async def test_undeclared_risky_calls_are_refused(rig, call):
+    run = rig.evaluation(FakeConnect(Model(call, _turn_complete())), [SEARCH])
+    await run.run()
+    assert not run.results[0].passed and rig.stop.reason is None
+    assert rig.browser.log == [] and rig.copied == []
+
+
+async def test_leaving_the_page_ends_the_run_and_the_task_is_not_scored(rig):
+    connect = FakeConnect(Model(_call("press_keys", keys=["alt", "tab"])), Model())
+    run = rig.evaluation(connect, [SAVE, SAVE])
+    await run.run()
+    assert run.results == [] and rig.stop.reason
+    assert rig.browser.log == [] and len(connect.configs) == 1
+
+
+async def test_a_stop_in_the_middle_ends_the_run_at_once(rig):
+    run = rig.evaluation(FakeConnect(Model()), [SAVE, SAVE])
+    running = asyncio.create_task(run.run())
+    await asyncio.sleep(0.1)
+    rig.stop.trip("dừng")
+    await asyncio.wait_for(running, 1)
+    assert run.results == []
+
+
+async def test_a_scene_the_page_does_not_show_ends_the_run_before_connecting(rig):
+    rig.page.attach(lambda message: None)
+    connect = FakeConnect(Model())
+    await rig.evaluation(connect, [SAVE]).run()
+    assert rig.stop.reason and connect.configs == []
+
+
+async def test_a_lost_api_ends_the_run_instead_of_counting_failures(rig):
+    connect = FakeConnect(RuntimeError("RESOURCE_EXHAUSTED secret"))
+    run = rig.evaluation(connect, [SAVE, SAVE])
+    await run.run()
+    assert run.results == [] and "RESOURCE_EXHAUSTED" in rig.stop.reason
+    assert "secret" not in rig.stop.reason
+
+
+async def test_the_whole_run_has_a_time_budget(rig, monkeypatch):
+    monkeypatch.setattr(ev, "RUN_SECONDS", 0)
+    run = rig.evaluation(FakeConnect(Model()), [SAVE])
+    await run.run()
+    assert run.results == [] and "thời gian" in rig.stop.reason
+
+
+async def test_calibration_stops_when_the_pointer_lands_elsewhere(rig):
+    await rig.desktop.calibrate()
+    assert rig.stop.reason is None and rig.browser.count(ecodes.BTN_LEFT) == 0
+    rig.browser.shift = 200
+    with pytest.raises(Aborted):
+        await rig.desktop.calibrate()
+    assert rig.stop.reason
+
+
+# --- the command line
+
+
+def test_without_the_flag_no_device_or_connection_is_opened(monkeypatch, capsys):
+    for name in ("open_desktop", "gemini_connect", "load_settings"):
+        monkeypatch.setattr(ev, name, lambda *a, **k: pytest.fail("opened"))
+    for argv in ([], ["--yes"], ["--only", "click-save"]):
+        with pytest.raises(SystemExit) as exit:
+            ev.main(argv)
+        assert exit.value.code == 2
+    assert "--yes-control-my-mouse" in capsys.readouterr().err
+
+
+def test_an_unknown_task_or_a_busy_port_is_refused_before_any_device(monkeypatch):
+    monkeypatch.setattr(ev, "open_desktop", lambda: pytest.fail("opened"))
+    monkeypatch.setattr(ev, "load_settings", lambda *a: Settings(api_key="k"))
+    with pytest.raises(SystemExit):
+        ev.main(["--yes-control-my-mouse", "--only", "nope"])
+
+    def busy(settings):
+        raise OSError
+
+    monkeypatch.setattr(ev, "bind", busy)
+    with pytest.raises(SystemExit) as exit:
+        ev.main(["--yes-control-my-mouse"])
+    assert "8765" in str(exit.value)
