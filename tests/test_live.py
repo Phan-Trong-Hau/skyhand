@@ -2177,3 +2177,26 @@ async def test_nothing_runs_while_a_confirmation_is_open(bench, rig, same_messag
     b.countdown.set()
     await until(lambda: len(session.responses) == 2)
     assert [r.id for r in session.responses] == ["r", "c"]
+
+
+@pytest.mark.parametrize("cut", ["settle", "frame wait"])
+async def test_action_that_ran_as_the_bridge_closed_is_still_emitted(bench, rig, cut):
+    session = FakeSession()
+    b = bench(session)
+    b.frame_timeout.clear()
+    reached = asyncio.Event()
+
+    async def sleep(seconds):
+        if cut == "settle" and seconds == SETTLE["press_keys"]:  # the input has been sent
+            reached.set()
+            await asyncio.Event().wait()
+
+    rig.desktop.sleep = sleep
+    await b.start()
+    session.say(calls(("a", "press_keys", {"keys": ["enter"]})))
+    await until(lambda: b.of("confirm_request"))
+    b.bridge.confirm("a", True)
+    await until(lambda: reached.is_set() if cut == "settle" else b.frame_waits)
+    await asyncio.wait_for(b.bridge.close(), 2)
+    assert [event["result"] for event in b.of("action")] == [{"ok": True}]
+    assert enters(rig) == 1 and not session.responses

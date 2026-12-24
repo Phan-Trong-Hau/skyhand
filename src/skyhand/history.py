@@ -169,8 +169,8 @@ class Recorder:
         self._writer = writer
         self._secrets = tuple(secret for secret in secrets if secret)
         self._warn = warn
-        self._session: int | None = None  # this and _failed: the writer's alone
-        self._failed = False
+        self._session: int | None = None  # set by the writer; forget() reads it
+        self._failed = False  # the writer's alone
         self._lines: dict[str, str] = {}  # who -> what they have said, oldest first
         self._asked: dict[str, dict] = {}  # call id -> the request awaiting an answer
         self._interrupted = False
@@ -199,6 +199,11 @@ class Recorder:
             case "action":
                 self._flush()
                 self._add("action", {key: event[key] for key in ("name", "args", "result")})
+
+    def forget(self, session_id: int | None = None) -> None:
+        """Drop unwritten speech before session_id, or everything, is deleted."""
+        if session_id is None or session_id == self._session:
+            self._lines.clear()
 
     def close(self) -> None:
         self._flush()

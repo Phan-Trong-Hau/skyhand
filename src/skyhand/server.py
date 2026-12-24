@@ -294,12 +294,19 @@ def _add_history_api(
     thread: ThreadPoolExecutor,
     origins: set[str],
     token: str,
+    forget: Callable[[int | None], None],
 ) -> None:
+    """`forget` is told what is about to be deleted (None: everything)."""
+
     def reply(body: dict, status: int = 200) -> JSONResponse:
         # Kept out of the browser's cache, where it would outlive a delete.
         return JSONResponse(body, status, {"cache-control": "no-store"})
 
-    async def answer(request: Request, job: Callable[[], dict | None]) -> JSONResponse:
+    async def answer(
+        request: Request,
+        job: Callable[[], dict | None],
+        before: Callable[[], None] = lambda: None,
+    ) -> JSONResponse:
         """Check who asks, then run job on the history thread; None means unknown."""
         # The page's own GETs carry no Origin, so only a foreign one is refused.
         origin = request.headers.getlist("origin")
@@ -308,6 +315,7 @@ def _add_history_api(
         given = request.headers.getlist("x-skyhand-token")
         if not (len(given) == 1 and secrets.compare_digest(given[0].encode(), token.encode())):
             return reply({"ok": False}, 401)
+        before()  # here, so that no write slips in between it and the job
         try:
             body = await asyncio.get_running_loop().run_in_executor(thread, job)
         except Exception as exc:  # noqa: BLE001 - the message may hold what was said
@@ -333,11 +341,15 @@ def _add_history_api(
 
     @app.delete("/api/sessions/{name}")
     async def delete_session(name: str, request: Request) -> JSONResponse:
-        return await answer(request, lambda: {"ok": True} if history.delete(number(name)) else None)
+        return await answer(
+            request,
+            lambda: {"ok": True} if history.delete(number(name)) else None,
+            lambda: forget(number(name)),
+        )
 
     @app.delete("/api/sessions")
     async def delete_all(request: Request) -> JSONResponse:
-        return await answer(request, lambda: history.clear() or {"ok": True})
+        return await answer(request, lambda: history.clear() or {"ok": True}, lambda: forget(None))
 
 
 def create_app(
@@ -358,16 +370,24 @@ def create_app(
     if history:
         # One thread for every call, off the event loop; writes keep their order.
         thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="history")
-        _add_history_api(app, history, thread, origins, token)
+        recorder: Recorder | None = None  # the latest connection's
+
+        def forget(session_id: int | None) -> None:
+            if recorder:
+                recorder.forget(session_id)
+
+        _add_history_api(app, history, thread, origins, token, forget)
 
         def record_with(client: _Client) -> Recorder:
+            nonlocal recorder
             loop = asyncio.get_running_loop()
 
             def warn() -> None:  # called on the history thread
                 with suppress(RuntimeError):  # the loop has closed
                     loop.call_soon_threadsafe(client.push, protocol.warning("history"))
 
-            return Recorder(history, thread, (settings.api_key, token), warn)
+            recorder = Recorder(history, thread, (settings.api_key, token), warn)
+            return recorder
 
     def authorised(socket: WebSocket) -> bool:
         given = socket.query_params.getlist("token")

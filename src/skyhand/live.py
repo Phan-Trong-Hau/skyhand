@@ -438,10 +438,14 @@ class LiveBridge:
         # Cancelled actions release what they hold before this returns.
         await asyncio.gather(*tasks, *([running[1]] if running else []), return_exceptions=True)
         self._desktop.release_all()
-        if running and not self._closed:
+        # Also while closing: the page is gone, but the history still records it.
+        if running:
             call, child = running
-            failed = child.cancelled() or child.exception()
-            await self._emit_action(call, link.cancelled_result() if failed else child.result())
+            if not (child.cancelled() or child.exception()):
+                result = child.result()
+            else:  # cut during the settle, the action has still happened
+                result = {"ok": True} if link.acted else link.cancelled_result()
+            await self._emit_action(call, result)
 
     async def _send_media(self, link: _Link) -> None:
         while True:

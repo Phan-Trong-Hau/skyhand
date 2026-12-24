@@ -30,6 +30,8 @@ def history(path):
 
 
 class Rig:
+    factory_class = FakeBridge
+
     def __init__(self, history):
         self.outbound: list = []
         self.app = server.create_app(
@@ -37,7 +39,7 @@ class Rig:
         )
 
     def factory(self, emit):
-        self.bridge = FakeBridge(emit)
+        self.bridge = self.factory_class(emit)
         self.bridge.outbound = self.outbound
         return self.bridge
 
@@ -335,3 +337,56 @@ def test_history_path_follows_xdg(tmp_path):
 def test_history_path_defaults_to_local_share(env, tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     assert history_path(env) == tmp_path / ".local/share/skyhand/history.db"
+
+
+def emit_now(sock, rig, *events):
+    rig.outbound[:] = events
+    sock.send_bytes(b"\x01go")
+    for _ in events:
+        sock.receive_json()
+
+
+@pytest.mark.parametrize("which", ["all", "current"])
+def test_delete_drops_the_half_finished_line(client, rig, which):
+    with ws(client) as sock:
+        emit_now(sock, rig, say("user", "một"), protocol.turn_complete())
+        emit_now(sock, rig, say("user", "bí mật "), say("model", "cũ "))
+        [session] = listed(client)
+        url = "/api/sessions" + ("" if which == "all" else f"/{session['id']}")
+        assert api(client, "DELETE", url).status_code == 200
+        emit_now(sock, rig, say("user", "hai"), protocol.turn_complete())
+        sync(sock)
+    assert entries(client) == [("user", {"text": "hai"})]
+
+
+def test_deleting_another_session_keeps_the_half_finished_line(client, rig, history):
+    other = history.start()
+    history.add(other, "user", {"text": "old"})
+    with ws(client) as sock:
+        emit_now(sock, rig, say("user", "một "))
+        assert api(client, "DELETE", f"/api/sessions/{other}").status_code == 200
+        emit_now(sock, rig, say("user", "hai"), protocol.turn_complete())
+        sync(sock)
+    assert entries(client) == [("user", {"text": "một hai"})]
+
+
+def test_a_refused_delete_drops_nothing(client, rig):
+    with ws(client) as sock:
+        emit_now(sock, rig, say("user", "một "))
+        assert api(client, "DELETE", token="wrong").status_code == 401
+        emit_now(sock, rig, say("user", "hai"), protocol.turn_complete())
+        sync(sock)
+    assert entries(client) == [("user", {"text": "một hai"})]
+
+
+class LastWords(FakeBridge):
+    async def close(self):
+        await self.emit(say("user", "lời cuối"))  # no turn_complete follows
+        await super().close()
+
+
+def test_what_the_bridge_says_while_closing_is_recorded(client, rig, monkeypatch):
+    monkeypatch.setattr(rig, "factory_class", LastWords)
+    with ws(client) as sock:
+        sync(sock)
+    assert entries(client) == [("user", {"text": "lời cuối"})]
