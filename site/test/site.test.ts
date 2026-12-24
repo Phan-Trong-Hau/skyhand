@@ -76,6 +76,19 @@ describe.each(langs)("the %s page", (lang) => {
     expect(points).toContain(` ${budget} `);
   });
 
+  it("is honest about what is not locked and when history can be deleted", () => {
+    const { safety, privacy, install, limits } = COPY[lang];
+    expect(safety.open.items.join(" ")).toContain("Backspace");
+    // Backspace is in no list of keys that need approval; if that changes, so must the page.
+    expect(read("src/skyhand/live.py")).not.toContain("KEY_BACKSPACE");
+    expect(read("web/src/components/HistoryPanel.tsx")).toContain("disabled={armed || busy}");
+    expect(privacy.kept.note).toMatch(lang === "vi" ? /điều khiển đang tắt/ : /control is off/);
+    expect(limits.items.flat().join(" ")).toMatch(lang === "vi" ? /tai nghe/ : /headphones/);
+    expect(install.steps.flat().join(" ")).toMatch(lang === "vi" ? /toàn màn hình/ : /entire screen/);
+    expect(read("README.md")).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
+    expect(html).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
+  });
+
   it("says plainly what leaves the computer and what is not released", () => {
     expect(html).toContain("Google");
     expect(html).toContain(COPY[lang].install.soon);

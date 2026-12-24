@@ -15,6 +15,8 @@ const COMMANDS = [
   null,
   "cp .env.example .env",
   "make doctor\nmake run",
+  null,
+  "curl -X POST http://127.0.0.1:8765/api/stop",
 ];
 
 /** Still versions of the hero's hand, for the scenes further down. */
@@ -81,7 +83,7 @@ export function renderPage(lang: Lang): string {
   const language = (code: Lang, label: string, name: string) => {
     const current = code === lang;
     const href = code === lang ? "./" : code === "en" ? "./en/" : "../";
-    return `<a href="${href}" lang="${code}" hreflang="${code}" aria-label="${name}" ${current ? 'aria-current="page"' : ""}
+    return `<a href="${href}" lang="${code}" hreflang="${code}" aria-label="${label}, ${name}" ${current ? 'aria-current="page"' : ""}
       class="grid h-9 min-w-9 place-items-center rounded-full px-2 text-[13px] font-semibold text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control">${label}</a>`;
   };
 
@@ -249,9 +251,9 @@ export function renderPage(lang: Lang): string {
       <div class="mt-12 grid items-start gap-4 lg:grid-cols-[1fr_1.9fr]">
         <div class="reveal panel p-6 sm:p-8">
           <p class="inline-flex h-7 items-center rounded-full bg-amber-soft px-3 text-[13px] font-semibold text-amber-ink">${t.install.soon}</p>
-          <dl class="mt-5 space-y-5">
-            ${each(t.install.packages, ([name, text]) => `<div><dt class="text-[20px] font-semibold tracking-[-.016em]">${name}</dt><dd class="mt-1 text-pretty text-[15px] text-ink-2">${text}</dd></div>`)}
-          </dl>
+          <ul class="mt-5 space-y-2 text-[20px] font-semibold tracking-[-.016em]">
+            ${each(t.install.packages, (name) => `<li>${name}</li>`)}
+          </ul>
           <a href="${REPO}/releases" class="link mt-6">${t.install.follow}${icon("ArrowUpRight", "size-4 shrink-0")}</a>
         </div>
         <div class="reveal panel min-w-0 p-6 sm:p-8">
@@ -264,7 +266,7 @@ export function renderPage(lang: Lang): string {
                 <h4 class="font-semibold">${title}</h4>
                 <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
                 ${i === 2 ? `<a href="${KEY_PAGE}" class="link mt-2">${t.install.key}${icon("ArrowUpRight", "size-4 shrink-0")}</a>` : ""}
-                ${COMMANDS[i] ? `<div class="code"><pre tabindex="0"><code>${COMMANDS[i]}</code></pre><button type="button" hidden data-copied="${t.install.copied}">${t.install.copy}</button></div>` : ""}
+                ${COMMANDS[i] ? `<div class="code"><pre tabindex="0" role="group" aria-label="${t.install.command} ${i + 1}"><code>${COMMANDS[i]}</code></pre><button type="button" hidden data-copied="${t.install.copied}">${t.install.copy}</button></div>` : ""}
               </div>
             </li>`)}
           </ol>
