@@ -317,7 +317,7 @@ export class SkyhandClient {
         }
         run.socket!.send(frame(AUDIO_TAG, floatTo16k(data, audio.sampleRate).buffer));
       }
-      this.sendFrame(run, video, encoder);
+      this.sendFrame(run, video, track, encoder);
     };
     run.defer(() => {
       worklet.port.onmessage = null;
@@ -362,12 +362,19 @@ export class SkyhandClient {
 
   // One at a time, and that matters: the server knows a frame was grabbed after
   // an action only because the one before it arrived after that action.
-  private sendFrame(run: Run, video: HTMLVideoElement, encoder: FrameEncoder): void {
+  private sendFrame(
+    run: Run,
+    video: HTMLVideoElement,
+    track: MediaStreamTrack,
+    encoder: FrameEncoder,
+  ): void {
     const now = performance.now();
     const interval = this.snapshot.state.armed ? ARMED_FRAME_MS : FRAME_MS;
     if (run.encoding || now - run.lastFrame < interval || !video.videoWidth) return;
-    run.encoding = true;
     run.lastFrame = now;
+    // Stalled: the video would go on giving its last picture as if it were new.
+    if (track.muted) return this.countFrame(run, false);
+    run.encoding = true;
     const [resizeWidth, resizeHeight] = frameSize(video.videoWidth, video.videoHeight);
     createImageBitmap(video, { resizeWidth, resizeHeight })
       .then(async (bitmap) => {

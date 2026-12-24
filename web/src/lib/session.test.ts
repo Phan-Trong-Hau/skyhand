@@ -5,6 +5,7 @@ import { FakeAudioContext } from "./testing";
 
 class FakeTrack {
   readyState = "live";
+  muted = false;
   stops = 0;
   private listeners: (() => void)[] = [];
   constructor(private settings: MediaTrackSettings = {}) {}
@@ -354,6 +355,23 @@ describe("media", () => {
     await chunk();
     expect(socket().sent).toHaveLength(0);
     expect(encoder.encode).not.toHaveBeenCalled();
+  });
+
+  it("sends no frame while the capture is stalled, and says so if it lasts", async () => {
+    const client = await live();
+    await chunk(1100);
+    const sent = socket().tagged(2).length;
+    expect(sent).toBeGreaterThan(0);
+    screen.muted = true; // the video element still holds the last picture
+    await chunk(1100);
+    expect(state(client).warning).toBeNull();
+    for (let i = 0; i < 3; i++) await chunk(1100);
+    expect(socket().tagged(2)).toHaveLength(sent);
+    expect(state(client).warning).toMatch(/hình màn hình/);
+    screen.muted = false;
+    await chunk(1100);
+    expect(socket().tagged(2)).toHaveLength(sent + 1);
+    expect(state(client).warning).toBeNull();
   });
 
   it("survives a failing encoder", async () => {
