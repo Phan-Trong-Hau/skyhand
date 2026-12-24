@@ -156,9 +156,9 @@ const chunk = async (ms = 40) => {
   await flush();
 };
 
-async function live() {
+async function live(options?: { mic: boolean }) {
   const client = make();
-  await client.start();
+  await client.start(options);
   socket().receive({ type: "status", state: "connected", detail: "" });
   return client;
 }
@@ -230,16 +230,27 @@ describe("start", () => {
     expect(state(client).warning).toContain("toàn màn hình");
   });
 
-  it("releases everything when the microphone is refused", async () => {
-    devices.getUserMedia.mockRejectedValue(new DOMException("no", "NotAllowedError"));
+  it("releases everything when the screen is refused", async () => {
+    devices.getDisplayMedia.mockRejectedValue(new DOMException("no", "NotAllowedError"));
     const client = make();
     await expect(client.start()).resolves.toBeUndefined();
     expect(state(client).phase).toBe("idle");
-    expect(state(client).warning).toBeTruthy();
-    expect(screen.stops).toBe(1);
+    expect(state(client).warning).toContain("chia sẻ màn hình");
+    expect(devices.getUserMedia).not.toHaveBeenCalled();
     expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
     expect(client.getSnapshot().screen).toBeNull();
   });
+
+  it.each(["NotAllowedError", "NotFoundError", "NotReadableError"])(
+    "goes on without a microphone after %s, and says so",
+    async (name) => {
+      devices.getUserMedia.mockRejectedValue(new DOMException("no", name));
+      const client = await live();
+      expect(state(client)).toMatchObject({ phase: "live", mic: false, warning: null });
+      expect(state(client).notice).toMatch(/gõ/);
+      expect(client.sendText("chào")).toBe(true);
+    },
+  );
 
   it("stops a microphone granted after end()", async () => {
     let grant!: (s: unknown) => void;
@@ -555,5 +566,154 @@ describe("controls", () => {
     seen.mockClear();
     client.end();
     expect(seen).not.toHaveBeenCalled();
+  });
+});
+
+describe("microphone and speaker", () => {
+  const silent = (message: unknown) => new Uint8Array(message as ArrayBuffer).slice(1).every((b) => b === 0);
+
+  it("starts without asking for the microphone, still sending frames", async () => {
+    const client = await live({ mic: false });
+    expect(devices.getUserMedia).not.toHaveBeenCalled();
+    expect(state(client)).toMatchObject({ phase: "live", mic: false, notice: null });
+    await chunk();
+    expect(socket().tagged(1)).toHaveLength(0);
+    expect(socket().tagged(2)).toHaveLength(1);
+    expect(client.micLevel()).toBe(0);
+  });
+
+  it("lets go of the microphone when turned off, after a second of silence", async () => {
+    const client = await live();
+    await chunk();
+    client.setMic(false);
+    expect(mic.stops).toBe(1);
+    expect(state(client).mic).toBe(false);
+    for (let i = 0; i < 60; i++) await chunk();
+    // The model only answers speech cut off by this if it hears it end.
+    const [first, ...rest] = socket().tagged(1);
+    expect(silent(first)).toBe(false);
+    expect(rest).toHaveLength(25);
+    expect(rest.every(silent)).toBe(true);
+    expect(client.micLevel()).toBe(0);
+    expect(state(client).phase).toBe("live");
+  });
+
+  it("does not end when a microphone it let go of ends", async () => {
+    const client = await live();
+    client.setMic(false);
+    mic.lose();
+    expect(state(client).phase).toBe("live");
+  });
+
+  it("asks for it when turned on, once", async () => {
+    const client = await live({ mic: false });
+    client.setMic(true);
+    client.setMic(true);
+    expect(state(client).mic).toBe(false); // not before it is there
+    await flush();
+    expect(devices.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(state(client).mic).toBe(true);
+    await chunk();
+    expect(silent(socket().tagged(1)[0])).toBe(false);
+    client.end();
+    expectReleased();
+  });
+
+  it("stays off when it is refused, and can be asked for again", async () => {
+    const client = await live({ mic: false });
+    devices.getUserMedia.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
+    client.setMic(true);
+    await flush();
+    expect(state(client)).toMatchObject({ phase: "live", mic: false });
+    expect(state(client).notice).toBeTruthy();
+    client.setMic(true);
+    await flush();
+    expect(state(client)).toMatchObject({ mic: true, notice: null });
+  });
+
+  it.each(["setMic", "end"] as const)("drops one granted after %s", async (how) => {
+    const client = await live({ mic: false });
+    let grant!: (s: unknown) => void;
+    devices.getUserMedia.mockReturnValue(new Promise((resolve) => (grant = resolve)));
+    client.setMic(true);
+    client[how](false as never);
+    grant(stream(mic));
+    await flush();
+    expect(mic.stops).toBe(1);
+    expect(state(client).mic).toBe(false);
+  });
+
+  it("does nothing without a session", () => {
+    const client = make();
+    client.setMic(false);
+    client.setMic(true);
+    expect(devices.getUserMedia).not.toHaveBeenCalled();
+    expect(state(client).mic).toBe(true);
+  });
+
+  it("mutes the model, in the next session too", async () => {
+    const client = await live();
+    const gain = () => FakeAudioContext.all.at(-1)!.gains[0]!.gain.value; // the player's context
+    client.setSpeaker(false);
+    expect(gain()).toBe(0);
+    client.end();
+    await client.start();
+    expect(gain()).toBe(0);
+    client.setSpeaker(true);
+    expect(gain()).toBe(1);
+    expect(state(client).speaker).toBe(true);
+  });
+});
+
+describe("typed messages", () => {
+  const text = (value: string) => ({ type: "text", text: value });
+
+  it("sends trimmed text and waits for the answer", async () => {
+    const client = await live();
+    expect(client.sendText("  mở tệp\n")).toBe(true);
+    expect(client.sendText("nữa")).toBe(false);
+    expect(socket().texts).toEqual([text("mở tệp")]);
+    socket().receive({ type: "transcript", who: "user", text: "mở tệp" });
+    expect(client.sendText("nữa")).toBe(true);
+  });
+
+  it("never repeats a refused message", async () => {
+    const client = await live();
+    client.sendText("mở tệp");
+    socket().receive({ type: "text_refused", reason: "busy" });
+    expect(state(client).notice).toBeTruthy();
+    socket().receive({ type: "status", state: "reconnecting", detail: "" });
+    socket().receive({ type: "status", state: "connected", detail: "" });
+    vi.advanceTimersByTime(60_000);
+    for (let i = 0; i < 60; i++) await chunk();
+    expect(socket().texts).toEqual([text("mở tệp")]);
+  });
+
+  // The server answers none of these, so they would wait for ever.
+  it.each(["", " \n", "\u0085\u200b", "a\ud800", "a".repeat(2001)])("does not send %j", async (value) => {
+    const client = await live();
+    expect(client.sendText(value)).toBe(false);
+    expect(socket().texts).toEqual([]);
+  });
+
+  it("counts characters as the server does", async () => {
+    const client = await live();
+    expect(client.sendText("😀".repeat(2000))).toBe(true);
+  });
+
+  it("says so when there is no connection to send it on", async () => {
+    const client = make();
+    expect(client.sendText("a")).toBe(false);
+    expect(state(client).notice).toMatch(/Chưa gửi/);
+    await client.start();
+    socket().open(); // the server has not accepted it yet
+    expect(client.sendText("a")).toBe(false);
+    expect(socket().texts).toEqual([]);
+  });
+
+  it("can send while the model is reconnecting, as a typed stop still counts", async () => {
+    const client = await live();
+    socket().receive({ type: "status", state: "reconnecting", detail: "" });
+    expect(client.sendText("dừng")).toBe(true);
   });
 });

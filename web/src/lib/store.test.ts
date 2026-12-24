@@ -128,13 +128,48 @@ describe("session", () => {
     expect(state.lines).toHaveLength(1);
   });
 
-  it("leaves the state alone for events that have no UI yet", () => {
-    const before = run([say("user", "a"), { type: "warning", warning: "cũ" }]);
-    expect(run([{ type: "warning", code: "history" }, { type: "text_refused", reason: "busy" }], before)).toBe(before);
+  it("notes that the history is no longer saved, beside any other warning", () => {
+    const state = run([{ type: "warning", warning: "cũ" }, { type: "warning", code: "history" }]);
+    expect(state).toMatchObject({ warning: "cũ", unsaved: true });
+  });
+
+  it("keeps the speaker setting, but not the microphone's", () => {
+    const events: LocalEvent[] = [{ type: "speaker", on: false }, { type: "mic", on: false }];
+    expect(run([...events, { type: "starting" }])).toMatchObject({ speaker: false, mic: true });
+    expect(run([...events, { type: "failed", warning: "" }])).toMatchObject({ speaker: false });
+    expect(run([{ type: "starting", mic: false }]).mic).toBe(false);
   });
 
   it("starts afresh", () => {
     const state = run([say("user", "a"), { type: "starting" }]);
     expect(state).toEqual({ ...initialState, phase: "starting" });
+  });
+});
+
+describe("typed messages", () => {
+  const send = (text: string): LocalEvent => ({ type: "sending", text });
+  const refused = (reason: "busy" | "echo"): ServerEvent => ({ type: "text_refused", reason });
+
+  it("is accepted when the server repeats it as the user's line", () => {
+    expect(run([send("mở tệp"), say("model", "mở tệp"), say("user", "mở")]).typed?.state).toBe("sending");
+    const state = run([send("mở tệp"), { type: "turn_complete" }, say("user", "mở tệp")]);
+    expect(state.typed?.state).toBe("accepted");
+    expect(state.lines).toHaveLength(1);
+  });
+
+  it("says why it was refused, until the next one", () => {
+    const busy = run([send("a"), refused("busy")]);
+    expect(busy.typed).toEqual({ text: "a", state: "refused" });
+    expect(busy.notice).toMatch(/Chưa gửi/);
+    expect(busy.lines).toHaveLength(0);
+    const echo = run([send("a"), refused("echo")]);
+    expect(echo.notice).toMatch(/Chưa gửi/);
+    expect(echo.notice).not.toBe(busy.notice);
+    expect(run([send("b")], busy).notice).toBeNull();
+  });
+
+  it("is not left hanging when the session ends", () => {
+    expect(run([send("a"), { type: "ended", detail: "" }]).typed?.state).toBe("refused");
+    expect(run([send("a"), say("user", "a"), { type: "ended", detail: "" }]).typed?.state).toBe("accepted");
   });
 });

@@ -51,6 +51,9 @@
   --scrim: light-dark(rgb(30 30 40 / 0.22), rgb(0 0 0 / 0.4));
 }
 
+/* Too low for a full-size orb above the narrow layout's panel. */
+@custom-variant short (@media (max-height: 700px));
+
 @theme inline {
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", sans-serif;
   --font-mono: ui-monospace, "SF Mono", monospace;

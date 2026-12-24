@@ -3,7 +3,11 @@ import * as m from "motion/react-m";
 import type { ReactNode } from "react";
 
 const STEPS: { icon: typeof Mic; title: string; text: ReactNode }[] = [
-  { icon: Mic, title: "Cho phép micro", text: "skyhand nghe bạn nói và trả lời bằng giọng nói." },
+  {
+    icon: Mic,
+    title: "Cho phép micro",
+    text: "skyhand nghe bạn nói và trả lời bằng giọng nói. Không có micro thì vẫn gõ được.",
+  },
   {
     icon: Monitor,
     title: "Chia sẻ màn hình",
@@ -28,7 +32,7 @@ export function OnboardingCard() {
       animate={{ opacity: 1, y: 0, scale: 1 }}
       className="w-full max-w-[460px] px-4"
     >
-      <h1 className="title-1 text-center font-semibold text-ink">Nói để điều khiển máy tính</h1>
+      <h1 className="title-1 text-center font-semibold text-ink">Nói hoặc gõ để điều khiển máy tính</h1>
       <div className="glass mt-6 rounded-[22px] p-2">
         <ol>
           {STEPS.map(({ icon: Icon, title, text }, i) => (
@@ -47,8 +51,8 @@ export function OnboardingCard() {
         <p className="flex gap-2.5 rounded-[14px] bg-well px-3 py-2.5 text-[12px] text-ink-2">
           <Info className="mt-px size-[15px] shrink-0" aria-hidden />
           <span>
-            Với gói Gemini miễn phí, Google có thể dùng giọng nói và hình màn hình của bạn để cải
-            thiện sản phẩm. Hãy đóng những gì riêng tư trước khi bắt đầu.
+            Với gói Gemini miễn phí, Google có thể dùng giọng nói, tin nhắn và hình màn hình của bạn
+            để cải thiện sản phẩm. Hãy đóng những gì riêng tư trước khi bắt đầu.
           </span>
         </p>
       </div>

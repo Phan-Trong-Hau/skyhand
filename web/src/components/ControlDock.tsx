@@ -1,4 +1,5 @@
-import { Mic, X } from "lucide-react";
+import clsx from "clsx";
+import { Keyboard, Mic, X } from "lucide-react";
 import type { Session } from "../lib/useSkyhand";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
@@ -21,12 +22,33 @@ export function ControlDock({ session }: { session: Session }) {
             {phase === "live" ? "Kết thúc" : "Huỷ"}
           </Button>
         ) : (
-          <Button variant="primary" onClick={() => void start()} className="max-sm:px-4">
-            <Mic className="size-4 max-sm:hidden" aria-hidden />
-            Bắt đầu
-          </Button>
+          <>
+            <Button
+              variant="primary"
+              onClick={() => void start({ mic: true })}
+              className="max-sm:px-4"
+            >
+              <Mic className="size-4 max-sm:hidden" aria-hidden />
+              Bắt đầu
+            </Button>
+            <Button
+              onClick={() => void start({ mic: false })}
+              aria-label="Chỉ gõ chữ, không dùng micro"
+              title="Bắt đầu mà không dùng micro"
+              className="max-md:w-11 max-md:px-0"
+            >
+              <Keyboard className="size-4 shrink-0" aria-hidden />
+              <span className="max-md:hidden">Chỉ gõ chữ</span>
+            </Button>
+          </>
         )}
-        <label className="flex h-11 items-center gap-2.5 px-2 text-[13px] font-medium leading-tight text-ink has-disabled:text-ink-2 sm:px-3">
+        {/* Off and of no use before a session, when a narrow dock has no room for it. */}
+        <label
+          className={clsx(
+            "flex h-11 items-center gap-2.5 px-2 text-[13px] font-medium leading-tight text-ink has-disabled:text-ink-2 sm:px-3",
+            !running && "max-sm:hidden",
+          )}
+        >
           <Switch
             checked={armed}
             disabled={phase !== "live"}

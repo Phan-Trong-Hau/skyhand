@@ -32,7 +32,7 @@ export type ClientMessage =
   | { type: "arm" }
   | { type: "stop" }
   | { type: "confirm"; id: string; allow: boolean }
-  /** 1 to 2000 characters. */
+  /** Made by `messageText`; the server ignores anything else without a word. */
   | { type: "text"; text: string };
 
 export const AUDIO_TAG = 1;
@@ -80,6 +80,17 @@ export function parseEvent(data: string): ServerEvent | null {
   }
   if (!isObject(event) || !isString(event.type) || !Object.hasOwn(CHECKS, event.type)) return null;
   return CHECKS[event.type as ServerEvent["type"]](event) ? (event as ServerEvent) : null;
+}
+
+export const MAX_TEXT = 2000; // code points
+
+export const textLength = (text: string): number => [...text].length;
+
+/** What to send for a draft, or null if the server would not take it. */
+export function messageText(draft: string): string | null {
+  const text = draft.trim();
+  const visible = /[\p{L}\p{N}\p{P}\p{S}]/u.test(text);
+  return visible && text.isWellFormed() && textLength(text) <= MAX_TEXT ? text : null;
 }
 
 /** A binary message: one tag byte, then the payload. */

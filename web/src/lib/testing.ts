@@ -43,6 +43,7 @@ export class FakeAudioContext {
   closes = 0;
   onstatechange: (() => void) | null = null;
   sources: FakeSource[] = [];
+  gains: { gain: { value: number } }[] = [];
   destination = new FakeNode();
   audioWorklet = { addModule: async (_url: string) => {} };
   constructor() {
@@ -63,7 +64,9 @@ export class FakeAudioContext {
     return new FakeNode();
   }
   createGain() {
-    return Object.assign(new FakeNode(), { gain: { value: 1 } });
+    const node = Object.assign(new FakeNode(), { gain: { value: 1 } });
+    this.gains.push(node);
+    return node;
   }
   async resume() {
     this.state = "running";

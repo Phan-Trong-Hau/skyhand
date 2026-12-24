@@ -7,6 +7,7 @@ const LEAD = 0.02; // seconds of slack before the first chunk
 export class PcmPlayer {
   private readonly context: AudioContext;
   private readonly analyser: AnalyserNode;
+  private readonly volume: GainNode;
   private readonly samples: Float32Array<ArrayBuffer>;
   private readonly sources = new Set<AudioBufferSourceNode>();
   private next = 0;
@@ -16,7 +17,9 @@ export class PcmPlayer {
     this.context = context;
     this.analyser = context.createAnalyser();
     this.analyser.fftSize = 256;
-    this.analyser.connect(context.destination);
+    // After the analyser, so that the orb still moves while muted.
+    this.volume = context.createGain();
+    this.analyser.connect(this.volume).connect(context.destination);
     this.samples = new Float32Array(this.analyser.fftSize);
   }
 
@@ -39,6 +42,10 @@ export class PcmPlayer {
     source.start(at);
     this.next = at + buffer.duration;
     this.sources.add(source);
+  }
+
+  mute(muted: boolean): void {
+    this.volume.gain.value = muted ? 0 : 1;
   }
 
   flush(): void {

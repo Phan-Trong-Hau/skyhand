@@ -37,7 +37,7 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
           idle
             ? "-mb-7 mt-auto size-[210px] max-sm:-mb-6 max-sm:size-[160px]"
             : compact
-              ? "-my-3 size-[190px]"
+              ? "-my-3 size-[190px] short:-my-2 short:size-[110px]"
               : "-mb-8 mt-auto size-[400px]",
         )}
       />
@@ -75,8 +75,8 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
           >
             <MessageCircleWarning className="mt-px size-[18px] shrink-0" aria-hidden />
             <span>
-              <strong className="font-semibold">Đã hết lượt thao tác.</strong> Hãy nói một câu, ví
-              dụ “làm tiếp đi”, để skyhand được làm tiếp. Công tắc điều khiển không cấp thêm lượt.
+              <strong className="font-semibold">Đã hết lượt thao tác.</strong> Hãy nói hoặc gõ một
+              câu, ví dụ “làm tiếp đi”, để skyhand được làm tiếp. Công tắc điều khiển không cấp thêm lượt.
             </span>
           </m.div>
         )}
@@ -87,7 +87,7 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
 }
 
 function describe(
-  { phase, status, detail, armed, confirm }: AppState,
+  { phase, status, detail, armed, confirm, mic, speaker }: AppState,
   mode: OrbMode,
 ): { title: string; text: string; detail?: string } {
   if (phase === "ended") {
@@ -104,7 +104,8 @@ function describe(
     };
   }
   if (phase === "starting") {
-    return { title: "Đang bắt đầu…", text: "Chọn toàn màn hình rồi cho phép dùng micro." };
+    const text = mic ? "Chọn toàn màn hình rồi cho phép dùng micro." : "Chọn toàn màn hình.";
+    return { title: "Đang bắt đầu…", text };
   }
   if (status === "error") {
     return { title: "Có lỗi", text: errorHint(detail) ?? "Gemini báo lỗi.", detail };
@@ -113,14 +114,30 @@ function describe(
     return {
       title: "Đang kết nối lại…",
       // Nothing is listening: speech is only understood through the connection.
-      text: "Lúc này nói “dừng” không có tác dụng. Để dừng, dùng nút STOP, phím Esc hoặc phím tắt.",
+      text: `${mic ? "Lúc này nói “dừng” không có tác dụng. " : ""}Để dừng, dùng nút STOP, phím Esc hoặc phím tắt.`,
       detail,
     };
   }
-  if (status !== "connected") return { title: "Đang kết nối…", text: "Sắp nói được rồi." };
+  if (status !== "connected") {
+    return { title: "Đang kết nối…", text: mic ? "Sắp nói được rồi." : "Sắp xong rồi." };
+  }
   if (confirm) return { title: "Chờ bạn cho phép", text: "Chưa có gì được thực hiện." };
-  if (mode === "acting") return { title: "Đang thao tác", text: "Nói “dừng” để dừng ngay." };
-  if (mode === "speaking") return { title: "Đang nói", text: "Cứ nói để ngắt lời." };
+  if (mode === "acting") {
+    const text = mic ? "Nói “dừng” để dừng ngay." : "Bấm STOP hoặc phím Esc để dừng ngay.";
+    return { title: "Đang thao tác", text };
+  }
+  if (mode === "speaking") {
+    const text = mic ? "Cứ nói để ngắt lời." : "Gửi tin nhắn để ngắt lời.";
+    return { title: speaker ? "Đang nói" : "Đang trả lời", text };
+  }
+  if (!mic) {
+    return {
+      title: "Sẵn sàng",
+      text: armed
+        ? "Micro đang tắt. Hãy gõ việc bạn muốn làm."
+        : "Micro đang tắt. Hãy gõ câu hỏi, hoặc bật điều khiển để skyhand dùng chuột và phím.",
+    };
+  }
   return {
     title: "Đang nghe",
     text: armed ? "Hãy nói việc bạn muốn làm." : "Bật điều khiển để skyhand dùng chuột và phím.",

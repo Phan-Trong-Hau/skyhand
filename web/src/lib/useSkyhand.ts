@@ -14,8 +14,22 @@ export function useSkyhand() {
       client.end();
     };
   }, [client]);
-  const { start, end, arm, stop, confirm, micLevel, outLevel } = client;
-  return { state, screen, start, end, arm, stop, confirm, micLevel, outLevel };
+  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker } = client;
+  const { micLevel, outLevel } = client;
+  return {
+    state,
+    screen,
+    start,
+    end,
+    arm,
+    stop,
+    confirm,
+    sendText,
+    setMic,
+    setSpeaker,
+    micLevel,
+    outLevel,
+  };
 }
 
 export type Session = ReturnType<typeof useSkyhand>;

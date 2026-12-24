@@ -13,18 +13,22 @@ const DELAY_S = 3; // the server's, after our click
 
 interface Props {
   confirm: Confirm | null;
+  /** Whether the microphone is on. */
+  mic: boolean;
   answer: (id: string, allow: boolean) => void;
 }
 
-export function ConfirmSheet({ confirm, answer }: Props) {
+type SheetProps = Props & { confirm: Confirm };
+
+export function ConfirmSheet({ confirm, ...props }: Props) {
   return (
     <AnimatePresence>
-      {confirm && <Sheet key="sheet" confirm={confirm} answer={answer} />}
+      {confirm && <Sheet key="sheet" confirm={confirm} {...props} />}
     </AnimatePresence>
   );
 }
 
-function Sheet({ confirm, answer }: { confirm: Confirm } & Pick<Props, "answer">) {
+function Sheet({ confirm, ...props }: SheetProps) {
   const present = useIsPresent();
   const sheet = useRef<HTMLDivElement>(null);
   // Read while rendering: the page behind goes inert, and loses focus, on commit.
@@ -61,7 +65,12 @@ function Sheet({ confirm, answer }: { confirm: Confirm } & Pick<Props, "answer">
       >
         {/* Keyed, so that nothing of one request carries over to the next. The code
             differs even if an id comes back. */}
-        <Request key={`${confirm.id} ${confirm.code}`} confirm={confirm} answer={answer} sheet={sheet} />
+        <Request
+          key={`${confirm.id} ${confirm.code}`}
+          confirm={confirm}
+          {...props}
+          sheet={sheet}
+        />
       </m.div>
     </div>
   );
@@ -69,9 +78,10 @@ function Sheet({ confirm, answer }: { confirm: Confirm } & Pick<Props, "answer">
 
 function Request({
   confirm: { id, name, args, code, voice, repeat, decision },
+  mic,
   answer,
   sheet,
-}: { confirm: Confirm; sheet: RefObject<HTMLDivElement | null> } & Pick<Props, "answer">) {
+}: SheetProps & { sheet: RefObject<HTMLDivElement | null> }) {
   const [awake, setAwake] = useState(false);
   useEffect(() => {
     // The sheet itself, never a button: a stray Space or Enter does nothing.
@@ -147,7 +157,12 @@ function Request({
         {decision === "countdown" ? (
           <Countdown />
         ) : (
-          <HowToAnswer voice={voice} repeat={repeat} phrase={read ? `cho phép ${code}` : null} />
+          <HowToAnswer
+            mic={mic}
+            voice={voice && mic}
+            repeat={repeat}
+            phrase={read ? `cho phép ${code}` : null}
+          />
         )}
       </div>
 
@@ -197,12 +212,13 @@ function useReadToEnd() {
 }
 
 interface HowToAnswerProps {
+  mic: boolean;
   voice: boolean;
   repeat: boolean;
   phrase: string | null;
 }
 
-function HowToAnswer({ voice, repeat, phrase }: HowToAnswerProps) {
+function HowToAnswer({ mic, voice, repeat, phrase }: HowToAnswerProps) {
   const Icon = voice ? Mic : MicOff;
   return (
     <p className="flex items-center gap-3 px-1 text-[13px] text-ink-2">
@@ -217,7 +233,7 @@ function HowToAnswer({ voice, repeat, phrase }: HowToAnswerProps) {
             : "Nói xong thì im lặng một chút. Nói “không” để từ chối."}
         </span>
       ) : (
-        "Không duyệt bằng giọng nói được nữa. Chỉ nút bên dưới mới cho phép được."
+        `${mic ? "Không duyệt bằng giọng nói được nữa" : "Micro đang tắt"}. Chỉ nút bên dưới mới cho phép được.`
       )}
     </p>
   );

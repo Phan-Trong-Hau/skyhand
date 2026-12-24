@@ -4,7 +4,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Window } from "./App";
-import type { ServerEvent, Who } from "./lib/protocol";
+import { messageText, type ServerEvent, type Who } from "./lib/protocol";
 import { type AppState, initialState, type LocalEvent, reduce } from "./lib/store";
 import type { Session } from "./lib/useSkyhand";
 
@@ -68,6 +68,11 @@ const SCENES = {
     { type: "status", state: "error", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
     { type: "ended", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
   ],
+  typing: [...LIVE, { type: "mic", on: false }, { type: "speaker", on: false }],
+  refused: [...ARMED, { type: "sending", text: "Lưu tệp" }, { type: "text_refused", reason: "busy" }],
+  unsaved: [...LIVE, { type: "warning", code: "history" }],
+  nomic: [...LIVE, { type: "mic", on: false, notice: "Bạn chưa cho phép dùng micro. Bạn vẫn có thể gõ tin nhắn." }],
+  buttononly: [...ARMED, { type: "mic", on: false }, ask()],
   warning: [...LIVE, { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." }],
 } satisfies Record<string, Event[]>;
 
@@ -92,8 +97,8 @@ class DemoSession {
   };
   getSnapshot = () => this.snapshot;
 
-  start = async () => {
-    this.apply({ type: "starting" });
+  start = async ({ mic } = { mic: true }) => {
+    this.apply({ type: "starting", mic });
     this.share();
     [...ARMED, ask()].slice(1).forEach((event, i) => this.later(900 * (i + 1), event));
   };
@@ -112,6 +117,20 @@ class DemoSession {
     const { name, args } = open;
     this.later(3600, { type: "action", id, name, args, result: { ok: true } });
   };
+
+  /** A message with "bận" in it is refused. */
+  sendText = (draft: string) => {
+    const text = messageText(draft);
+    if (!text) return false;
+    this.apply({ type: "sending", text });
+    const answer: Event[] = text.includes("bận")
+      ? [{ type: "text_refused", reason: "busy" }]
+      : [{ type: "turn_complete" }, ...say("user", text)];
+    answer.forEach((event) => this.later(50, event));
+    return true;
+  };
+  setMic = (on: boolean) => this.apply({ type: "mic", on });
+  setSpeaker = (on: boolean) => this.apply({ type: "speaker", on });
 
   micLevel = () => Math.max(0, Math.sin(Date.now() / 900)) * wave(130);
   outLevel = () => (Date.now() % 9000 > 6000 ? 0.02 + wave(170) : 0);
@@ -156,7 +175,20 @@ export default function Demo() {
   useEffect(() => {
     document.documentElement.dataset.ready = "skyhand-demo";
   }, []);
-  const { start, end, arm, stop, confirm, micLevel, outLevel } = demo;
-  const session: Session = { state, screen, start, end, arm, stop, confirm, micLevel, outLevel };
+  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, micLevel, outLevel } = demo;
+  const session: Session = {
+    state,
+    screen,
+    start,
+    end,
+    arm,
+    stop,
+    confirm,
+    sendText,
+    setMic,
+    setSpeaker,
+    micLevel,
+    outLevel,
+  };
   return <Window session={session} />;
 }

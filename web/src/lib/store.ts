@@ -38,17 +38,43 @@ export interface AppState {
   /** How many older lines have been let go; numbers the rest. */
   dropped: number;
   actions: Action[];
+  /** Whether the microphone is on; before a session goes live, whether it will be. */
+  mic: boolean;
+  /** Whether the model's voice is played. */
+  speaker: boolean;
+  /** The last message typed. */
+  typed: Typed | null;
+  /** What is wrong with the session, until it is put right. */
   warning: string | null;
+  /** What became of something the user just did. */
+  notice: string | null;
+  /** The server could not go on saving the session. */
+  unsaved: boolean;
   confirm: Confirm | null;
 }
 
+export interface Typed {
+  text: string;
+  /** "refused" also when the session ended before an answer. */
+  state: "sending" | "accepted" | "refused";
+}
+
 export type LocalEvent =
-  | { type: "starting" }
+  | { type: "starting"; mic?: boolean }
   | { type: "failed"; warning: string }
   | { type: "warning"; warning: string | null }
   | { type: "ended"; detail: string }
   | { type: "allow_clicked"; id: string }
-  | { type: "stop_clicked" };
+  | { type: "stop_clicked" }
+  | { type: "mic"; on: boolean; notice?: string }
+  | { type: "speaker"; on: boolean }
+  | { type: "sending"; text: string }
+  | { type: "notice"; notice: string };
+
+const REFUSED = {
+  busy: "Chưa gửi: skyhand đang thao tác hoặc đang kết nối lại. Đợi vài giây rồi gửi lại.",
+  echo: "Chưa gửi: tin này trùng với chữ skyhand vừa gõ. Hãy nói câu đó hoặc viết khác đi.",
+};
 
 const MAX_LINES = 200;
 const MAX_ACTIONS = 50;
@@ -61,23 +87,43 @@ export const initialState: AppState = {
   lines: [],
   dropped: 0,
   actions: [],
+  mic: true,
+  speaker: true,
+  typed: null,
   warning: null,
+  notice: null,
+  unsaved: false,
   confirm: null,
 };
 
 export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState {
-  const { confirm } = state;
+  const { confirm, speaker, typed } = state;
   switch (ev.type) {
     case "starting":
-      return { ...initialState, phase: "starting" };
+      return { ...initialState, phase: "starting", mic: ev.mic ?? true, speaker };
     case "failed":
-      return { ...initialState, warning: ev.warning };
+      return { ...initialState, warning: ev.warning, speaker };
     case "warning":
-      return "code" in ev ? state : { ...state, warning: ev.warning }; // the server's has no UI yet
+      return "code" in ev ? { ...state, unsaved: true } : { ...state, warning: ev.warning };
+    case "notice":
+      return { ...state, notice: ev.notice };
+    case "mic":
+      return { ...state, mic: ev.on, notice: ev.notice ?? null };
+    case "speaker":
+      return { ...state, speaker: ev.on };
+    case "sending":
+      return { ...state, typed: { text: ev.text, state: "sending" }, notice: null };
     case "text_refused":
-      return state;
+      return { ...state, typed: settle(typed, "refused"), notice: REFUSED[ev.reason] };
     case "ended":
-      return { ...state, phase: "ended", detail: ev.detail, armed: false, confirm: null };
+      return {
+        ...state,
+        phase: "ended",
+        detail: ev.detail,
+        armed: false,
+        typed: settle(typed, "refused"),
+        confirm: null,
+      };
     case "status":
       return {
         ...state,
@@ -96,7 +142,14 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
         ? state.lines.with(open, { ...line, text: line.text + ev.text })
         : [...state.lines, { who: ev.who, text: ev.text, done: false }];
       const extra = Math.max(0, lines.length - MAX_LINES);
-      return { ...state, lines: lines.slice(extra), dropped: state.dropped + extra };
+      // The server repeats a message it takes, whole, as a line of the user's.
+      const accepted = ev.who === "user" && ev.text === typed?.text;
+      return {
+        ...state,
+        lines: lines.slice(extra),
+        dropped: state.dropped + extra,
+        typed: accepted ? settle(typed, "accepted") : typed,
+      };
     }
     case "turn_complete":
       return { ...state, lines: close(state.lines) };
@@ -128,6 +181,10 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       if (confirm?.id !== ev.id || (ev.allowed && confirm.decision === "countdown")) return state;
       return { ...state, confirm: null };
   }
+}
+
+function settle(typed: Typed | null, state: Typed["state"]): Typed | null {
+  return typed?.state === "sending" ? { ...typed, state } : typed;
 }
 
 function close(lines: Line[], who?: Who): Line[] {

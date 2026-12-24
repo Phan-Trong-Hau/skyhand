@@ -12,6 +12,9 @@ const session = vi.hoisted(() => ({
   arm: vi.fn(),
   stop: vi.fn(),
   confirm: vi.fn(),
+  sendText: vi.fn(() => true),
+  setMic: vi.fn(),
+  setSpeaker: vi.fn(),
   micLevel: () => 0,
   outLevel: () => 0,
 }));
@@ -127,6 +130,71 @@ test("the switch arms and stops, and only works in a live session", () => {
   expect(session.stop).toHaveBeenCalledOnce();
   view.update(initialState);
   expect(toggle().disabled).toBe(true);
+});
+
+test("a session can start without a microphone", () => {
+  show(initialState);
+  fireEvent.click(button(/^Bắt đầu/));
+  expect(session.start).toHaveBeenLastCalledWith({ mic: true });
+  fireEvent.click(button(/^Chỉ gõ chữ/));
+  expect(session.start).toHaveBeenLastCalledWith({ mic: false });
+});
+
+test("Esc stops while the message box has the focus", () => {
+  show({});
+  const box = screen.getByRole("textbox", { name: "Tin nhắn" });
+  box.focus();
+  fireEvent.keyDown(box, { key: "Escape" });
+  expect(session.stop).toHaveBeenCalledOnce();
+});
+
+test("the draft survives a change of layout and the end of the session", () => {
+  const view = show({});
+  const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Tin nhắn" });
+  fireEvent.change(box(), { target: { value: "nháp" } });
+  narrow = true;
+  view.update({});
+  expect(box().value).toBe("nháp");
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Hoạt động" }));
+  expect(box().value).toBe("nháp");
+  view.update({ phase: "ended" });
+  view.update({ phase: "starting" });
+  view.update({});
+  expect(box().value).toBe("nháp");
+  expect(session.sendText).not.toHaveBeenCalled();
+});
+
+test("with the microphone off nothing asks the user to speak", () => {
+  const view = show({ mic: false, armed: true });
+  const stage = () => screen.getByRole("region", { name: "Trạng thái" }).textContent;
+  expect(stage()).toMatch(/Micro đang tắt.*gõ/);
+  expect(stage()).not.toMatch(/nghe|nói/i);
+  view.update({ mic: false, status: "connecting" });
+  expect(stage()).not.toMatch(/nói/i);
+  view.update({ mic: false, status: "reconnecting" });
+  expect(stage()).not.toMatch(/nói/i);
+  view.update({ mic: false, phase: "starting", status: null });
+  expect(stage()).not.toMatch(/micro/i);
+  view.update({ mic: false, armed: true, confirm: request });
+  expect(sheet().textContent).not.toContain("cho phép 7");
+  expect(sheet().textContent).toMatch(/Micro đang tắt. Chỉ nút/);
+});
+
+test("the transcript is announced only when the voice does not say it", () => {
+  const view = show({});
+  expect(screen.getByRole("log").getAttribute("aria-live")).toBe("off");
+  view.update({ speaker: false });
+  expect(screen.getByRole("log").getAttribute("aria-live")).toBe("polite");
+});
+
+test("a refusal, a lost history and a warning show together, each closed on its own", () => {
+  const view = show({ warning: "Không gửi được hình", unsaved: true, notice: "Chưa gửi" });
+  const alert = () => screen.getByRole("alert").textContent;
+  expect(alert()).toMatch(/Không gửi được hình.*không được lưu.*Chưa gửi/);
+  fireEvent.click(screen.getAllByRole("button", { name: /Đóng thông báo/ })[1]!);
+  expect(screen.getAllByRole("button", { name: /Đóng thông báo/ })).toHaveLength(2);
+  view.update({ warning: null, unsaved: true, notice: null });
+  expect(screen.queryByRole("button", { name: /Đóng thông báo/ })).toBeNull();
 });
 
 test("armed is said in words, and only while armed", () => {

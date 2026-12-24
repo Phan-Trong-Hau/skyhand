@@ -9,6 +9,7 @@ import {
   type ClientMessage,
   FRAME_TAG,
   frame,
+  messageText,
   parseEvent,
   type ServerEvent,
 } from "./protocol";
@@ -25,11 +26,15 @@ const MAX_MESSAGE = 1 << 20;
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // past the server's 15 s teardown
 const TRY_LATER = 1013;
 const TOKEN_KEY = "skyhand-token";
+// Sent after the microphone goes off: the model takes speech to be over only
+// when it hears silence.
+const SILENT_CHUNKS = 25; // 1 s
 const FRAME_FAILURE_MS = 2000; // of nothing but failures before saying so
 
 const NO_TOKEN = "Thiếu mã truy cập. Hãy mở đúng link skyhand in ra.";
 const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.";
 const NO_FRAMES = "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.";
+const NO_SESSION = "Chưa gửi: chưa có phiên nào đang chạy.";
 const CHECK_MONITOR =
   "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.";
 
@@ -54,6 +59,12 @@ class Run {
   socket: WebSocket | null = null;
   accepted = false; // the server has spoken on the current socket
   player: PcmPlayer | null = null;
+  audio: AudioContext | null = null; // of the capture
+  worklet: AudioWorkletNode | null = null;
+  mic: MediaStream | null = null;
+  source: MediaStreamAudioSourceNode | null = null; // of the microphone
+  asking: symbol | null = null; // the request for a microphone still open
+  silence = 0; // chunks of it left to send
   level = 0; // of the microphone
   lastFrame = -Infinity;
   encoding = false;
@@ -68,8 +79,17 @@ class Run {
 
   /** Stop the stream's tracks on dispose. False if it arrived too late. */
   own(stream: MediaStream): boolean {
-    this.defer(() => stream.getTracks().forEach((track) => track.stop()));
+    this.defer(() => stopTracks(stream));
     return !this.dead;
+  }
+
+  /** Let go of the microphone, or of the request for one. */
+  closeMic(): void {
+    this.asking = null;
+    this.source?.disconnect();
+    if (this.mic) stopTracks(this.mic);
+    this.mic = this.source = null;
+    this.level = 0;
   }
 
   send(message: ClientMessage): boolean {
@@ -120,15 +140,15 @@ export class SkyhandClient {
   getSnapshot = (): Snapshot => this.snapshot;
 
   /** Never rejects: problems end up in the state. */
-  start = async (): Promise<void> => {
+  start = async ({ mic }: { mic: boolean } = { mic: true }): Promise<void> => {
     const { phase } = this.snapshot.state;
     if (phase === "starting" || phase === "live") return;
     const token = takeToken();
     if (!token) return this.apply({ type: "failed", warning: NO_TOKEN });
     const run = (this.run = new Run());
-    this.apply({ type: "starting" });
+    this.apply({ type: "starting", mic });
     try {
-      await this.capture(run, token);
+      await this.capture(run, token, mic);
     } catch (error) {
       this.fail(run, describe(error));
     }
@@ -160,16 +180,45 @@ export class SkyhandClient {
     );
   };
 
+  /** False if it was not sent. Whether the server took it shows in the state. */
+  sendText = (draft: string): boolean => {
+    const text = messageText(draft);
+    if (text === null || this.snapshot.state.typed?.state === "sending") return false;
+    if (!this.run?.accepted || !this.run.send({ type: "text", text })) {
+      this.apply({ type: "notice", notice: NO_SESSION });
+      return false;
+    }
+    this.apply({ type: "sending", text });
+    return true;
+  };
+
+  setMic = (on: boolean): void => {
+    const run = this.run;
+    if (!run?.worklet) return;
+    if (on) {
+      if (!run.mic && !run.asking) void this.openMic(run);
+    } else {
+      run.closeMic();
+      this.apply({ type: "mic", on: false });
+    }
+  };
+
+  setSpeaker = (on: boolean): void => {
+    this.run?.player?.mute(!on);
+    this.apply({ type: "speaker", on });
+  };
+
   micLevel = (): number => this.run?.level ?? 0;
 
   outLevel = (): number => this.run?.player?.level() ?? 0;
 
-  private async capture(run: Run, token: string): Promise<void> {
+  private async capture(run: Run, token: string, useMic: boolean): Promise<void> {
     // Created while the click still counts as a user gesture.
-    const audio = new AudioContext();
+    const audio = (run.audio = new AudioContext());
     run.defer(() => void audio.close().catch(() => {}));
     const player = (run.player = new PcmPlayer());
     run.defer(() => player.close());
+    player.mute(!this.snapshot.state.speaker);
     // A suspended context would silently stop both the microphone and the frames.
     const resume = () => {
       if (!run.dead && audio.state !== "running") audio.resume().catch(() => {});
@@ -188,11 +237,9 @@ export class SkyhandClient {
     if (verdict === "unknown") this.apply({ type: "warning", warning: CHECK_MONITOR });
     track.addEventListener("ended", () => this.finish(run, "Đã ngừng chia sẻ màn hình."));
 
-    const mic = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true },
-    });
-    if (!run.own(mic)) return;
-    mic.getAudioTracks()[0]!.addEventListener("ended", () => this.finish(run, "Micro đã ngắt."));
+    run.defer(() => run.closeMic());
+    if (useMic) await this.openMic(run);
+    if (run.dead) return;
     await audio.audioWorklet.addModule("/pcm-worklet.js");
     if (run.dead) return;
 
@@ -204,27 +251,64 @@ export class SkyhandClient {
     const encoder = this.encoderFactory();
     run.defer(() => encoder.close());
 
-    const source = audio.createMediaStreamSource(mic);
-    const worklet = new AudioWorkletNode(audio, "pcm-worklet");
+    // It runs without a microphone too, as it also paces the frames.
+    const worklet = (run.worklet = new AudioWorkletNode(audio, "pcm-worklet"));
     const mute = audio.createGain(); // the graph only runs if it reaches the output
     mute.gain.value = 0;
-    source.connect(worklet).connect(mute).connect(audio.destination);
+    worklet.connect(mute).connect(audio.destination);
+    this.listen(run);
     worklet.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-      run.level = rms(data);
+      run.level = run.mic ? rms(data) : 0;
+      if (run.mic) run.silence = SILENT_CHUNKS;
       if (!run.writable) return;
-      run.socket!.send(frame(AUDIO_TAG, floatTo16k(data, audio.sampleRate).buffer));
+      if (run.mic || run.silence > 0) {
+        if (!run.mic) {
+          run.silence--;
+          data.fill(0);
+        }
+        run.socket!.send(frame(AUDIO_TAG, floatTo16k(data, audio.sampleRate).buffer));
+      }
       this.sendFrame(run, video, encoder);
     };
     run.defer(() => {
       worklet.port.onmessage = null;
       worklet.port.postMessage("stop");
-      source.disconnect();
       worklet.disconnect();
     });
 
     this.snapshot = { ...this.snapshot, screen };
     this.notify();
     this.connect(run, token, 0);
+  }
+
+  /** Ask for the microphone. Without it the session goes on, by typing. */
+  private async openMic(run: Run): Promise<void> {
+    const asking = (run.asking = Symbol());
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true },
+      });
+      if (run.asking !== asking) return stopTracks(mic); // no longer wanted
+      run.mic = mic;
+      mic.getAudioTracks()[0]!.addEventListener("ended", () => {
+        if (run.mic === mic) this.finish(run, "Micro đã ngắt.");
+      });
+      this.listen(run);
+      this.apply({ type: "mic", on: true });
+    } catch (error) {
+      if (run.asking !== asking) return;
+      run.closeMic();
+      this.apply({ type: "mic", on: false, notice: describeMic(error) });
+    } finally {
+      if (run.asking === asking) run.asking = null;
+    }
+  }
+
+  /** Connect the microphone, once both it and the worklet are there. */
+  private listen(run: Run): void {
+    if (!run.audio || !run.mic || !run.worklet) return;
+    run.source = run.audio.createMediaStreamSource(run.mic);
+    run.source.connect(run.worklet);
   }
 
   // One at a time, and that matters: the server knows a frame was grabbed after
@@ -324,7 +408,21 @@ export class SkyhandClient {
 
 function describe(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
-  if (name === "NotAllowedError") return "Bạn chưa cho phép dùng micro hoặc chia sẻ màn hình.";
-  if (name === "NotFoundError") return "Không tìm thấy micro.";
+  if (name === "NotAllowedError") return "Bạn chưa cho phép chia sẻ màn hình.";
   return `Không bắt đầu được (${name || "lỗi không rõ"}).`;
+}
+
+function describeMic(error: unknown): string {
+  const name = error instanceof Error ? error.name : "";
+  const problem =
+    name === "NotAllowedError"
+      ? "Bạn chưa cho phép dùng micro."
+      : name === "NotFoundError"
+        ? "Không tìm thấy micro."
+        : "Không mở được micro.";
+  return `${problem} Bạn vẫn có thể gõ tin nhắn.`;
+}
+
+function stopTracks(stream: MediaStream): void {
+  stream.getTracks().forEach((track) => track.stop());
 }

@@ -5,7 +5,14 @@ import { memo } from "react";
 import { useStickToBottom } from "../lib/hooks";
 import type { Line } from "../lib/store";
 
-export function Transcript({ lines, dropped }: { lines: Line[]; dropped: number }) {
+interface Props {
+  lines: Line[];
+  dropped: number;
+  /** Whether the model's voice already says it. */
+  spoken: boolean;
+}
+
+export function Transcript({ lines, dropped, spoken }: Props) {
   const { ref, pinned, onScroll, toBottom } = useStickToBottom<HTMLDivElement>(lines);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
@@ -13,14 +20,15 @@ export function Transcript({ lines, dropped }: { lines: Line[]; dropped: number 
         ref={ref}
         role="log"
         aria-label="Hội thoại"
-        aria-live="off" // the voice already says it
+        aria-live={spoken ? "off" : "polite"}
+        aria-busy={lines.some((line) => line.who === "model" && !line.done)}
         tabIndex={0}
         onScroll={onScroll}
         className="scroller flex flex-1 select-text flex-col gap-1.5 px-3 py-3"
       >
         {lines.length === 0 && (
-          <p className="m-auto max-w-[200px] text-center text-[13px] text-ink-2">
-            Lời bạn nói và câu trả lời sẽ hiện ở đây.
+          <p className="m-auto max-w-[220px] text-center text-[13px] text-ink-2">
+            Lời bạn nói, tin nhắn bạn gõ và câu trả lời sẽ hiện ở đây.
           </p>
         )}
         {lines.map((line, i) => (
