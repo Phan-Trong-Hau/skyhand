@@ -214,7 +214,8 @@ uv run python scripts/eval.py --yes-control-my-mouse
 
 Chạy 30 việc (`eval/tasks.json`) trên một trang đo toàn màn hình và in tỉ lệ đạt cùng trung vị
 thời gian. Script **điều khiển chuột và bàn phím thật**, gửi hình màn hình có trang đo cho
-Gemini (tốn hạn mức API) và ghi đè clipboard. Tắt skyhand trước, vì script dùng cùng cổng.
+Gemini (tốn hạn mức API) và ghi đè clipboard. Tắt skyhand trước, vì script dùng cùng cổng,
+và bật Không làm phiền (Do Not Disturb) để không có thông báo nào che trang.
 Thêm `--only click-save,type-name` để chỉ chạy vài việc.
 
 Dừng bằng cách nhấn phím bất kỳ, bấm chuột, hoặc gọi `/api/stop`. Script cũng tự dừng khi trang

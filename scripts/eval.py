@@ -25,6 +25,7 @@ import json
 import math
 import os
 import secrets
+import signal
 import socket
 import statistics
 import string
@@ -60,6 +61,7 @@ TASK_ACTIONS = 12
 RUN_SECONDS = 20 * 60
 RUN_ACTIONS = 200
 SETUP_SECONDS = 5 * 60  # for the user to share the screen and start
+COUNTDOWN_SECONDS = 3  # for the user to let go of the mouse
 CONNECT_SECONDS = 15
 CONFIRM_SECONDS = 0.7  # for the page to report input
 STALE_SECONDS = 1.0  # a page silent for longer is no longer trusted
@@ -151,7 +153,7 @@ class Page:
         self._covers = False  # it is fullscreen, visible and focused
         self._seen = -math.inf  # when it last said so
         self._expected: Counter[str] = Counter()  # input sent, not yet reported
-        self.watching = False  # from the first pointer move to the end
+        self.watching = False  # from the user's start to the end
         self.ready = asyncio.Event()
         self.on_frame: Callable[[bytes], None] | None = None
         self.pointer: tuple[float, float] | None = None
@@ -168,8 +170,7 @@ class Page:
 
     def detach(self) -> None:
         self._send, self._covers = None, False
-        self.ready.clear()  # before the run the user may simply reload it
-        if self.watching:
+        if self.watching:  # before the start the user may simply reload it
             self._stop.trip("trang đo đã đóng hoặc mất kết nối")
 
     def send(self, message: dict) -> None:
@@ -204,6 +205,7 @@ class Page:
             if self.watching and not self._covers:
                 self._stop.trip("trang đo không còn toàn màn hình hoặc mất focus")
         elif kind == "ready" and self.ok():
+            self.watching = True  # already in the countdown: the page says any key stops
             self.ready.set()
         elif kind == "pointer":
             x, y = message.get("x"), message.get("y")
@@ -633,7 +635,7 @@ async def _receive_from(websocket: WebSocket, page: Page) -> None:
 
 class _Server(uvicorn.Server):
     def capture_signals(self):
-        return nullcontext()  # Ctrl+C is for asyncio.run, which cancels the run
+        return nullcontext()  # _Session.run handles them
 
 
 def bind(settings: Settings) -> socket.socket:
@@ -662,11 +664,21 @@ class _Session:
         settings, token = self._settings, secrets.token_urlsafe(24)
         app = create_app(settings, self._page, self.stop, token)
         server = _Server(uvicorn.Config(app, **server_options(settings)))
+        loop, this = asyncio.get_running_loop(), asyncio.current_task()
+
+        def end(name: str) -> None:
+            self.stop.trip(f"nhận tín hiệu {name}")
+            this.cancel()
+
+        # The default action would skip the cleanup.
+        for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+            loop.add_signal_handler(number, end, number.name)
         serving = asyncio.create_task(server.serve(sockets=[listener]))
         try:
             print(
                 f"Mở http://{settings.host}:{settings.port}/#{token} trong trình duyệt và làm "
-                "theo trang.\nDừng: nhấn phím bất kỳ, bấm chuột, hoặc gọi /api/stop.",
+                "theo trang.\nTrước đó hãy bật Không làm phiền (Do Not Disturb): một thông báo bật lên "
+                "đúng lúc có thể nhận nhầm cú bấm.\nDừng: nhấn phím bất kỳ, bấm chuột, hoặc gọi /api/stop.",
                 flush=True,
             )
             await self._measure()
@@ -684,10 +696,11 @@ class _Session:
             if time.monotonic() > deadline:
                 self.stop.trip("chưa bắt đầu trên trang đo")
             await asyncio.sleep(0.05)
-        await asyncio.sleep(3)  # for the user to let go of the mouse
+        begin = time.monotonic() + COUNTDOWN_SECONDS
+        while time.monotonic() < begin and self.stop.reason is None:
+            await asyncio.sleep(0.05)
         if self.stop.reason is not None:
             return
-        self._page.watching = True
         with suppress(Aborted):  # the reason is kept
             await self._desktop.calibrate()
         await self.evaluation.run()
@@ -734,7 +747,7 @@ def main(argv: list[str] | None = None) -> None:
     session = _Session(settings, desktop, tasks, scenes)
     try:
         asyncio.run(session.run(listener))
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, asyncio.CancelledError):  # by a signal
         session.stop.trip("Ctrl+C")
     finally:
         desktop.close()

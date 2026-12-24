@@ -3,6 +3,9 @@
 import asyncio
 import importlib.util
 import json
+import os
+import re
+import signal
 import sys
 from pathlib import Path
 
@@ -160,6 +163,18 @@ def test_no_task_is_already_done_when_it_starts():
         assert not ev.matches(task["expect"], blank), task["id"]
 
 
+def test_rows_to_scroll_to_are_hidden_at_first_on_any_screen():
+    css = (ROOT / "eval" / "page.html").read_text()
+    height = int(re.search(r"\.list \{[^}]*?\bheight: (\d+)px", css)[1])
+    row = int(re.search(r"\.list div \{ height: (\d+)px", css)[1])
+    shown = height // row + 1
+    for task in TASKS:
+        lists = {e["id"]: e for e in SCENES[task["scene"]] if e["kind"] == "list"}
+        wanted = task["expect"].get("scroll", {})
+        for name, target in wanted.items():
+            assert abs(target - lists[name].get("at", 1)) > shown, task["id"]
+
+
 def test_no_command_holds_a_word_that_turns_control_off():
     assert [t["id"] for t in TASKS if _count_stops(t["command"])] == []
 
@@ -268,6 +283,31 @@ async def test_typing_first_proves_the_page_has_the_keyboard(rig):
     assert rig.stop.reason
 
 
+async def test_a_key_is_not_pressed_when_the_page_has_no_keyboard(rig):
+    rig.browser.focused = False
+    with pytest.raises(Aborted):
+        await rig.desktop.press(["tab"])
+    assert rig.stop.reason and rig.browser.count(ecodes.KEY_TAB) == 0
+
+
+async def test_a_paste_that_went_elsewhere_stops_the_run(rig):
+    def leave(code):  # another window takes the focus right after the check
+        rig.browser.focused = False
+
+    rig.browser.on_input = leave
+    with pytest.raises(Aborted):
+        await rig.desktop.type_text("Lan")
+    assert rig.browser.count(ecodes.KEY_V) == 1 and rig.stop.reason
+
+
+async def test_an_earlier_report_of_the_same_spot_proves_nothing(rig):
+    await rig.desktop.click(300, 400)
+    rig.browser.covered = True
+    with pytest.raises(Aborted):
+        await rig.desktop.click(300, 400)
+    assert rig.browser.count(ecodes.BTN_LEFT) == 1
+
+
 async def test_keys_that_can_leave_the_page_stop_the_run_unsent(rig):
     for keys in (["alt", "tab"], ["esc"], ["ctrl", "t"], ["super"], ["f11"], ["enter"], ["nope"]):
         rig.stop.reason = None
@@ -313,10 +353,33 @@ def test_the_users_own_key_or_click_stops(rig, message):
     assert rig.stop.reason and not rig.guard.armed
 
 
-def test_keys_before_the_run_do_not_stop_it(rig):
+def test_keys_before_the_user_starts_do_not_stop_it(rig):
     rig.page.watching = False
     rig.page.receive({"type": "key", "code": "Tab"})
     assert rig.stop.reason is None
+
+
+@pytest.mark.parametrize(
+    "message",
+    [{"type": "key", "code": "KeyA"}, {"type": "down"}, {"type": "status", "ok": False}, None],
+)
+async def test_the_countdown_can_already_be_stopped(rig, monkeypatch, message):
+    connect = FakeConnect(Model())
+    monkeypatch.setattr(ev, "gemini_connect", lambda settings: connect)
+    session = ev._Session(Settings(api_key="k"), rig.desktop, [SAVE], SCENES)
+    page = session._page
+    page.attach(lambda message: None)
+    page.receive({"type": "status", "ok": True})
+    measuring = asyncio.create_task(session._measure())
+    page.receive({"type": "ready"})
+    await asyncio.sleep(0.1)
+    if message:
+        page.receive(message)
+    else:
+        page.detach()
+    assert session.stop.reason
+    await asyncio.wait_for(measuring, 0.5)  # and it does not sit out the countdown
+    assert rig.browser.log == [] and connect.configs == []
 
 
 async def test_a_user_key_during_our_own_input_still_stops(rig):
@@ -338,12 +401,11 @@ def test_a_closed_page_stops(rig):
     assert rig.stop.reason and not rig.page.ok()
 
 
-def test_the_page_may_be_reloaded_before_the_run_and_closed_after_it(rig):
-    rig.page.receive({"type": "ready"})
+def test_the_page_may_be_reloaded_before_the_start_and_closed_after_the_end(rig):
     rig.page.watching = False
     rig.page.detach()
     assert rig.stop.reason is None
-    assert not rig.page.ready.is_set() and not rig.page.ok()
+    assert not rig.page.ok()
 
 
 async def test_a_page_lost_before_the_run_gets_no_pointer_moves(rig):
@@ -418,6 +480,17 @@ def test_the_socket_needs_the_token_and_our_origin(rig, url, origin):
         _client(rig).websocket_connect(url, headers={"origin": origin}),
     ):
         pass
+
+
+def test_a_second_page_is_refused_and_does_not_disturb_the_first(rig):
+    sent = rig.page._send
+    headers = {"origin": "http://127.0.0.1:8765"}
+    with (
+        pytest.raises(WebSocketDisconnect),
+        _client(rig).websocket_connect(f"{WS}?token=tok", headers=headers),
+    ):
+        pass
+    assert rig.page._send is sent and rig.stop.reason is None
 
 
 def test_the_socket_feeds_the_page_and_its_loss_stops(rig):
@@ -499,12 +572,20 @@ async def test_a_task_that_uses_up_its_actions_fails(rig, monkeypatch):
 
 
 async def test_a_declared_key_is_approved_once(rig):
-    enter = {"keys": ["enter"]}
-    model = Model(
-        _call("press_keys", **enter), _call("press_keys", id="c2", **enter), _turn_complete()
-    )
-    run = rig.evaluation(FakeConnect(model), [SEARCH])
-    await run.run()
+    class Twice(Model):
+        """Asks for Enter again once the first has been answered."""
+
+        async def send_tool_response(self, function_responses):
+            await super().send_tool_response(function_responses)
+            again = _call("press_keys", id="c2", keys=["enter"])
+            self.say(again if len(self.responses) == 1 else _turn_complete())
+
+    model = Twice(_call("press_keys", keys=["enter"]))
+    await rig.evaluation(FakeConnect(model), [SEARCH]).run()
+    assert [r.response for r in model.responses] == [
+        {"ok": True},
+        {"error": "user did not approve"},
+    ]
     assert rig.browser.count(ecodes.KEY_ENTER) == 1
 
 
@@ -599,3 +680,29 @@ def test_an_unknown_task_or_a_busy_port_is_refused_before_any_device(monkeypatch
     with pytest.raises(SystemExit) as exit:
         ev.main(["--yes-control-my-mouse"])
     assert "8765" in str(exit.value)
+
+
+@pytest.mark.parametrize("name", ["SIGINT", "SIGTERM", "SIGHUP"])
+def test_a_signal_ends_the_run_and_closes_the_devices(monkeypatch, capsys, name):
+    device = FakeDevice()
+
+    async def held(session):
+        session._desktop._inner._down(device, ecodes.BTN_LEFT)
+        os.kill(os.getpid(), getattr(signal, name))
+        await asyncio.sleep(10)
+
+    async def copy(text):
+        pass
+
+    settings = Settings(api_key="k", port=0)
+    monkeypatch.setattr(ev, "load_settings", lambda *a: settings)
+    monkeypatch.setattr(ev, "configure_logging", lambda: None)
+    monkeypatch.setattr(ev, "gemini_connect", lambda settings: FakeConnect())
+    monkeypatch.setattr(ev, "open_desktop", lambda: Desktop(device, FakeDevice(), copy))
+    monkeypatch.setattr(ev._Session, "_measure", held)
+    with pytest.raises(SystemExit) as exit:
+        ev.main(["--yes-control-my-mouse"])
+    assert exit.value.code == 1 and device.closed == 1
+    assert device.events[-1] == (ecodes.EV_KEY, ecodes.BTN_LEFT, 0)
+    out = capsys.readouterr().out
+    assert name in out and "Không làm phiền" in out
