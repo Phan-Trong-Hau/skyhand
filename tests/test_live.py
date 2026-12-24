@@ -3402,3 +3402,26 @@ async def test_picture_after_an_action_counts_only_once_the_model_can_have_looke
     b.frame_timeout.set()
     session.say(calls(click("c")))
     assert (await answer(session, 3)).response == {"ok": True}
+
+
+@pytest.mark.parametrize("end", [{"interrupted": True}, {"turn_complete": True}], ids=str)
+@pytest.mark.parametrize("asked", [False, True])
+async def test_picture_of_a_refusal_does_not_count_at_once_in_a_new_turn(bench, rig, end, asked):
+    b, session = await watching(bench)
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(click("a")))
+    await answer(session)
+    session.say(content(**end))
+    b.now += 0.3
+    session.say(calls(click("b")))  # it may answer what the user said before the picture
+    assert "screen changed" in (await answer(session, 2)).response["error"]
+    session.say(content(**end))
+    if asked:
+        b.now += 2
+        await b.bridge.text("bấm lại đi")  # after the picture, so it can count
+    b.now += 1.5
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(click("c")))
+    third = (await answer(session, 3)).response
+    assert (third == {"ok": True}) is asked
+    assert button_presses(rig) == asked

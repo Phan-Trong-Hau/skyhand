@@ -304,17 +304,17 @@ class _Link:
     def turn_goes_on(self, now: float, asked: float) -> None:
         """The model says or does something: note what it can have seen by now.
 
-        It begins a turn from what it had when the user's input ended, at `asked`.
-        During one it looks at the pictures in tool responses, but what comes
-        right after a response was on its way before.
+        It begins a turn from what it had when the user's input ended, at `asked`,
+        be it a frame or the picture in a tool response. During a turn such a
+        picture counts at once, but for calls that were on their way before it.
         """
         if not self.in_turn:
             self.in_turn = True
-            old = [sent for sent in self.sent if sent[0] <= min(now - _THINKING, asked)]
-            self.seen = old[-1][1] if old else None
-            if old and self.answered and self.answered[0] < old[-1][0]:
-                self.answered = None
-        if self.answered and self.answered[0] <= now - _REACTION:
+            pictures = [*self.sent, *([self.answered] if self.answered else [])]
+            old = [sent for sent in pictures if sent[0] <= min(now - _THINKING, asked)]
+            self.seen = max(old, key=lambda sent: sent[0])[1] if old else None
+            self.answered = None  # too late for this turn, if it did not count
+        elif self.answered and self.answered[0] <= now - _REACTION:
             self.seen, self.answered = self.answered[1], None
 
     def _cancel_running(self) -> None:
