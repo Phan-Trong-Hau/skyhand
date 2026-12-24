@@ -105,6 +105,8 @@ _SUBMIT_KEYS = {
     ecodes.KEY_KPDOT,
 }  # keypad dot is Delete with NumLock off
 _CTRL_KEYS = {ecodes.KEY_LEFTCTRL, ecodes.KEY_RIGHTCTRL}
+# They close windows, open COSMIC's launcher, run programs in an IDE.
+_FUNCTION_KEYS = {getattr(ecodes, f"KEY_F{n}") for n in range(1, 13)}
 _META_KEYS = {ecodes.KEY_LEFTMETA, ecodes.KEY_RIGHTMETA}
 # Chords with ctrl can run, paste or close things, so only these go unasked.
 _PLAIN_CTRL_KEYS = {
@@ -170,8 +172,11 @@ def _code(name: str) -> int | None:
         return None
 
 
-def _is_risky(name: str, args: dict | None, guard: Guard) -> bool:
-    """Whether the call needs the user's approval. Refused calls do not."""
+def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = False) -> bool:
+    """Whether the call needs the user's approval. Refused calls do not.
+
+    all_selected: the model has pressed ctrl+a, so backspace may delete everything.
+    """
     args = args or {}
     if name == "click":  # the middle button pastes the primary selection
         return args.get("button") == "middle"
@@ -191,7 +196,9 @@ def _is_risky(name: str, args: dict | None, guard: Guard) -> bool:
     ):
         return False
     codes = {_code(key) for key in keys}
-    if codes & (_SUBMIT_KEYS | _META_KEYS):
+    if codes & (_SUBMIT_KEYS | _META_KEYS | _FUNCTION_KEYS):
+        return True
+    if all_selected and ecodes.KEY_BACKSPACE in codes:
         return True
     if codes & _SHIFT_KEYS and ecodes.KEY_INSERT in codes:
         return True
@@ -330,6 +337,7 @@ class LiveBridge:
         self._acting = False  # an action may be sending input right now
         self._acted_at = float("-inf")  # when the last one ended
         self._typed: deque[str] = deque()  # by the model
+        self._all_selected = False  # by its ctrl+a, and not yet replaced or deleted
         self._message_at = float("-inf")  # when the user last typed a message
         self._last_frame = float("-inf")  # when one was last passed on
         self._frame_arrived = float("-inf")  # when the page's previous one came
@@ -756,7 +764,8 @@ class LiveBridge:
                 await self._emit_action(call, _STOPPED)
                 await self._respond(link, [(call, _STOPPED)])
                 continue
-            link.unapproved = link.unanswered = _is_risky(call.name, call.args, self._guard)
+            risky = _is_risky(call.name, call.args, self._guard, self._all_selected)
+            link.unapproved = link.unanswered = risky
             link.acted = False
             started = self._clock()
             child = asyncio.create_task(self._perform(link, call, generation, seen))
@@ -785,7 +794,6 @@ class LiveBridge:
             elif (link.acted or not (child.cancelled() or link.unapproved)) and (
                 self._still_allowed(generation)
             ):
-                risky = _is_risky(call.name, call.args, self._guard)
                 await self._tell(link, call, result, risky)
 
     async def _see_result(self, link: _Link) -> Shot | None:
@@ -858,10 +866,22 @@ class LiveBridge:
     def _action_starts(self, call: types.FunctionCall) -> None:
         """Called before any input: even if cut short, text may be on the clipboard."""
         self._acting = True
+        self._note_selection(call)
         if piece := _typed_by(call.name, call.args):
             self._typed.append(piece)
             while sum(map(len, self._typed)) > _MAX_TYPED:
                 self._typed.popleft()
+
+    def _note_selection(self, call: types.FunctionCall) -> None:
+        # A click may keep the selection (a toolbar button), so it changes nothing.
+        if call.name == "type_text":
+            self._all_selected = False
+        elif call.name == "press_keys":
+            codes = {_code(key) for key in call.args["keys"]}
+            if codes & _CTRL_KEYS and ecodes.KEY_A in codes:
+                self._all_selected = True
+            elif codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}:
+                self._all_selected = False
 
     async def _unless_stopped(self, awaitable, generation: int) -> None:
         """Wait for it, but no longer than control stays allowed."""

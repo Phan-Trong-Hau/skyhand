@@ -158,6 +158,8 @@ Các thao tác sau phải được bạn duyệt, do mã chương trình ép bu�
 giác:
 
 - phím Enter, Delete (kể cả dấu chấm ở bàn phím số), Shift+Insert;
+- phím F1 đến F12, một mình hay trong tổ hợp (như Alt+F4, Alt+F2);
+- phím Backspace sau khi skyhand đã chọn tất cả bằng Ctrl+A;
 - mọi tổ hợp có Super/Meta;
 - mọi tổ hợp có Ctrl (kể cả Ctrl+V), trừ Ctrl cộng đúng một phím trong `C A F L T Z Y Tab`
   và Ctrl+Shift+Tab;
@@ -243,7 +245,7 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
 - **Model nhìn thấy màn hình, kể cả mã duyệt.** Mã chỉ chống việc duyệt nhầm do lời nói đến
   muộn hoặc vô tình, không chống được một model biết mã rồi phát ra câu duyệt qua loa.
 - **Không phải thao tác nguy hiểm nào cũng bị hỏi.** Bấm chuột trái hoặc phím Space lên nút
-  "Gửi", "Xóa", "Thanh toán" trên màn hình thì không ai hỏi. Tổ hợp Alt (ví dụ Alt+F4),
+  "Gửi", "Xóa", "Thanh toán" trên màn hình thì không ai hỏi. Tổ hợp Alt (trừ với F1 đến F12),
   chuột phải, kéo thả, cuộn và gõ chữ không xuống dòng cũng vậy.
 - **Tiếng vọng từ loa.** Micro có thể thu lại giọng model. Ngoài việc ảnh hưởng tới duyệt
   bằng giọng nói, tiếng vọng được tính là lời bạn nói nên đặt lại giới hạn 15 thao tác. Hãy

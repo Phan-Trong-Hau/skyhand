@@ -79,8 +79,12 @@ describe.each(langs)("the %s page", (lang) => {
   it("is honest about what is not locked and when history can be deleted", () => {
     const { safety, privacy, install, limits } = COPY[lang];
     expect(safety.open.items.join(" ")).toContain("Backspace");
-    // Backspace is in no list of keys that need approval; if that changes, so must the page.
-    expect(read("src/skyhand/live.py")).not.toContain("KEY_BACKSPACE");
+    // Backspace needs approval in one case only; if that changes, so must the page.
+    expect(safety.asked.items.join(" ")).toMatch(/Backspace .*Ctrl\+A/);
+    expect(read("src/skyhand/live.py").match(/.*KEY_BACKSPACE.*:$/gm)).toEqual([
+      "    if all_selected and ecodes.KEY_BACKSPACE in codes:",
+      "            elif codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}:",
+    ]);
     expect(read("web/src/components/HistoryPanel.tsx")).toContain("disabled={armed || busy}");
     expect(privacy.kept.note).toMatch(lang === "vi" ? /điều khiển đang tắt/ : /control is off/);
     expect(limits.items.flat().join(" ")).toMatch(lang === "vi" ? /tai nghe/ : /headphones/);

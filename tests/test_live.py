@@ -2129,6 +2129,12 @@ async def test_countdown_is_cancellable(bench, rig, how):
                 ["win", "r"],
                 ["rightmeta", "c"],
                 ["super", "ctrl", "c"],
+                ["alt", "f4"],
+                ["ralt", "F2"],
+                ["f1"],
+                ["shift", "f10"],
+                ["f5"],
+                ["f12"],
             )
         ),
         ("click", {"x": 1, "y": 2, "button": "middle"}),
@@ -2160,6 +2166,48 @@ async def test_listed_chords_and_other_clicks_run_unasked(bench, rig, name, args
     await until(lambda: session.responses)
     assert session.responses[0].response == {"ok": True} and pressed(rig)
     assert not b.of("confirm_request")
+
+
+BACKSPACE = ("press_keys", {"keys": ["backspace"]})
+SELECT_ALL = ("press_keys", {"keys": ["ctrl", "a"]})
+
+
+async def run_all(b, session, *specs):
+    """Make the calls one by one; none may need approval."""
+    for name, args in specs:
+        count = len(session.responses)
+        session.say(calls((f"n{count}", name, args)))
+        assert (await answer(session, count + 1)).response == {"ok": True}
+    assert not b.of("confirm_request")
+
+
+@pytest.mark.parametrize(
+    "between", [[], [("click", {"x": 1, "y": 2})], [("press_keys", {"keys": ["ctrl", "c"]})]]
+)
+@pytest.mark.parametrize("select", [["ctrl", "a"], ["A", "RCTRL"]])
+async def test_backspace_after_selecting_everything_needs_approval(bench, rig, select, between):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, ("press_keys", {"keys": select}), *between)
+    before = list(rig.log)
+    session.say(calls(("r", *BACKSPACE)))
+    await until(lambda: b.of("confirm_request"))
+    assert rig.log == before
+    b.bridge.confirm("r", True)
+    await until(lambda: session.responses[-1].id == "r")
+    assert (ecodes.EV_KEY, ecodes.KEY_BACKSPACE, 1) in rig.log
+    session.say(calls(("s", *BACKSPACE)))  # nothing is selected any more
+    await until(lambda: session.responses[-1].id == "s")
+    assert session.responses[-1].response == {"ok": True} and len(b.of("confirm_request")) == 1
+
+
+@pytest.mark.parametrize("before", [[], [SELECT_ALL, ("type_text", {"text": "new"})]])
+async def test_plain_backspace_runs_unasked(bench, before):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, *before, BACKSPACE)
 
 
 # --- the spoken code ---

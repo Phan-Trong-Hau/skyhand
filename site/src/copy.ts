@@ -71,7 +71,8 @@ const vi = {
     asked: {
       title: "Luôn hỏi trước",
       items: [
-        "Phím Enter và Delete",
+        "Phím Enter và Delete, và Backspace sau khi chọn tất cả bằng Ctrl+A",
+        "Phím F1 đến F12, kể cả trong tổ hợp như Alt+F4",
         "Mọi tổ hợp có phím Super",
         "Tổ hợp có Ctrl, trừ vài tổ hợp quen thuộc như Ctrl+C và Ctrl+Z",
         "Bấm chuột giữa, và dán bằng Shift+Insert",
@@ -81,10 +82,10 @@ const vi = {
     open: {
       title: "Không bị chặn, ví dụ như",
       items: [
-        "Phím Backspace, kể cả sau khi chọn tất cả bằng Ctrl+A",
+        "Phím Backspace, trừ khi vừa chọn tất cả bằng Ctrl+A",
         "Bấm chuột trái, kể cả lên nút “Gửi” hay “Xoá”",
         "Bấm chuột phải, kéo thả và cuộn",
-        "Phím Space và tổ hợp Alt, như Alt+F4",
+        "Phím Space và tổ hợp Alt, như Alt+Tab",
         "Gõ chữ trên một dòng",
       ],
       note: "Danh sách này chưa đầy đủ. Gemini được dặn phải hỏi trước khi xoá, gửi hay thanh toán, nhưng đó là lời dặn, không phải khoá. Hãy ngồi trước máy khi bật điều khiển.",
@@ -218,7 +219,8 @@ const en: Copy = {
     asked: {
       title: "Always asks first",
       items: [
-        "The Enter and Delete keys",
+        "The Enter and Delete keys, and Backspace after selecting everything with Ctrl+A",
+        "The F1 to F12 keys, also in shortcuts such as Alt+F4",
         "Any shortcut with the Super key",
         "Shortcuts with Ctrl, except a few common ones such as Ctrl+C and Ctrl+Z",
         "Middle click, and pasting with Shift+Insert",
@@ -228,10 +230,10 @@ const en: Copy = {
     open: {
       title: "Not blocked, for example",
       items: [
-        "The Backspace key, even after selecting everything with Ctrl+A",
+        "The Backspace key, unless everything was just selected with Ctrl+A",
         "Left click, even on a “Send” or “Delete” button",
         "Right click, drag and scroll",
-        "The Space key, and Alt shortcuts such as Alt+F4",
+        "The Space key, and Alt shortcuts such as Alt+Tab",
         "Typing a single line of text",
       ],
       note: "This list is not complete. Gemini is told to ask before deleting, sending or paying, but that is an instruction, not a lock. Stay at the computer while control is on.",
