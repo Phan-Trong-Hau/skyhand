@@ -31,7 +31,9 @@ const TOKEN_KEY = "skyhand-token";
 const SILENT_CHUNKS = 25; // 1 s
 const FRAME_FAILURE_MS = 2000; // of nothing but failures before saying so
 
-const NO_TOKEN = "Thiếu mã truy cập. Hãy mở đúng link skyhand in ra.";
+// The app has no link to open, only its window; from source there is only the link.
+const REOPEN = "Hãy đóng rồi mở lại cửa sổ ứng dụng, hoặc mở đúng link skyhand in ra.";
+export const NO_TOKEN = `Thiếu mã truy cập. ${REOPEN}`;
 const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.";
 const NO_FRAMES = "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.";
 const NO_SESSION = "Chưa gửi: chưa có phiên nào đang chạy.";
@@ -366,7 +368,7 @@ export class SkyhandClient {
       } else if (run.accepted) {
         this.finish(run, "Mất kết nối với skyhand.");
       } else {
-        this.finish(run, "Không kết nối được. Hãy mở đúng link skyhand in ra.");
+        this.finish(run, `Không kết nối được. ${REOPEN}`);
       }
     };
   }

@@ -1,7 +1,7 @@
 /** The saved sessions, over the REST API of src/skyhand/server.py. */
 
 import type { ToolResult, Who } from "./protocol";
-import { takeToken } from "./session";
+import { NO_TOKEN, takeToken } from "./session";
 
 export interface Summary {
   id: number;
@@ -42,7 +42,7 @@ async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<
     throw new Error("Phiên này không còn nữa.");
   }
   if (response.status === 401) {
-    throw new Error("Thiếu mã truy cập. Hãy mở đúng link skyhand in ra.");
+    throw new Error(NO_TOKEN);
   }
   if (response.status === 409) {
     throw new Error("skyhand đang được phép điều khiển. Tắt điều khiển rồi thử lại.");
