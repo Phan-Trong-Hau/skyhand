@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- A pointing hand made of the bars of a voice meter. Drawn for 16 px: 4 units are 1 px. -->
+  <defs>
+    <linearGradient id="sky" x1=".2" y1="0" x2=".7" y2="1">
+      <stop stop-color="#2f9bff" />
+      <stop offset="1" stop-color="#0a3fa8" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="18" fill="url(#sky)" />
+  <rect x="20" y="8" width="8" height="24" rx="4" fill="#ffb02e" />
+  <g fill="#fff">
+    <rect x="32" y="16" width="8" height="16" rx="4" />
+    <rect x="44" y="20" width="8" height="12" rx="4" />
+    <path d="M22 36h28a2 2 0 0 1 2 2v5a13 13 0 0 1-13 13H28C16 56 8 48 8 38v-6a4 4 0 0 1 8 0v6q0 5 4 7.5V38a2 2 0 0 1 2-2z" />
+  </g>
+</svg>
