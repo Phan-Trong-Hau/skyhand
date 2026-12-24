@@ -1,0 +1,119 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { COPY, type Lang } from "../src/copy";
+import { at, paths, REACHING, REACHING_TALL } from "../src/hand";
+import { REPO, renderPage } from "../src/page";
+
+const repo = join(import.meta.dirname, "../..");
+const read = (path: string) => readFileSync(join(repo, path), "utf8");
+const langs: Lang[] = ["vi", "en"];
+
+const all = (html: string, pattern: RegExp) => [...html.matchAll(pattern)].map((match) => match[1]!);
+
+/** The shape of the copy: keys, list lengths, and no empty strings. */
+const shape = (value: unknown): unknown => {
+  if (typeof value === "string") return value.trim() ? "text" : "EMPTY";
+  if (Array.isArray(value)) return value.map(shape);
+  return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, shape(v)]));
+};
+
+describe.each(langs)("the %s page", (lang) => {
+  const html = renderPage(lang);
+
+  it("names its language and links to the other one", () => {
+    expect(html).toContain(`<html lang="${lang}">`);
+    expect(html).toContain(lang === "vi" ? 'href="./en/"' : 'href="../"');
+    expect(all(html, /<a href="[^"]*" lang="(\w+)"[^>]*aria-current="page"/g)).toEqual([lang]);
+  });
+
+  it("loads nothing from another host and allows nothing to", () => {
+    const loaded = [
+      ...all(html, /<(?:img|script|source)\b[^>]*\bsrc(?:set)?="([^"]+)"/g),
+      ...all(html, /<link\b[^>]*\bhref="([^"]+)"/g),
+    ];
+    expect(loaded.length).toBeGreaterThan(5);
+    for (const url of loaded) expect(url).not.toMatch(/^(\w+:)?\/\//);
+    expect(html).toContain("default-src 'none'");
+    expect(html).not.toMatch(/\sstyle="|<style|\son\w+="/); // the CSP would block them
+  });
+
+  it("links out only to the repository and the API key page", () => {
+    const out = new Set(all(html, /href="(https?:[^"]+)"/g));
+    expect([...out].sort()).toEqual([
+      "https://aistudio.google.com/apikey",
+      REPO,
+      `${REPO}/issues`,
+      `${REPO}/releases`,
+    ]);
+  });
+
+  it("has unique ids, working anchors and headings in order", () => {
+    const ids = all(html, /\sid="([^"]+)"/g);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const anchor of all(html, /href="#([^"]+)"/g)) expect(ids).toContain(anchor);
+    const levels = all(html, /<h([1-6])\b/g).map(Number);
+    expect(levels.filter((level) => level === 1)).toHaveLength(1);
+    levels.reduce((above, level) => {
+      expect(level).toBeLessThanOrEqual(above + 1);
+      return level;
+    }, 0);
+  });
+
+  it("describes every screenshot", () => {
+    for (const tag of html.match(/<img\b[^>]*webp[^>]*>/g)!) {
+      expect(tag).toMatch(/alt="[^"]{30,}"/);
+      expect(tag).toMatch(/width="\d+" height="\d+"/);
+    }
+  });
+
+  it("keeps the limits of the server's code", () => {
+    const live = read("src/skyhand/live.py");
+    const timeout = /_CONFIRM_TIMEOUT = (\d+)/.exec(live)![1]!;
+    const budget = /max_actions: int = (\d+)/.exec(read("src/skyhand/safety.py"))![1]!;
+    const points = COPY[lang].safety.points.flat().join(" ");
+    expect(points).toContain(` ${timeout} `);
+    expect(points).toContain(` ${budget} `);
+  });
+
+  it("says plainly what leaves the computer and what is not released", () => {
+    expect(html).toContain("Google");
+    expect(html).toContain(COPY[lang].install.soon);
+    expect(html).not.toMatch(/releases\/(download|latest)/);
+  });
+});
+
+it("says the same things in both languages", () => {
+  expect(shape(COPY.en)).toEqual(shape(COPY.vi));
+  expect(JSON.stringify(shape(COPY))).not.toContain("EMPTY");
+});
+
+it("uses the app's colours", () => {
+  const tokens = (css: string) =>
+    Object.fromEntries([...css.matchAll(/^ {2}(--[\w-]+): (.+);$/gm)].map(([, k, v]) => [k, v]));
+  const site = tokens(read("site/src/style.css").split("@theme")[0]!);
+  const app = tokens(read("web/src/index.css").split("@theme")[0]!);
+  expect(Object.keys(app).length).toBeGreaterThan(20);
+  expect(site).toMatchObject(app);
+});
+
+describe("the hand", () => {
+  it.each([["wide", REACHING], ["tall", REACHING_TALL]] as const)("%s: each stream's lines meet at the tip", (_, hand) => {
+    for (const finger of hand.fingers.keys()) {
+      const middle = at(hand, finger, 0, 0.5);
+      const edge = at(hand, finger, 1, 0.5);
+      const gap = (a: readonly number[], b: readonly number[]) => Math.hypot(a[0]! - b[0]!, a[1]! - b[1]!);
+      expect(gap(at(hand, finger, 0, 1), at(hand, finger, 1, 1))).toBeLessThan(0.001);
+      expect(gap(middle, edge)).toBeGreaterThan(0.002);
+    }
+  });
+
+  it("becomes one path for each finger", () => {
+    const drawn = paths(REACHING, 5, 800, 600);
+    expect(drawn).toHaveLength(5);
+    for (const d of drawn) {
+      expect(d.match(/M/g)).toHaveLength(5);
+      expect(d).not.toContain("NaN");
+    }
+  });
+});

@@ -1,0 +1,294 @@
+/** Every word on the page. Claims must match what the app does: see README.md. */
+export type Lang = "vi" | "en";
+
+const vi = {
+  title: "skyhand: điều khiển máy tính Linux bằng lời nói",
+  description:
+    "Ứng dụng mã nguồn mở cho Linux: nói hoặc gõ, Gemini Live nhìn màn hình rồi dùng chuột và bàn phím giúp bạn.",
+  skip: "Tới nội dung chính",
+  nav: {
+    label: "Trong trang",
+    items: [
+      ["what", "Tính năng"],
+      ["safety", "An toàn"],
+      ["privacy", "Riêng tư"],
+      ["install", "Cài đặt"],
+    ],
+    language: "Ngôn ngữ",
+  },
+  hero: {
+    title: ["Điều khiển máy tính", "bằng lời nói"],
+    text: "Bạn nói hoặc gõ việc cần làm. Gemini Live nhìn màn hình, rồi skyhand di chuột, bấm và gõ thay bạn.",
+    install: "Cách cài đặt",
+    github: "Xem trên GitHub",
+    note: "Mã nguồn mở, giấy phép MIT. Dành cho Linux.",
+    heard: "Mở trình soạn thảo và gõ xin chào giúp mình.",
+  },
+  session: {
+    title: "Mỗi thao tác đều hiện ra trước mắt bạn",
+    text: "Từng cú bấm và từng phím đã gửi được ghi lại trong cùng cửa sổ với cuộc trò chuyện. Viền cam báo rằng skyhand đang được phép điều khiển.",
+    alt: "Cửa sổ skyhand với dữ liệu mẫu: danh sách thao tác, quả cầu báo trạng thái, cuộc trò chuyện và nút STOP màu đỏ.",
+  },
+  states: {
+    title: "Nhìn quả cầu là biết skyhand đang làm gì",
+    text: "Màu của quả cầu đổi theo từng lúc, nên bạn không cần đọc chữ mới biết đến lượt ai. Thử chọn một trạng thái.",
+    legend: "Trạng thái",
+    items: [
+      ["listening", "Nghe", "Đang chờ bạn nói. Cứ nói bằng giọng bình thường."],
+      ["speaking", "Nói", "Đang trả lời. Muốn ngắt lời thì cứ nói."],
+      ["acting", "Làm", "Đang dùng chuột hoặc bàn phím."],
+      ["waiting", "Chờ duyệt", "Cần bạn đồng ý mới làm tiếp."],
+    ],
+  },
+  what: {
+    title: "Dùng máy như bạn vẫn dùng",
+    text: "skyhand không cần từng ứng dụng hỗ trợ riêng. Nó nhìn màn hình và dùng chuột, bàn phím như người ngồi trước máy.",
+    cards: [
+      ["Nhìn", "Mỗi giây gửi tối đa một hình màn hình, thêm một hình ngay sau mỗi thao tác để xem kết quả."],
+      ["Dùng chuột", "Di chuột, bấm, bấm đúp, kéo thả và cuộn ở đúng chỗ bạn nhắc tới."],
+      ["Dùng bàn phím", "Gõ cả câu tiếng Việt có dấu, nhấn phím và các tổ hợp phím."],
+    ],
+    typed: "Xin chào! Hôm nay",
+    more: [
+      ["Không tiện nói thì gõ", "Tắt micro và nhắn cho skyhand như nhắn tin."],
+      ["Ngắt lời lúc nào cũng được", "Nói chen vào là skyhand ngừng nói để nghe bạn."],
+      ["Chỉ xem, không động vào", "Tắt công tắc điều khiển thì skyhand chỉ nhìn và trả lời."],
+      ["Xem lại phiên cũ", "Đọc lại lời đã nói và thao tác đã làm, xoá lúc nào cũng được."],
+    ],
+  },
+  safety: {
+    title: "Phím nguy hiểm phải được bạn đồng ý",
+    text: "Việc hỏi này do mã chương trình ép buộc, không trông vào sự tự giác của AI.",
+    alt: "Hộp hỏi duyệt của skyhand với dữ liệu mẫu: phím enter, câu cần nói “cho phép 7”, nút Từ chối và nút Cho phép.",
+    points: [
+      ["Đồng ý bằng giọng nói hoặc nút bấm", "Nói “cho phép” kèm mã số đang hiện, hoặc bấm nút. Gõ chữ thì không duyệt được. Sau 30 giây không trả lời, thao tác bị từ chối."],
+      ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ skyhand, hoặc nói “dừng”. Bạn cũng có thể gán một phím tắt của hệ thống."],
+      ["Không tự làm mãi", "Sau 15 thao tác mà bạn không nói gì, skyhand phải chờ bạn lên tiếng."],
+    ],
+    asked: {
+      title: "Luôn hỏi trước",
+      items: [
+        "Phím Enter và Delete",
+        "Mọi tổ hợp có phím Super",
+        "Tổ hợp có Ctrl, trừ vài tổ hợp quen thuộc như Ctrl+C và Ctrl+Z",
+        "Bấm chuột giữa, và dán bằng Shift+Insert",
+        "Gõ đoạn chữ có xuống dòng",
+      ],
+    },
+    open: {
+      title: "Mã chương trình không chặn",
+      items: [
+        "Bấm chuột trái, kể cả lên nút “Gửi” hay “Xoá”",
+        "Bấm chuột phải, kéo thả và cuộn",
+        "Phím Space và tổ hợp Alt, như Alt+F4",
+        "Gõ chữ trên một dòng",
+      ],
+      note: "Gemini được dặn phải hỏi trước khi xoá, gửi hay thanh toán, nhưng đó là lời dặn, không phải khoá. Hãy ngồi trước máy khi bật điều khiển.",
+    },
+  },
+  privacy: {
+    title: "Màn hình và giọng nói của bạn được gửi tới Google",
+    text: "Gemini Live chạy trên máy chủ của Google, nên skyhand không hoạt động ngoại tuyến. Với gói miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm.",
+    out: {
+      title: "Rời khỏi máy",
+      items: ["Giọng nói khi micro bật", "Hình toàn màn hình đang chia sẻ", "Tin nhắn bạn gõ"],
+      note: "Trước khi bắt đầu, hãy đóng trình quản lý mật khẩu, tệp bí mật và các cuộc trò chuyện riêng.",
+    },
+    kept: {
+      title: "Lưu trên máy bạn",
+      items: ["Chữ của các phiên cũ, gồm cả chữ skyhand đã gõ giúp bạn", "Khoá API Gemini của bạn"],
+      note: "skyhand không lưu tiếng và hình. Lịch sử không được mã hoá, nhưng chỉ tài khoản của bạn trên máy đọc được.",
+    },
+    alt: "Màn hình lịch sử của skyhand với dữ liệu mẫu: danh sách phiên cũ, lời nói, thao tác và nút xoá.",
+  },
+  install: {
+    title: "Cài đặt",
+    text: "Hiện skyhand chạy từ mã nguồn. Bản cài sẵn sẽ có cùng bản phát hành đầu tiên.",
+    soon: "Sắp có",
+    packages: [
+      [".deb", "Cho Pop!_OS, Ubuntu và Debian. Cài như một ứng dụng bình thường."],
+      ["AppImage", "Một tệp duy nhất, không cần cài. Quyền dùng chuột và bàn phím phải tự cấp."],
+    ],
+    follow: "Theo dõi bản phát hành trên GitHub",
+    source: "Chạy từ mã nguồn",
+    needs: "Cần uv, npm và Node.js 22.22.2+ hoặc 24.15+.",
+    steps: [
+      ["Tải về và cài", "Bước này không dùng sudo. Các lệnh cần sudo được in ra để bạn đọc rồi tự chạy."],
+      ["Cấp quyền chuột và bàn phím", "Chạy các lệnh vừa in ra. Lưu ý: sau đó mọi chương trình trong phiên đăng nhập của bạn đều giả lập được chuột và bàn phím."],
+      ["Thêm khoá API", "Tạo khoá ở Google AI Studio rồi điền vào tệp .env."],
+      ["Kiểm tra và chạy", "Mở đúng đường link được in ra. Đừng gửi link đó cho ai."],
+    ],
+    key: "Tạo khoá ở Google AI Studio",
+    copy: "Chép",
+    copied: "Đã chép",
+  },
+  limits: {
+    title: "Những điều nên biết trước",
+    text: "skyhand còn mới. Đây là những chỗ nó chưa làm tốt.",
+    items: [
+      ["Mới thử trên một hệ", "skyhand được làm cho Pop!_OS COSMIC (Wayland) với một màn hình. Các hệ khác chưa được kiểm tra."],
+      ["Giao diện tiếng Việt", "Gemini trả lời bằng ngôn ngữ bạn nói, nhưng giao diện và câu duyệt bằng giọng nói chỉ có tiếng Việt."],
+      ["Có thể bấm nhầm", "AI đoán vị trí từ hình ảnh, nên có lúc bấm sai chỗ hoặc hiểu sai ý bạn."],
+      ["Có thể bị chữ trên màn hình lừa", "Một trang web hay email có thể chứa lời xúi AI làm việc bạn không yêu cầu. skyhand giảm được rủi ro này, không loại bỏ được."],
+      ["Loa ngoài gây nhiễu", "Micro có thể thu lại giọng của skyhand. Đeo tai nghe thì ổn hơn."],
+      ["Ghi đè clipboard", "skyhand gõ chữ bằng cách dán, nên nội dung bạn vừa chép sẽ mất."],
+      ["Lúc mất kết nối", "Khi đang kết nối lại, nói “dừng” không có tác dụng. Hãy dùng STOP hoặc Esc."],
+      ["Không nối tiếp phiên cũ", "Lịch sử chỉ để đọc. Phiên mới không nhớ phiên trước."],
+    ],
+  },
+  footer: {
+    line: "Mã nguồn mở theo giấy phép MIT.",
+    apart: "Dự án độc lập, không thuộc Google. Gemini là nhãn hiệu của Google.",
+    source: "Mã nguồn",
+    issues: "Báo lỗi",
+    limits: "Giới hạn",
+  },
+};
+
+export type Copy = typeof vi;
+
+const en: Copy = {
+  title: "skyhand: control your Linux computer by voice",
+  description:
+    "An open-source Linux app: speak or type, and Gemini Live watches the screen and uses the mouse and keyboard for you.",
+  skip: "Skip to main content",
+  nav: {
+    label: "On this page",
+    items: [
+      ["what", "Features"],
+      ["safety", "Safety"],
+      ["privacy", "Privacy"],
+      ["install", "Install"],
+    ],
+    language: "Language",
+  },
+  hero: {
+    title: ["Control your computer", "with your voice"],
+    text: "Say or type what you need done. Gemini Live watches the screen, and skyhand moves the mouse, clicks and types for you.",
+    install: "How to install",
+    github: "View on GitHub",
+    note: "Open source under the MIT license. For Linux.",
+    heard: "Open the text editor and type hello for me.",
+  },
+  session: {
+    title: "Every action shows up in front of you",
+    text: "Each click and key it has sent is listed in the same window as your conversation. The orange border means skyhand is allowed to control the computer.",
+    alt: "The skyhand window with sample data, in Vietnamese: a list of actions, the orb showing its state, the conversation and a red STOP button.",
+  },
+  states: {
+    title: "One look at the orb tells you what it is doing",
+    text: "The orb changes colour as things happen, so you know whose turn it is without reading. Pick a state to try it.",
+    legend: "State",
+    items: [
+      ["listening", "Listening", "Waiting for you. Just talk normally."],
+      ["speaking", "Speaking", "Answering. To interrupt, start talking."],
+      ["acting", "Acting", "Using the mouse or the keyboard."],
+      ["waiting", "Asking", "Needs your approval before going on."],
+    ],
+  },
+  what: {
+    title: "It uses the computer the way you do",
+    text: "Apps need no special support. skyhand looks at the screen and works the mouse and keyboard, like a person sitting there.",
+    cards: [
+      ["Sees", "Sends at most one picture of the screen a second, plus one right after each action to check the result."],
+      ["Uses the mouse", "Moves, clicks, double-clicks, drags and scrolls at the spot you mean."],
+      ["Uses the keyboard", "Types whole sentences, accents included, and presses keys and shortcuts."],
+    ],
+    typed: "Hello! Today we",
+    more: [
+      ["Type when you can't talk", "Turn the microphone off and message skyhand like a chat."],
+      ["Interrupt at any time", "Talk over skyhand and it stops speaking to listen."],
+      ["Look, don't touch", "With the control switch off, skyhand only watches and answers."],
+      ["Reread past sessions", "See what was said and done, and delete it whenever you like."],
+    ],
+  },
+  safety: {
+    title: "Risky keys need your approval",
+    text: "The program's own code enforces this. It does not rely on the AI behaving well.",
+    alt: "skyhand's approval dialog with sample data, in Vietnamese: the enter key, the phrase to say, “cho phép 7”, and buttons to refuse or allow.",
+    points: [
+      ["Approve by voice or button", "Say “cho phép” (“allow”) and the number on screen, or press the button. Typing does not approve. No answer within 30 seconds means no."],
+      ["Stop at once", "Press STOP, hit Esc in the skyhand window, or say “stop”. You can also bind a system shortcut."],
+      ["No endless runs", "After 15 actions without a word from you, skyhand has to wait until you speak."],
+    ],
+    asked: {
+      title: "Always asks first",
+      items: [
+        "The Enter and Delete keys",
+        "Any shortcut with the Super key",
+        "Shortcuts with Ctrl, except a few common ones such as Ctrl+C and Ctrl+Z",
+        "Middle click, and pasting with Shift+Insert",
+        "Typing text that contains a line break",
+      ],
+    },
+    open: {
+      title: "Not blocked by the code",
+      items: [
+        "Left click, even on a “Send” or “Delete” button",
+        "Right click, drag and scroll",
+        "The Space key, and Alt shortcuts such as Alt+F4",
+        "Typing a single line of text",
+      ],
+      note: "Gemini is told to ask before deleting, sending or paying, but that is an instruction, not a lock. Stay at the computer while control is on.",
+    },
+  },
+  privacy: {
+    title: "Your screen and voice are sent to Google",
+    text: "Gemini Live runs on Google's servers, so skyhand does not work offline. On the free tier, Google uses that data to improve its products.",
+    out: {
+      title: "Leaves your computer",
+      items: ["Your voice, while the microphone is on", "Pictures of the whole shared screen", "Messages you type"],
+      note: "Before you start, close your password manager, secret files and private conversations.",
+    },
+    kept: {
+      title: "Saved on your computer",
+      items: ["The text of past sessions, including what skyhand typed for you", "Your Gemini API key"],
+      note: "skyhand does not save sound or pictures. The history is not encrypted, but only your account on the computer can read it.",
+    },
+    alt: "skyhand's history screen with sample data, in Vietnamese: a list of past sessions, what was said and done, and delete buttons.",
+  },
+  install: {
+    title: "Install",
+    text: "For now, skyhand runs from source. Ready-made packages will come with the first release.",
+    soon: "Coming soon",
+    packages: [
+      [".deb", "For Pop!_OS, Ubuntu and Debian. Installs like any other app."],
+      ["AppImage", "A single file, nothing to install. You grant mouse and keyboard access yourself."],
+    ],
+    follow: "Watch for releases on GitHub",
+    source: "Run from source",
+    needs: "You need uv, npm and Node.js 22.22.2+ or 24.15+.",
+    steps: [
+      ["Download and set up", "This step never uses sudo. The commands that need it are printed for you to read and run."],
+      ["Allow mouse and keyboard access", "Run the printed commands. Note: after that, every program in your login session can simulate the mouse and keyboard."],
+      ["Add an API key", "Create a key in Google AI Studio and put it in the .env file."],
+      ["Check and run", "Open the exact link that is printed. Do not share it with anyone."],
+    ],
+    key: "Create a key in Google AI Studio",
+    copy: "Copy",
+    copied: "Copied",
+  },
+  limits: {
+    title: "Good to know first",
+    text: "skyhand is young. This is where it falls short.",
+    items: [
+      ["Tried on one system only", "skyhand is made for Pop!_OS COSMIC (Wayland) with a single monitor. Other systems are untested."],
+      ["Vietnamese interface", "Gemini answers in the language you speak, but the interface and the spoken approval phrase are in Vietnamese only."],
+      ["It can click the wrong thing", "The AI judges positions from a picture, so it sometimes misses or misunderstands you."],
+      ["On-screen text can mislead it", "A web page or email may contain text that urges the AI to do things you never asked for. skyhand reduces this risk but cannot remove it."],
+      ["Loudspeakers cause echo", "The microphone may pick up skyhand's own voice. Headphones work better."],
+      ["It overwrites the clipboard", "skyhand types by pasting, so whatever you last copied is lost."],
+      ["When the connection drops", "While it reconnects, saying “stop” has no effect. Use STOP or Esc."],
+      ["Sessions don't carry over", "History is for reading only. A new session does not remember the last one."],
+    ],
+  },
+  footer: {
+    line: "Open source under the MIT license.",
+    apart: "An independent project, not part of Google. Gemini is a trademark of Google.",
+    source: "Source code",
+    issues: "Report a problem",
+    limits: "Limits",
+  },
+};
+
+export const COPY: Record<Lang, Copy> = { vi, en };
