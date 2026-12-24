@@ -40,7 +40,7 @@ export interface AppState {
   status: ConnectionStatus | null;
   detail: string;
   armed: boolean;
-  /** Whether clicks, drags and Space go unasked. */
+  /** Whether clicks, drags and the keys that do as much go unasked. */
   fast: boolean;
   lines: Line[];
   /** How many older lines have been let go; numbers the rest. */

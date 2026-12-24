@@ -3513,3 +3513,54 @@ async def test_change_anywhere_in_the_approved_picture_refuses(bench, rig, name,
         b.countdown.set()
     assert "screen changed" in (await answer(session)).response["error"]
     assert not rig.log
+
+
+MNEMONICS = [
+    ["alt", "s"],
+    ["ALT", "1"],
+    ["ralt", "f"],
+    ["altgr", "e"],
+    ["s", "lalt"],
+    ["alt", "shift", "x"],
+    ["alt", "-"],
+    ["alt", "minus"],
+    ["alt", "tab", "y"],
+    ["menu"],
+    ["shift", "menu"],
+]
+
+
+@pytest.mark.parametrize("keys", MNEMONICS, ids="+".join)
+async def test_safe_mode_asks_before_a_mnemonic_and_the_menu_key(bench, rig, keys):
+    b = await ask_safe(bench, "press_keys", {"keys": keys})
+    assert not rig.log
+    b.bridge.confirm("r", False)
+
+
+@pytest.mark.parametrize("keys", MNEMONICS, ids="+".join)
+async def test_fast_mode_does_not(bench, rig, keys):
+    session = FakeSession([calls(("r", "press_keys", {"keys": keys}))])
+    b = bench(session)
+    await b.start()
+    assert (await answer(session)).response == {"ok": True}
+    assert not b.of("confirm_request")
+
+
+@pytest.mark.parametrize(
+    "keys", [["alt", "tab"], ["alt", "left"], ["alt"], ["s"], ["shift", "s"], ["up"]]
+)
+async def test_safe_mode_leaves_other_keys_unasked(bench, rig, keys):
+    session = FakeSession([calls(("r", "press_keys", {"keys": keys}))])
+    b = bench(session, fast=False)
+    await b.start()
+    assert (await answer(session)).response == {"ok": True}
+    assert not b.of("confirm_request")
+
+
+async def ask_safe(bench, name, args):
+    session = FakeSession([calls(("r", name, args))])
+    b = bench(session, fast=False)
+    await b.start()
+    await until(lambda: b.of("confirm_request") or session.responses)
+    assert b.of("confirm_request") and not session.responses
+    return b

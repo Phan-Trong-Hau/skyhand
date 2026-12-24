@@ -35,7 +35,7 @@ class Guard:
     def __init__(self, max_actions: int = 15):
         self.max_actions = max_actions
         self.armed = False
-        # Whether clicks, drags and Space run without asking. Only the user may
+        # Whether clicks, drags and the keys that do as much run without asking. Only the user may
         # set it, see LiveBridge.set_click_mode; it ends with the page's session.
         self.fast = False
         self.generation = 0

@@ -163,7 +163,8 @@ bằng nút **Lịch sử**; chỉ xóa được khi điều khiển đang tắt
 Các thao tác sau phải được bạn duyệt, do mã chương trình ép buộc chứ không phải do model tự
 giác:
 
-- ở chế độ An toàn (mặc định): mọi cú bấm chuột (trái, phải, giữa, bấm đúp), kéo thả, và phím Space, kể cả trong tổ hợp;
+- ở chế độ An toàn (mặc định): mọi cú bấm chuột (trái, phải, giữa, bấm đúp), kéo thả, phím Space và phím `menu` (kể cả trong tổ hợp),
+  và mọi tổ hợp có Alt với phím chữ, số hoặc dấu (như Alt+S);
 - phím Enter, Delete (kể cả dấu chấm ở bàn phím số), Shift+Insert;
 - phím F1 đến F12, một mình hay trong tổ hợp (như Alt+F4, Alt+F2);
 - phím Backspace sau khi skyhand đã chọn tất cả bằng Ctrl+A;
@@ -180,7 +181,7 @@ Ctrl+Alt cộng Delete, Backspace hoặc F1 đến F12.
 
 Nút ở góc trên bên phải cho biết chế độ đang dùng và để đổi chế độ.
 
-- **An toàn**: mặc định, và là chế độ của mọi phiên mới. skyhand hỏi trước mỗi cú bấm chuột, kéo thả và phím Space.
+- **An toàn**: mặc định, và là chế độ của mọi phiên mới. skyhand hỏi trước mỗi cú bấm chuột, kéo thả, và các phím làm được việc như bấm chuột: Space, `menu`, Alt cộng chữ, số hoặc dấu.
 - **Nhanh**: những thao tác đó chạy luôn, trừ bấm chuột giữa; các thao tác còn lại trong danh sách trên vẫn hỏi. Model có thể bấm
   nhầm, hoặc bị chữ trên màn hình lừa bấm "Gửi", "Xóa", "Thanh toán" mà bạn không kịp ngăn.
 
@@ -275,9 +276,9 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
 
 - **Model nhìn thấy màn hình, kể cả mã duyệt.** Mã chỉ chống việc duyệt nhầm do lời nói đến
   muộn hoặc vô tình, không chống được một model biết mã rồi phát ra câu duyệt qua loa.
-- **Không phải thao tác nguy hiểm nào cũng bị hỏi.** Tổ hợp Alt (trừ với F1 đến F12 và Space), phím chữ, số và mũi tên,
-  cuộn, và gõ chữ không xuống dòng thì không hỏi, dù một số ứng dụng làm việc ngay khi nhận các phím đó (ví dụ Alt+chữ cái để mở menu,
-  hay `y` để đồng ý trong terminal). Ở chế độ Nhanh, bấm chuột lên "Gửi", "Xóa", "Thanh toán" cũng không hỏi.
+- **Không phải thao tác nguy hiểm nào cũng bị hỏi.** Phím chữ, số và mũi tên đứng một mình, Alt+Tab, Alt cộng mũi tên,
+  cuộn, và gõ chữ không xuống dòng thì không hỏi, dù một số ứng dụng làm việc ngay khi nhận các phím đó (ví dụ `y` để đồng ý
+  trong terminal, hay phím tắt một chữ cái của trang web). Ở chế độ Nhanh, Alt cộng chữ, phím `menu`, và bấm chuột lên "Gửi", "Xóa", "Thanh toán" cũng không hỏi.
 - **Duyệt là duyệt cú bấm, không phải kết quả.** Hình chỉ cho thấy chỗ sẽ bấm; nút có thể ghi một đằng làm một nẻo. Phím Space và Enter
   tác động lên ô đang được chọn, mà skyhand không biết đó là ô nào.
 - **Tiếng vọng từ loa.** Micro có thể thu lại giọng model. Ngoài việc ảnh hưởng tới duyệt

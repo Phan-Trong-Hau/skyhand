@@ -66,14 +66,14 @@ const vi = {
     points: [
       ["Đồng ý bằng giọng nói hoặc nút bấm", "Nói “cho phép” kèm mã số đang hiện, hoặc bấm nút. Gõ chữ thì không duyệt được. Sau 30 giây không trả lời, thao tác bị từ chối."],
       ["Thấy chỗ sắp bấm trước khi duyệt", "Hộp hỏi hiện hình cắt từ màn hình, đánh dấu đúng điểm sẽ bấm. Nếu chỗ đó đổi khác trước khi bấm, skyhand không bấm."],
-      ["Chế độ Nhanh khi bạn muốn", "Bạn có thể cho skyhand bấm chuột, kéo thả và nhấn Space mà không hỏi, sau một lời cảnh báo. AI không tự bật được chế độ này, và phiên sau lại về An toàn."],
+      ["Chế độ Nhanh khi bạn muốn", "Bạn có thể cho skyhand bấm chuột, kéo thả và nhấn các phím như Space mà không hỏi, sau một lời cảnh báo. AI không tự bật được chế độ này, và phiên sau lại về An toàn."],
       ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ skyhand, hoặc nói “dừng” khi micro đang bật. Bạn cũng có thể gán một phím tắt của hệ thống, xem phần cài đặt."],
       ["Không tự làm mãi", "Sau 15 thao tác mà bạn không nói, không nhắn và không bấm nút Cho phép, skyhand phải chờ bạn. Hãy đeo tai nghe: tiếng loa lọt vào micro có thể bị tính là lời bạn và đếm lại từ đầu."],
     ],
     asked: {
       title: "Hỏi trước",
       items: [
-        "Mọi cú bấm chuột, kéo thả và phím Space, trừ khi bạn chọn chế độ Nhanh",
+        "Mọi cú bấm chuột, kéo thả, phím Space, phím menu và Alt cộng phím chữ hay số, trừ khi bạn chọn chế độ Nhanh",
         "Phím Enter và Delete, và Backspace sau khi chọn tất cả bằng Ctrl+A",
         "Phím F1 đến F12, kể cả trong tổ hợp như Alt+F4",
         "Mọi tổ hợp có phím Super",
@@ -86,9 +86,9 @@ const vi = {
       title: "Không bị chặn, ví dụ như",
       items: [
         "Phím Backspace, trừ khi vừa chọn tất cả bằng Ctrl+A",
-        "Ở chế độ Nhanh: bấm chuột, kể cả lên nút “Gửi” hay “Xoá”, kéo thả và phím Space",
+        "Ở chế độ Nhanh: bấm chuột, kể cả lên nút “Gửi” hay “Xoá”, kéo thả, phím Space và Alt cộng phím chữ",
         "Di chuột và cuộn",
-        "Phím chữ, số và mũi tên, và tổ hợp Alt, như Alt+Tab",
+        "Phím chữ, số và mũi tên khi nhấn một mình, và Alt+Tab",
         "Gõ chữ trên một dòng",
       ],
       note: "Danh sách này chưa đầy đủ. Gemini được dặn phải hỏi trước khi xoá, gửi hay thanh toán, nhưng đó là lời dặn, không phải khoá. Hãy ngồi trước máy khi bật điều khiển.",
@@ -218,14 +218,14 @@ const en: Copy = {
     points: [
       ["Approve by voice or button", "Say “<span lang='vi'>cho phép</span>” (“allow”) and the number on screen, or press the button. Typing does not approve. No answer within 30 seconds means no."],
       ["See the target before you approve", "The dialog shows that part of your screen with the exact point marked. If it changes before the click, skyhand does not click."],
-      ["Fast mode when you want it", "After a warning, you can let skyhand click, drag and press Space without asking. The AI cannot turn this on by itself, and the next session is back in Safe mode."],
+      ["Fast mode when you want it", "After a warning, you can let skyhand click, drag and press keys such as Space without asking. The AI cannot turn this on by itself, and the next session is back in Safe mode."],
       ["Stop at once", "Press STOP, hit Esc in the skyhand window, or say “stop” while the microphone is on. You can also bind a system shortcut; see the install steps."],
       ["No endless runs", "After 15 actions without you speaking, sending a message or pressing the approve button, skyhand has to wait for you. Wear headphones: speaker sound reaching the microphone can count as you speaking and restart the count."],
     ],
     asked: {
       title: "Asks first",
       items: [
-        "Every click, drag and press of Space, unless you choose Fast mode",
+        "Every click, every drag, the Space and menu keys, and Alt with a letter or number, unless you choose Fast mode",
         "The Enter and Delete keys, and Backspace after selecting everything with Ctrl+A",
         "The F1 to F12 keys, also in shortcuts such as Alt+F4",
         "Any shortcut with the Super key",
@@ -238,9 +238,9 @@ const en: Copy = {
       title: "Not blocked, for example",
       items: [
         "The Backspace key, unless everything was just selected with Ctrl+A",
-        "In Fast mode: clicks, even on a “Send” or “Delete” button, drags and the Space key",
+        "In Fast mode: clicks, even on a “Send” or “Delete” button, drags, the Space key and Alt with a letter",
         "Moving the pointer and scrolling",
-        "Letter, number and arrow keys, and Alt shortcuts such as Alt+Tab",
+        "Letter, number and arrow keys pressed alone, and Alt+Tab",
         "Typing a single line of text",
       ],
       note: "This list is not complete. Gemini is told to ask before deleting, sending or paying, but that is an instruction, not a lock. Stay at the computer while control is on.",

@@ -18,7 +18,7 @@ from google.genai import errors, types
 from . import protocol
 from .config import Settings
 from .frames import CLICK_CROP, DRAG_CROP, SIZE, Shot, changed_at, changed_in_crop
-from .input import Desktop, key_code
+from .input import KEY_NAMES, Desktop, key_code
 from .logging import event as log_event
 from .safety import Guard
 from .tools import DECLARATIONS, checked, dispatch
@@ -127,6 +127,10 @@ _PLAIN_CTRL_KEYS = {
     ecodes.KEY_Y,
     ecodes.KEY_TAB,
 }
+_ALT_KEYS = {ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT}
+_CHARACTER_KEYS = {code for name, code in KEY_NAMES.items() if len(name) == 1}
+# These press the focused button, or open a menu that a plain letter then runs.
+_PRESSING_KEYS = {ecodes.KEY_SPACE, ecodes.KEY_COMPOSE}
 _SHIFT_KEYS = {ecodes.KEY_LEFTSHIFT, ecodes.KEY_RIGHTSHIFT}
 
 Connect = Callable[[types.LiveConnectConfig], AbstractAsyncContextManager]
@@ -206,7 +210,9 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
     ):
         return False
     codes = {_code(key) for key in keys}
-    if not guard.fast and ecodes.KEY_SPACE in codes:  # it presses the focused button
+    if not guard.fast and (
+        codes & _PRESSING_KEYS or (codes & _ALT_KEYS and codes & _CHARACTER_KEYS)
+    ):  # alt with a letter presses a button or opens a menu, much as a click would
         return True
     if codes & (_SUBMIT_KEYS | _META_KEYS | _FUNCTION_KEYS):
         return True

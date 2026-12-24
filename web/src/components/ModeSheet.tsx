@@ -39,7 +39,7 @@ function Warning({ disarmed, close, confirm, sheet }: WarningProps) {
           <strong className="block text-[15px] font-semibold">
             skyhand sẽ bấm chuột mà không hỏi bạn
           </strong>
-          Kéo thả và phím cách cũng vậy. Nó có thể bấm nhầm, hoặc bị chữ trên màn hình lừa bấm “Gửi”,
+          Kéo thả, phím cách, phím menu và Alt cộng chữ hay số cũng vậy. Nó có thể bấm nhầm, hoặc bị chữ trên màn hình lừa bấm “Gửi”,
           “Xoá” hay “Thanh toán”.
         </p>
         <p className="mt-3 px-1">

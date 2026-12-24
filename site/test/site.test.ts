@@ -101,7 +101,7 @@ describe.each(langs)("the %s page", (lang) => {
     }
     expect(points.flat().join(" ")).toMatch(fast);
     expect(read("src/skyhand/safety.py")).toContain("self.fast = False");
-    expect(read("src/skyhand/live.py")).toContain("if not guard.fast and ecodes.KEY_SPACE in codes:");
+    expect(read("src/skyhand/live.py")).toContain("_PRESSING_KEYS = {ecodes.KEY_SPACE, ecodes.KEY_COMPOSE}");
   });
 
   it("gives each command box and copy button its own name", () => {
