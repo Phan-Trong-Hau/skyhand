@@ -1,7 +1,7 @@
 /** The Python server as a child process. Errors are Vietnamese and meant for the user. */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
 import { request } from "node:http";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
@@ -64,6 +64,33 @@ function portBusy(port: number): Promise<boolean> {
   });
 }
 
+/** Whether the listener on the port belongs to the session that `leader` started. */
+function ownsPort(leader: number, port: number): boolean {
+  const address = `0100007F:${port.toString(16).toUpperCase().padStart(4, "0")}`;
+  const listener = readFileSync("/proc/net/tcp", "utf8")
+    .split("\n")
+    .map((line) => line.trim().split(/\s+/))
+    .find((fields) => fields[1] === address && fields[3] === "0A");
+  if (!listener) return false;
+  return readdirSync("/proc").some((pid) => {
+    if (!/^\d+$/.test(pid)) return false;
+    try {
+      // After the name, which may hold anything: state, parent, group, session.
+      const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+      if (Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[3]) !== leader) return false;
+      return readdirSync(`/proc/${pid}/fd`).some((fd) => {
+        try {
+          return readlinkSync(`/proc/${pid}/fd/${fd}`) === `socket:[${listener[9]}]`;
+        } catch {
+          return false; // closed meanwhile
+        }
+      });
+    } catch {
+      return false; // ended meanwhile
+    }
+  });
+}
+
 const busy = (port: number) =>
   `Cổng ${port} đang được dùng, có thể bởi một skyhand khác. ` +
   "Hãy tắt nó (dịch vụ nền: systemctl --user stop skyhand) rồi thử lại.";
@@ -85,7 +112,6 @@ function describeExit(port: number, stderr: string[], code: number | null, signa
 export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   const { command, args = [], cwd, env, port = PORT, signal, startTimeout = 30_000, stopTimeout = 10_000 } = options;
   if (!existsSync(command)) throw new Error(`Không tìm thấy máy chủ skyhand (${command}).`);
-  // Otherwise the page of whoever holds the port would be taken for ours.
   if (await portBusy(port)) throw new Error(busy(port));
   signal?.throwIfAborted();
 
@@ -133,8 +159,9 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   const giveUp = new AbortController();
   const ready = async (): Promise<string> => {
     const found = await url;
-    // It prints the URL before it listens.
-    while (!(await call("GET", port, "/healthz"))) await sleep(POLL, undefined, { signal: giveUp.signal });
+    // It prints the URL before it listens, and another program may take the port
+    // first: that one's page must not get the token or the microphone.
+    while (!(ownsPort(child.pid!, port) && (await call("GET", port, "/healthz")))) await sleep(POLL, undefined, { signal: giveUp.signal });
     return found;
   };
   try {

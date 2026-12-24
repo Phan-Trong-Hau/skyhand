@@ -23,7 +23,8 @@ if (mode === "bind") {
 if (mode === "stubborn") process.on("SIGTERM", () => note("ignored"));
 else process.on("SIGTERM", () => (note("term"), process.exit(0)));
 
-if (mode === "silent") setInterval(() => {}, 1000);
+if (mode === "robbed") console.log(`Open http://127.0.0.1:${port}/#${TOKEN}`); // another took the port
+if (mode === "silent" || mode === "robbed") setInterval(() => {}, 1000);
 else {
   createServer((request, response) => {
     note(`${request.method} ${request.url} origin=${request.headers.origin}`);

@@ -22,6 +22,7 @@ let stopped: Promise<unknown> = Promise.resolve(); // the end of the servers bef
 let mainWindow: BrowserWindow | null = null;
 let setupWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
+let changingKey = false; // from ending the server until the form is up
 let quitting = false;
 
 function openWindow(options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
@@ -49,6 +50,7 @@ function reveal(window: BrowserWindow): void {
 
 /** Bring up whatever fits: the setup form, the page, or a server first. */
 function show(): void {
+  if (changingKey) return; // the form is about to open
   const window = setupWindow ?? mainWindow;
   if (window) reveal(window);
   else if (server?.url) openMain(server.url);
@@ -78,8 +80,13 @@ function openMain(url: string): void {
     void postStop(PORT);
   });
   window.webContents.on("render-process-gone", () => failed("Cửa sổ skyhand gặp lỗi và đã đóng."));
-  // The error holds the URL, and so the token.
-  window.loadURL(url).catch(() => failed("Không mở được trang skyhand."));
+  // Electron prints a URL that fails to load, so the page gets the token only
+  // afterwards. It takes it from the hash whenever that changes.
+  const { origin, hash } = new URL(url);
+  window
+    .loadURL(`${origin}/`)
+    .then(() => window.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`))
+    .catch(() => failed("Không mở được trang skyhand."));
 }
 
 function openSetup(): void {
@@ -92,7 +99,13 @@ function openSetup(): void {
   window.on("closed", () => {
     setupWindow = null;
     if (quitting) return;
-    if (readKey(CONFIG, process.env)) void launch();
+    let given = true;
+    try {
+      given = readKey(CONFIG, process.env) !== "";
+    } catch {
+      // launch reports it
+    }
+    if (given) void launch();
     else app.quit();
   });
   window.loadFile(join(app.getAppPath(), "src/setup.html")).catch(() => window.destroy());
@@ -106,7 +119,8 @@ function command(): string {
 
 async function launch(): Promise<void> {
   await stopped;
-  if (quitting || server) return;
+  // Never beside the key form, where the model could type.
+  if (quitting || server || changingKey || setupWindow) return;
   let key: string;
   try {
     key = readKey(CONFIG, process.env);
@@ -175,13 +189,18 @@ async function report(message: string): Promise<void> {
 }
 
 async function stopControl(): Promise<void> {
-  if (!server || (await postStop(PORT))) return;
+  const asked = server;
+  if (!asked?.url) return; // one still starting controls nothing
+  if ((await postStop(PORT)) || server !== asked) return;
   await shutdown(); // it must not stay in control
   void report("Máy chủ không trả lời lệnh dừng nên đã bị tắt.");
 }
 
 async function changeKey(): Promise<void> {
+  if (changingKey) return;
+  changingKey = true;
   await shutdown(); // first, so that the model cannot type into the form
+  changingKey = false;
   if (!quitting) openSetup();
 }
 

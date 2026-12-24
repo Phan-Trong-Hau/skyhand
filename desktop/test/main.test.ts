@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { saveKey } from "../src/settings";
 
 const URL_ = "http://127.0.0.1:8765/#s3cret-token";
+const PAGE = "http://127.0.0.1:8765/";
 const KEY = "AIzaFakeKeyForTests0123456789";
 const tick = () => new Promise((done) => setTimeout(done, 5));
 
@@ -14,7 +15,7 @@ class FakeWindow extends EventEmitter {
   static loadError: Error | null = null;
   loaded: string[] = [];
   gone = false;
-  webContents = Object.assign(new EventEmitter(), { id: FakeWindow.all.length + 1, setWindowOpenHandler: vi.fn() });
+  webContents = Object.assign(new EventEmitter(), { id: FakeWindow.all.length + 1, setWindowOpenHandler: vi.fn(), executeJavaScript: vi.fn(async (_code: string) => {}) });
   show = vi.fn();
   focus = vi.fn();
   restore = vi.fn();
@@ -111,10 +112,11 @@ afterEach(() => {
 test("shows the server's page in a locked down window that asks to stay on top", async () => {
   await boot();
   const [window] = FakeWindow.all;
-  expect(window!.loaded).toEqual([URL_]);
+  expect(window!.loaded).toEqual([PAGE]);
   expect(window!.options.alwaysOnTop).toBe(true);
   expect(window!.options.webPreferences).toMatchObject({ contextIsolation: true, sandbox: true, nodeIntegration: false });
   expect(window!.options.webPreferences.preload).toBeUndefined();
+  expect(window!.webContents.executeJavaScript).toHaveBeenCalledExactlyOnceWith('location.hash = "#s3cret-token"');
   // Only its start and nothing else: control is for the user to turn on.
   expect(sidecar.postStop).not.toHaveBeenCalled();
 });
@@ -180,7 +182,7 @@ test("without a key it asks for one, then starts", async () => {
   expect(await save(event, KEY)).toBeNull();
   await tick();
   expect(setup!.gone).toBe(true);
-  expect(FakeWindow.all[1]!.loaded).toEqual([URL_]);
+  expect(FakeWindow.all[1]!.loaded).toEqual([PAGE]);
 });
 
 test("closing the setup window without a key quits", async () => {
@@ -196,7 +198,7 @@ test("closing the window ends the page and control, and the tray brings it back"
   expect(app.quit).not.toHaveBeenCalled();
   trayClick();
   await tick();
-  expect(FakeWindow.all[1]!.loaded).toEqual([URL_]);
+  expect(FakeWindow.all[1]!.loaded).toEqual([PAGE]);
   expect(sidecar.startSidecar).toHaveBeenCalledOnce();
 });
 
@@ -249,7 +251,7 @@ test("a server that dies is reported, and can be started again", async () => {
   expect(FakeWindow.all[0]!.gone).toBe(true);
   expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("đã dừng");
   expect(sidecar.startSidecar).toHaveBeenCalledTimes(2);
-  expect(FakeWindow.all[1]!.loaded).toEqual([URL_]);
+  expect(FakeWindow.all[1]!.loaded).toEqual([PAGE]);
 });
 
 test("a failed start is reported and quits if the user says so", async () => {
@@ -279,6 +281,9 @@ test("a page that fails to load is reported without the token", async () => {
   expect(rejected).not.toHaveBeenCalled();
   expect(dialog.showMessageBox).toHaveBeenCalledOnce();
   expect(JSON.stringify(dialog.showMessageBox.mock.calls)).not.toContain("s3cret-token");
+  // Electron itself prints the URL it could not load.
+  expect(FakeWindow.all[0]!.loaded).toEqual([PAGE]);
+  expect(FakeWindow.all[0]!.webContents.executeJavaScript).not.toHaveBeenCalled();
 });
 
 test("a crashed page is reported and its window closed", async () => {
@@ -294,4 +299,47 @@ test("settings that cannot be read are reported", async () => {
   await boot({ key: "unreadable" });
   expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("EISDIR");
   expect(sidecar.startSidecar).not.toHaveBeenCalled();
+});
+
+test("nothing starts beside the key form", async () => {
+  await boot();
+  let ended = () => {};
+  stop.mockReturnValue(new Promise<void>((done) => (ended = done)));
+  item(/khoá API/);
+  trayClick(); // while the server is still ending
+  app.emit("second-instance");
+  await tick();
+  ended();
+  await tick();
+  trayClick();
+  app.emit("second-instance");
+  await tick();
+  expect(sidecar.startSidecar).toHaveBeenCalledOnce();
+  expect(FakeWindow.all.map((window) => window.loaded[0])).toEqual([PAGE, "/app/src/setup.html"]);
+  await save({ sender: FakeWindow.all[1]!.webContents }, `${KEY}new`);
+  await tick();
+  expect(sidecar.startSidecar).toHaveBeenCalledTimes(2);
+  expect(sidecar.startSidecar.mock.calls[1][0].secrets).toEqual([`${KEY}new`]);
+});
+
+test("settings that cannot be read when the key form closes are reported", async () => {
+  await boot({ key: false });
+  mkdirSync(join(process.env.XDG_CONFIG_HOME!, "skyhand", ".env"), { recursive: true });
+  FakeWindow.all[0]!.close();
+  await tick();
+  expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("EISDIR");
+});
+
+test("the tray's stop leaves a starting server alone", async () => {
+  let started = (_: unknown) => {};
+  sidecar.startSidecar.mockReturnValue(new Promise((done) => (started = done)));
+  sidecar.postStop.mockResolvedValue(false); // it does not listen yet
+  await boot();
+  item(/Dừng/);
+  await tick();
+  expect(sidecar.startSidecar.mock.calls[0][0].signal.aborted).toBe(false);
+  expect(dialog.showMessageBox).not.toHaveBeenCalled();
+  started({ url: URL_, stop });
+  await tick();
+  expect(FakeWindow.all[0]!.loaded).toEqual([PAGE]);
 });

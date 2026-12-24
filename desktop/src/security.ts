@@ -26,10 +26,12 @@ export function hardenSession(session: Session, origin: string | null, capturer:
     // Refused by null, which rejects the page's promise.
     const deny = () => done(null as never);
     if (!request.frame || request.frame.parent || !sameOrigin(request.securityOrigin, origin)) return deny();
-    // On Wayland this opens the desktop portal's picker. Whole screens only, as
-    // clicks are mapped onto one. The empty size asks for no preview picture.
+    // On Wayland, the only session the app supports, this opens the desktop
+    // portal's picker and gives the one screen chosen there. Whole screens only,
+    // as clicks are mapped onto one. The empty size asks for no preview picture.
     capturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } }).then((sources) => {
-      // Several mean there was no picker, so the user has not chosen any.
+      // X11 has no picker and lists every screen. Several are refused, but a
+      // single one cannot be told from a choice.
       if (sources.length === 1) done({ video: sources[0]! });
       else deny();
     }, deny);

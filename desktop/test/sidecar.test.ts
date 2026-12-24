@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -96,6 +97,15 @@ test("reports a busy port without starting the server", async () => {
 
 test("reports a port taken in between", async () => {
   await expect(start("bind")).rejects.toThrow(/Cổng \d+ đang/);
+});
+
+test("does not take another program on the port for the server", async () => {
+  const failed = expect(start("robbed", { startTimeout: 1000 })).rejects.toThrow(/quá lâu/);
+  await vi.waitFor(() => expect(logged()).toContain("pid"));
+  const other = createHttpServer((_, response) => response.end("{}"));
+  await new Promise<void>((done) => other.listen(port, "127.0.0.1", done));
+  await failed;
+  await new Promise((done) => other.close(done));
 });
 
 test("gives up on a silent server and kills it", async () => {
