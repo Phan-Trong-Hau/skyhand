@@ -91,7 +91,7 @@ const vi = {
         "Phím chữ, số và mũi tên khi nhấn một mình, và Alt+Tab",
         "Gõ chữ trên một dòng",
       ],
-      note: "Danh sách này chưa đầy đủ. Gemini được dặn phải hỏi trước khi xoá, gửi hay thanh toán, nhưng đó là lời dặn, không phải khoá. Hãy ngồi trước máy khi bật điều khiển.",
+      note: "Danh sách này chưa đầy đủ. Ở chế độ Nhanh, Gemini được dặn phải hỏi trước khi xoá, gửi hay thanh toán, nhưng đó là lời dặn, không phải khoá. Hãy ngồi trước máy khi bật điều khiển.",
     },
   },
   privacy: {
@@ -243,7 +243,7 @@ const en: Copy = {
         "Letter, number and arrow keys pressed alone, and Alt+Tab",
         "Typing a single line of text",
       ],
-      note: "This list is not complete. Gemini is told to ask before deleting, sending or paying, but that is an instruction, not a lock. Stay at the computer while control is on.",
+      note: "This list is not complete. In Fast mode Gemini is told to ask before deleting, sending or paying, but that is an instruction, not a lock. Stay at the computer while control is on.",
     },
   },
   privacy: {

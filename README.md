@@ -278,7 +278,9 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
   muộn hoặc vô tình, không chống được một model biết mã rồi phát ra câu duyệt qua loa.
 - **Không phải thao tác nguy hiểm nào cũng bị hỏi.** Phím chữ, số và mũi tên đứng một mình, Alt+Tab, Alt cộng mũi tên,
   cuộn, và gõ chữ không xuống dòng thì không hỏi, dù một số ứng dụng làm việc ngay khi nhận các phím đó (ví dụ `y` để đồng ý
-  trong terminal, hay phím tắt một chữ cái của trang web). Ở chế độ Nhanh, Alt cộng chữ, phím `menu`, và bấm chuột lên "Gửi", "Xóa", "Thanh toán" cũng không hỏi.
+  trong terminal, hay phím tắt một chữ cái của trang web). Ở An toàn, model được dặn
+  gọi thao tác ngay và để skyhand hỏi; vì vậy với các phím không bị hỏi này nó cũng không hỏi bằng lời. Ở chế độ Nhanh, model được dặn hỏi
+  bằng lời trước khi xóa, gửi hay thanh toán, nhưng đó chỉ là lời dặn: Alt cộng chữ, phím `menu`, và bấm chuột lên "Gửi", "Xóa", "Thanh toán" thì skyhand không chặn lại để hỏi.
 - **Duyệt là duyệt cú bấm, không phải kết quả.** Hình chỉ cho thấy chỗ sẽ bấm; nút có thể ghi một đằng làm một nẻo. Phím Space và Enter
   tác động lên ô đang được chọn, mà skyhand không biết đó là ô nào.
 - **Tiếng vọng từ loa.** Micro có thể thu lại giọng model. Ngoài việc ảnh hưởng tới duyệt
