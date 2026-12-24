@@ -24,7 +24,7 @@ export type ServerEvent =
       typed?: string[];
       /** The end of what it typed before that, which may still wait in another window. */
       typed_before?: string[];
-      /** Whether keys pressed since may have changed either. */
+      /** Whether it pressed keys that may have changed either, or put other text there. */
       typed_edited?: boolean;
       /** Which of the frames sent on this connection shows the target, from 1; for a click or drag. */
       frame?: number;

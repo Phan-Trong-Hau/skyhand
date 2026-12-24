@@ -151,7 +151,8 @@ _CHARACTER_KEYS = {code for name, code in KEY_NAMES.items() if len(name) == 1}
 _PLAIN = {code: name for name, code in KEY_NAMES.items() if len(name) == 1}
 _PLAIN[ecodes.KEY_SPACE] = " "
 _SHIFTED = str.maketrans("1234567890-=[]\\;'`,./", '!@#$%^&*()_+{}|:"~<>?')
-# After these, what was typed may no longer be there as it was.
+# After these, what is there may not be what was typed: they change it, move the
+# cursor, or bring back older text, even before anything was typed.
 _EDITING_KEYS = {
     ecodes.KEY_BACKSPACE,
     ecodes.KEY_DELETE,
@@ -166,7 +167,9 @@ _EDITING_KEYS = {
     ecodes.KEY_END,
     ecodes.KEY_PAGEUP,
     ecodes.KEY_PAGEDOWN,
+    ecodes.KEY_TAB,  # it completes, or moves on to the next field
 }
+_ALT_TAB = {ecodes.KEY_LEFTALT, ecodes.KEY_TAB}
 _EDITING_WITH_CTRL = {ecodes.KEY_A, ecodes.KEY_V, ecodes.KEY_X, ecodes.KEY_Y, ecodes.KEY_Z}
 # These press the focused button, or open a menu that a plain letter then runs.
 _PRESSING_KEYS = {ecodes.KEY_SPACE, ecodes.KEY_COMPOSE}
@@ -424,7 +427,7 @@ class LiveBridge:
         self._typed: deque[str] = deque()  # by the model
         self._unsent: list[str] = []  # typed by the model since its last Enter
         self._before: list[str] = []  # and before that: Enter may have gone elsewhere
-        self._edited = False  # since: then neither may be what is really there
+        self._edited = False  # by other keys too: then neither may be what is really there
         self._all_selected = False  # by its ctrl+a, and not yet replaced or deleted
         self._message_at = float("-inf")  # when the user last typed a message
         # When the user's latest input ended, or a note of ours: not later than that.
@@ -1031,11 +1034,10 @@ class LiveBridge:
             if codes & {ecodes.KEY_ENTER, ecodes.KEY_KPENTER} and not codes & _SHIFT_KEYS:
                 self._before = _end_of(self._before + self._unsent, _MAX_BEFORE)
                 self._unsent = []
-            elif self._unsent or self._before:
-                chord = codes & _CTRL_KEYS and codes & _EDITING_WITH_CTRL
-                self._edited |= bool(codes & _EDITING_KEYS or chord)
-            else:  # nothing to edit, but this changes what comes next
-                self._edited |= ecodes.KEY_CAPSLOCK in codes
+            elif (codes & _EDITING_KEYS and codes - _SHIFT_KEYS != _ALT_TAB) or (
+                codes & _CTRL_KEYS and codes & _EDITING_WITH_CTRL
+            ):
+                self._edited = True
 
     def _note_selection(self, call: types.FunctionCall) -> None:
         # A click may keep the selection (a toolbar button), so it changes nothing.

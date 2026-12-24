@@ -535,6 +535,14 @@ test("typed text that was edited since is said to be approximate", () => {
   expect(within(sheet()).getByRole("group", { name: "Tham số" }).textContent).toMatch(/không đúng hẳn/);
 });
 
+test("a key after editing keys says so even if nothing was typed, a click does not", () => {
+  const confirm: Confirm = { ...request, name: "press_keys", args: { keys: ["enter"] }, typedEdited: true };
+  const view = show({ armed: true, confirm });
+  expect(sheet().textContent).toMatch(/chữ không hiện ở đây/);
+  view.update({ armed: true, confirm: { ...confirm, id: "c2", name: "click", args: { x: 1, y: 2 } } });
+  expect(sheet().textContent).not.toMatch(/chữ không hiện ở đây/);
+});
+
 test("text from before the last Enter is shown apart, for a click as well", () => {
   show({
     armed: true,

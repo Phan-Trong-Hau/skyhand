@@ -121,9 +121,11 @@ function Request({
                 pieces={typedBefore}
               />
             )}
-            {typedEdited && (
+            {typedEdited && (typed || typedBefore || name === "press_keys") && (
               <div className="w-full py-1 text-[12px] font-medium text-amber-ink">
-                Chữ trên có thể không đúng hẳn: skyhand còn nhấn phím sửa hoặc di chuyển con trỏ.
+                {typed || typedBefore
+                  ? "Chữ trên có thể không đúng hẳn: skyhand còn nhấn phím sửa hoặc di chuyển con trỏ."
+                  : "Ô đang nhập có thể có chữ không hiện ở đây: skyhand đã nhấn phím sửa hoặc di chuyển con trỏ."}
               </div>
             )}
             {Object.keys(args).length === 0 && <div className="text-ink-2">Không có tham số.</div>}

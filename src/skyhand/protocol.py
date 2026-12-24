@@ -39,7 +39,8 @@ def confirm_request(
     False once only the button can approve; see also confirm_voice. typed, left
     out if empty, is what the model has typed since its last Enter, and typed_before
     the end of what it typed before that: Enter may have gone to another window.
-    typed_edited says that keys were pressed since that may have changed them. frame,
+    typed_edited says that it has pressed keys that may have changed them, or may
+    have put other text there. frame,
     for a click or drag, is the number of the page's frame that shows the target,
     counted from 1 on each connection. The click goes ahead only if the screen
     still looks the same there.
@@ -56,7 +57,7 @@ def confirm_request(
         event["typed"] = typed
     if typed_before:
         event["typed_before"] = typed_before
-    if typed_edited and (typed or typed_before):
+    if typed_edited:
         event["typed_edited"] = True
     if frame:
         event["frame"] = frame

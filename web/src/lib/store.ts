@@ -27,7 +27,7 @@ export interface Confirm {
   typed?: string[];
   /** And before that Enter, which may have gone to another window. */
   typedBefore?: string[];
-  /** Whether editing keys pressed since may have changed either. */
+  /** Whether it pressed keys that may have changed either, or put other text there. */
   typedEdited?: boolean;
   /** The screen with the target of a click or drag; null if it could not be kept. */
   picture?: Blob | null;

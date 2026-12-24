@@ -3615,16 +3615,24 @@ async def test_text_pressed_key_by_key_is_shown_as_it_comes_out(bench, chords, t
     assert "typed_edited" not in request
 
 
-@pytest.mark.parametrize(
-    "keys", [["backspace"], ["left"], ["shift", "home"], ["capslock"], ["insert"], ["ctrl", "z"]]
-)
+EDITS = [
+    ["backspace"],
+    ["left"],
+    ["shift", "home"],
+    ["capslock"],
+    ["insert"],
+    ["ctrl", "z"],
+    ["tab"],
+    ["shift", "tab"],
+]
+
+
+@pytest.mark.parametrize("keys", EDITS, ids="+".join)
 async def test_text_is_marked_once_editing_keys_may_have_changed_it(bench, keys):
     session = FakeSession()
     b = bench(session)
     await b.start()
-    if keys != ["capslock"]:
-        await press_all(b, session, keys)  # nothing to edit yet
-    await press_all(b, session, ["l"], ["s"])
+    await press_all(b, session, ["l"], ["s"], ["alt", "tab"])
     assert "typed_edited" not in await request_keys(b, session, "enter")
     await settle_request(b, session, False)
     await press_all(b, session, keys)
@@ -3635,11 +3643,17 @@ async def test_text_is_marked_once_editing_keys_may_have_changed_it(bench, keys)
     assert (request["typed_before"], request["typed_edited"]) == (["ls"], True)
 
 
-async def test_typed_text_after_caps_lock_is_marked(bench):
+@pytest.mark.parametrize("keys", [*EDITS, ["up"]], ids="+".join)
+async def test_text_typed_after_editing_keys_is_marked(bench, keys):
     session = FakeSession()
     b = bench(session)
     await b.start()
-    await press_all(b, session, ["capslock"], ["l"])
+    assert "typed_edited" not in await request_keys(b, session, "enter")
+    await settle_request(b, session, False)
+    await press_all(b, session, keys)  # up: enter now runs a command from the shell's history
+    assert (await request_keys(b, session, "enter"))["typed_edited"] is True
+    await settle_request(b, session, False)
+    await press_all(b, session, ["l"])
     assert (await request_keys(b, session, "enter"))["typed_edited"] is True
 
 

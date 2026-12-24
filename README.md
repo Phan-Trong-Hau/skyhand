@@ -194,6 +194,8 @@ Chế độ Nhanh không được lưu: nó hết khi phiên kết thúc hoặc 
 Với bấm chuột và kéo thả, trang cắt từ hình màn hình ra chỗ sắp bấm và đánh dấu đúng điểm đó (kéo thả thì cả hai đầu); không có
 hình thì không duyệt được. Ngay trước khi bấm, skyhand so cả phần hình bạn đã xem với màn hình lúc đó: nếu có gì khác, nó không bấm.
 Vì vậy cửa sổ skyhand, đồng hồ hay hoạt hình nằm trong phần hình đó cũng làm nó không bấm.
+Con trỏ chuột cũng nằm trong hình: nếu nó đang ở gần chỗ sắp bấm mà bạn đưa đi để bấm nút **Cho phép**, thường skyhand sẽ không bấm và
+phải hỏi lại. Duyệt bằng giọng nói thì không cần động vào chuột.
 
 Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Trang hiện cả chữ mà skyhand đã gõ từ lần
 Enter trước, và riêng phần gõ trước lần đó (tối đa 2.000 ký tự cuối, vì Enter có thể đã vào một cửa sổ khác), để bạn biết thao tác sẽ gửi gì (chữ nhấn từng phím được ghi theo bàn phím kiểu Mỹ, và trang báo khi các phím sửa chữ có thể đã làm nó khác đi; skyhand không biết bạn tự gõ thêm gì hay con trỏ đang ở cửa sổ nào). Không trả lời trong 30
