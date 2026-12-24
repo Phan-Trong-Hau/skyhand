@@ -1,4 +1,7 @@
-/** Every word on the page. Claims must match what the app does: see README.md. */
+/**
+ * Every word on the page, as HTML: Vietnamese inside English text is marked with `lang`.
+ * Claims must match what the app does: see README.md.
+ */
 export type Lang = "vi" | "en";
 
 const vi = {
@@ -50,7 +53,7 @@ const vi = {
     ],
     typed: "Xin chào! Hôm nay",
     more: [
-      ["Không tiện nói thì gõ", "Tắt micro và nhắn cho skyhand như nhắn tin."],
+      ["Gõ chữ cũng được", "Tắt micro và nhắn cho skyhand như nhắn tin."],
       ["Ngắt lời lúc nào cũng được", "Nói chen vào là skyhand ngừng nói để nghe bạn."],
       ["Chỉ xem, không động vào", "Tắt công tắc điều khiển thì skyhand chỉ nhìn và trả lời."],
       ["Xem lại phiên cũ", "Đọc lại lời đã nói và thao tác đã làm. Muốn xoá thì tắt điều khiển trước."],
@@ -62,7 +65,7 @@ const vi = {
     alt: "Hộp hỏi duyệt của skyhand với dữ liệu mẫu: phím enter, câu cần nói “cho phép 7”, nút Từ chối và nút Cho phép.",
     points: [
       ["Đồng ý bằng giọng nói hoặc nút bấm", "Nói “cho phép” kèm mã số đang hiện, hoặc bấm nút. Gõ chữ thì không duyệt được. Sau 30 giây không trả lời, thao tác bị từ chối."],
-      ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ skyhand, hoặc nói “dừng”. Bạn cũng có thể gán một phím tắt của hệ thống, xem phần cài đặt."],
+      ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ skyhand, hoặc nói “dừng” khi micro đang bật. Bạn cũng có thể gán một phím tắt của hệ thống, xem phần cài đặt."],
       ["Không tự làm mãi", "Sau 15 thao tác mà bạn không nói gì, skyhand phải chờ bạn lên tiếng. Hãy đeo tai nghe: tiếng loa lọt vào micro có thể bị tính là lời bạn và đếm lại từ đầu."],
     ],
     asked: {
@@ -109,7 +112,7 @@ const vi = {
     packages: [".deb", "AppImage"],
     follow: "Theo dõi bản phát hành trên GitHub",
     source: "Chạy từ mã nguồn",
-    needs: "Cần uv, npm và Node.js 22.22.2+ hoặc 24.15+.",
+    needs: "Cần Linux, git, make, uv, npm và Node.js 22.22.2+ hoặc 24.15+.",
     steps: [
       ["Tải về và cài", "Bước này không dùng sudo. Các lệnh cần sudo được in ra để bạn đọc rồi tự chạy."],
       ["Cấp quyền chuột và bàn phím", "Chạy các lệnh vừa in ra. Lưu ý: sau đó mọi chương trình trong phiên đăng nhập của bạn đều giả lập được chuột và bàn phím."],
@@ -119,7 +122,7 @@ const vi = {
       ["Gán phím dừng khẩn cấp", "Trong cài đặt phím tắt của COSMIC, thêm một phím tắt chạy lệnh này. Phím đó dừng được cả khi bạn đang ở cửa sổ khác."],
     ],
     key: "Tạo khoá ở Google AI Studio",
-    command: "Lệnh cho bước",
+    command: "lệnh của bước",
     copy: "Chép",
     copied: "Đã chép",
   },
@@ -132,8 +135,8 @@ const vi = {
       ["Có thể bấm nhầm", "AI đoán vị trí từ hình ảnh, nên có lúc bấm sai chỗ hoặc hiểu sai ý bạn."],
       ["Có thể bị chữ trên màn hình lừa", "Một trang web hay email có thể chứa lời xúi AI làm việc bạn không yêu cầu. skyhand giảm được rủi ro này, không loại bỏ được."],
       ["Cần đeo tai nghe", "Micro có thể thu lại giọng của skyhand từ loa. Tiếng vọng đó làm hỏng việc duyệt bằng giọng nói và có thể đặt lại giới hạn 15 thao tác."],
-      ["Ghi đè clipboard", "skyhand gõ chữ bằng cách dán, nên nội dung bạn vừa chép sẽ mất."],
-      ["Lúc mất kết nối", "Khi đang kết nối lại, nói “dừng” không có tác dụng. Hãy dùng STOP hoặc Esc."],
+      ["Ghi đè clipboard", "skyhand gõ chữ bằng cách dán, nên nội dung bạn vừa chép sẽ mất. Đoạn chữ nó gõ vẫn nằm trong clipboard, và trình quản lý clipboard có thể lưu lại."],
+      ["Có lúc nói “dừng” không có tác dụng", "Đó là khi micro tắt hoặc khi đang kết nối lại. Hãy dùng STOP, Esc hoặc phím tắt dừng khẩn cấp."],
       ["Không nối tiếp phiên cũ", "Lịch sử chỉ để đọc. Phiên mới không nhớ phiên trước."],
     ],
   },
@@ -197,7 +200,7 @@ const en: Copy = {
     ],
     typed: "Hello! Today we",
     more: [
-      ["Type when you can't talk", "Turn the microphone off and message skyhand like a chat."],
+      ["Typing works too", "Turn the microphone off and message skyhand like a chat."],
       ["Interrupt at any time", "Talk over skyhand and it stops speaking to listen."],
       ["Look, don't touch", "With the control switch off, skyhand only watches and answers."],
       ["Reread past sessions", "See what was said and done. To delete any of it, turn control off first."],
@@ -206,10 +209,10 @@ const en: Copy = {
   safety: {
     title: "Some actions need your approval",
     text: "For the actions under “Always asks first” below, the program's code makes skyhand ask. Other actions have no such lock.",
-    alt: "skyhand's approval dialog with sample data, in Vietnamese: the enter key, the phrase to say, “cho phép 7”, and buttons to refuse or allow.",
+    alt: "skyhand's approval dialog with sample data, in Vietnamese: the enter key, a phrase to say that ends in the number 7, and buttons to refuse or allow.",
     points: [
-      ["Approve by voice or button", "Say “cho phép” (“allow”) and the number on screen, or press the button. Typing does not approve. No answer within 30 seconds means no."],
-      ["Stop at once", "Press STOP, hit Esc in the skyhand window, or say “stop”. You can also bind a system shortcut; see the install steps."],
+      ["Approve by voice or button", "Say “<span lang='vi'>cho phép</span>” (“allow”) and the number on screen, or press the button. Typing does not approve. No answer within 30 seconds means no."],
+      ["Stop at once", "Press STOP, hit Esc in the skyhand window, or say “stop” while the microphone is on. You can also bind a system shortcut; see the install steps."],
       ["No endless runs", "After 15 actions without a word from you, skyhand has to wait for you. Wear headphones: speaker sound reaching the microphone can count as you speaking and restart the count."],
     ],
     asked: {
@@ -256,17 +259,17 @@ const en: Copy = {
     packages: [".deb", "AppImage"],
     follow: "Watch for releases on GitHub",
     source: "Run from source",
-    needs: "You need uv, npm and Node.js 22.22.2+ or 24.15+.",
+    needs: "You need Linux, git, make, uv, npm and Node.js 22.22.2+ or 24.15+.",
     steps: [
       ["Download and set up", "This step never uses sudo. The commands that need it are printed for you to read and run."],
       ["Allow mouse and keyboard access", "Run the printed commands. Note: after that, every program in your login session can simulate the mouse and keyboard."],
       ["Add an API key", "Create a key in Google AI Studio and put it in the .env file."],
       ["Check and run", "Open the exact link that is printed. Do not share it with anyone."],
-      ["Start a session", "Press “Bắt đầu” (Start), allow the microphone, then share your entire screen. Do not pick a window or a tab, or skyhand will click in the wrong places. When you want it to act, turn on “Cho phép điều khiển” (Allow control)."],
+      ["Start a session", "Press “<span lang='vi'>Bắt đầu</span>” (Start), allow the microphone, then share your entire screen. Do not pick a window or a tab, or skyhand will click in the wrong places. When you want it to act, turn on “<span lang='vi'>Cho phép điều khiển</span>” (Allow control)."],
       ["Bind an emergency stop", "In COSMIC's keyboard shortcut settings, add a shortcut that runs this command. It works even while you are in another window."],
     ],
     key: "Create a key in Google AI Studio",
-    command: "Commands for step",
+    command: "commands for step",
     copy: "Copy",
     copied: "Copied",
   },
@@ -279,8 +282,8 @@ const en: Copy = {
       ["It can click the wrong thing", "The AI judges positions from a picture, so it sometimes misses or misunderstands you."],
       ["On-screen text can mislead it", "A web page or email may contain text that urges the AI to do things you never asked for. skyhand reduces this risk but cannot remove it."],
       ["You need headphones", "The microphone can pick up skyhand's own voice from the speakers. That echo interferes with voice approval and can reset the 15-action limit."],
-      ["It overwrites the clipboard", "skyhand types by pasting, so whatever you last copied is lost."],
-      ["When the connection drops", "While it reconnects, saying “stop” has no effect. Use STOP or Esc."],
+      ["It overwrites the clipboard", "skyhand types by pasting, so whatever you last copied is lost. The text it typed stays in the clipboard, where a clipboard manager may keep it."],
+      ["Saying “stop” does not always work", "It has no effect while the microphone is off or while skyhand is reconnecting. Use STOP, Esc or the emergency stop shortcut."],
       ["Sessions don't carry over", "History is for reading only. A new session does not remember the last one."],
     ],
   },

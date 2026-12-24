@@ -198,8 +198,10 @@ states?.addEventListener("change", ({ target }) => {
   states.querySelector(".word")!.textContent = word;
 });
 
+const announcement = document.querySelector("#copied")!;
 for (const button of document.querySelectorAll<HTMLButtonElement>(".code button")) {
-  const label = button.textContent;
+  const visible = button.querySelector("span")!; // the rest is the step, for screen readers
+  const label = visible.textContent;
   button.hidden = !navigator.clipboard;
   button.addEventListener("click", async () => {
     try {
@@ -207,7 +209,10 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".code button"
     } catch {
       return; // refused: the text can still be selected
     }
-    button.textContent = button.dataset.copied ?? label;
-    setTimeout(() => (button.textContent = label), 2000);
+    visible.textContent = announcement.textContent = button.dataset.copied ?? label;
+    setTimeout(() => {
+      visible.textContent = label;
+      announcement.textContent = "";
+    }, 2000);
   });
 }

@@ -266,7 +266,7 @@ export function renderPage(lang: Lang): string {
                 <h4 class="font-semibold">${title}</h4>
                 <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
                 ${i === 2 ? `<a href="${KEY_PAGE}" class="link mt-2">${t.install.key}${icon("ArrowUpRight", "size-4 shrink-0")}</a>` : ""}
-                ${COMMANDS[i] ? `<div class="code"><pre tabindex="0" role="group" aria-label="${t.install.command} ${i + 1}"><code>${COMMANDS[i]}</code></pre><button type="button" hidden data-copied="${t.install.copied}">${t.install.copy}</button></div>` : ""}
+                ${COMMANDS[i] ? `<div class="code"><pre tabindex="0" role="group" aria-label="${t.install.command} ${i + 1}"><code>${COMMANDS[i]}</code></pre><button type="button" hidden data-copied="${t.install.copied}"><span>${t.install.copy}</span><span class="sr-only"> ${t.install.command} ${i + 1}</span></button></div>` : ""}
               </div>
             </li>`)}
           </ol>
@@ -280,6 +280,7 @@ export function renderPage(lang: Lang): string {
         ${each(t.limits.items, ([title, text]) => `<div class="border-t border-hairline py-5"><dt class="font-semibold">${title}</dt><dd class="mt-1 text-pretty text-[15px] text-ink-2">${text}</dd></div>`)}
       </dl>
     </section>
+    <p id="copied" role="status" class="sr-only"></p>
   </main>
 
   <footer class="mx-auto flex max-w-[1144px] flex-wrap items-start justify-between gap-x-10 gap-y-6 px-5 pb-12 pt-8 text-[14px] text-ink-2 sm:px-8">

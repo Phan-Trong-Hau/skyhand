@@ -89,6 +89,16 @@ describe.each(langs)("the %s page", (lang) => {
     expect(html).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
   });
 
+  it("gives each command box and copy button its own name", () => {
+    const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
+    const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);
+    expect(buttons).toHaveLength(4);
+    expect(boxes).toHaveLength(4);
+    expect(new Set(buttons).size).toBe(4);
+    expect(new Set(boxes).size).toBe(4);
+    expect(html).toContain('id="copied" role="status"');
+  });
+
   it("says plainly what leaves the computer and what is not released", () => {
     expect(html).toContain("Google");
     expect(html).toContain(COPY[lang].install.soon);
@@ -99,6 +109,12 @@ describe.each(langs)("the %s page", (lang) => {
 it("says the same things in both languages", () => {
   expect(shape(COPY.en)).toEqual(shape(COPY.vi));
   expect(JSON.stringify(shape(COPY))).not.toContain("EMPTY");
+});
+
+it("marks the Vietnamese in the English text", () => {
+  const { nav: _, ...copy } = COPY.en;
+  const unmarked = JSON.stringify(copy).replace(/<span lang='vi'>.*?<\/span>/g, "");
+  expect(unmarked).not.toMatch(/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ\u1ea0-\u1ef9]/i);
 });
 
 it("uses the app's colours", () => {
