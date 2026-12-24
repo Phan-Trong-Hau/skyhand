@@ -56,6 +56,15 @@ def armed(value: bool) -> dict:
     return {"type": "armed", "value": value}
 
 
+def text_refused(reason: str) -> dict:
+    """A typed message was not taken as the user's.
+
+    reason is "busy" (an action is running or just ran, or there is no
+    connection to the model) or "echo" (it repeats what the model typed).
+    """
+    return {"type": "text_refused", "reason": reason}
+
+
 def warning(code: str) -> dict:
     """Something went wrong that does not stop the session.
 

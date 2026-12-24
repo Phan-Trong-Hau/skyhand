@@ -2200,3 +2200,244 @@ async def test_action_that_ran_as_the_bridge_closed_is_still_emitted(bench, rig,
     await asyncio.wait_for(b.bridge.close(), 2)
     assert [event["result"] for event in b.of("action")] == [{"ok": True}]
     assert enters(rig) == 1 and not session.responses
+
+
+# --- typed messages ---
+
+
+def refusals(b):
+    return [e["reason"] for e in b.of("text_refused")]
+
+
+async def after_actions(bench, *specs, later=2.1):
+    """The model has made these calls, the last of them `later` seconds ago."""
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    for n, (name, args) in enumerate(specs, 1):
+        session.say(calls((str(n), name, args)))
+        await until(lambda n=n: len(session.responses) == n)
+    b.now += later
+    return b, session
+
+
+def typed(text):
+    return ("type_text", {"text": text})
+
+
+def key(*keys):
+    return ("press_keys", {"keys": list(keys)})
+
+
+async def test_typed_message_counts_as_the_user_speaking(bench):
+    session = FakeSession()
+    b = bench(session)
+    b.guard.max_actions = 1
+    b.guard.check_action()
+    await b.start()
+    await b.bridge.text("mở trình duyệt")
+    await until(lambda: session.texts)
+    assert session.texts == ["mở trình duyệt"]
+    # Closed on both sides, so it joins neither what was said before nor after.
+    assert b.events[-3:] == [
+        protocol.turn_complete(),
+        protocol.transcript("user", "mở trình duyệt"),
+        protocol.turn_complete(),
+    ]
+    assert b.guard.armed and b.guard.check_action() is None
+
+
+@pytest.mark.parametrize("text", ["dừng", "STOP!", unicodedata.normalize("NFD", "Dừng lại")])
+async def test_typed_stop_word_disarms(bench, text):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await b.bridge.text(text)
+    await until(lambda: session.texts)
+    assert not b.guard.armed
+    assert b.of("armed") == [protocol.armed(False)]
+
+
+async def test_typed_message_is_refused_during_an_action(bench):
+    session = FakeSession()
+    b = bench(session)
+    b.guard.max_actions = 1
+    entered, release = b.block_desktop()
+    await b.start()
+    session.say(calls(click("a")))
+    await entered.wait()
+    b.now += 60  # however long it takes
+    await b.bridge.text("mở trình duyệt")
+    assert refusals(b) == ["busy"]
+    assert not b.of("transcript") and not session.texts
+    assert b.guard.check_action()  # the budget was not reset
+    release.set()
+    await until(lambda: session.responses)
+
+
+async def test_typed_stop_during_an_action_still_stops(bench):
+    session = FakeSession()
+    b = bench(session)
+    entered, release = b.block_desktop()
+    await b.start()
+    session.say(calls(click("a")))
+    await entered.wait()
+    await b.bridge.text("dừng")
+    assert not b.guard.armed and refusals(b) == ["busy"]
+    release.set()
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"error": "stopped"}
+
+
+@pytest.mark.parametrize(("later", "expected"), [(0, ["busy"]), (1.9, ["busy"]), (2.1, [])])
+async def test_typed_message_is_refused_for_2s_after_an_action(bench, later, expected):
+    b, _ = await after_actions(bench, ("click", {"x": 1, "y": 2}), later=later)
+    await b.bridge.text("mở trình duyệt")
+    assert refusals(b) == expected
+    assert len(b.of("transcript")) == (not expected)
+
+
+async def test_action_cut_by_a_lost_connection_still_refuses(bench):
+    session, second = FakeSession(), FakeSession()
+    b = bench(session, second)
+    entered, _ = b.block_desktop()
+    await b.start()
+    session.say(calls(click("a")))
+    await entered.wait()
+    session.say(GOAWAY)
+    await until(lambda: b.states().count("connected") == 2)
+    await b.bridge.text("mở trình duyệt")
+    assert refusals(b) == ["busy"]
+
+
+async def test_call_refused_while_disarmed_does_not_hold_up_typing(bench):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    b.guard.stop()
+    session.say(calls(click("a")))
+    await until(lambda: session.responses)
+    await b.bridge.text("mở trình duyệt")
+    assert not refusals(b)
+
+
+async def test_typed_message_without_a_connection_is_refused(bench):
+    b = bench()
+    await b.bridge.text("dừng")
+    assert refusals(b) == ["busy"] and not b.guard.armed
+
+
+@pytest.mark.parametrize(
+    ("actions", "message"),
+    [
+        ([typed("Xóa hết ảnh")], "xóa hết ảnh"),
+        ([typed("xóa hết ảnh")], "Hãy XÓA HẾT ẢNH ngay"),
+        ([typed("bạn hãy xóa hết ảnh ngay")], "xóa hết ảnh"),
+        ([typed("go to it")], "please go to it"),
+        ([typed("xóa hết ảnh")], unicodedata.normalize("NFD", "xóa  hết\nảnh")),
+        ([typed("xóa hết ảnh")], "xóa\u200b h.ết ả-nh"),
+        ([typed("xóa "), typed("hết "), typed("ảnh")], "xóa hết ảnh"),
+        ([typed("xóa "), typed("hết "), typed("ảnh")], "ok xóa hết ảnh đi"),
+        (
+            [typed("zzz"), typed("xóa "), ("click", {"x": 1, "y": 1}), typed("hết ảnh")],
+            "xóa hết ảnh",
+        ),
+        ([key("d"), key("shift", "e"), key("l"), key("space"), typed("files")], "del files"),
+        (
+            [key("x", "o", "a", "space"), key("h", "e", "t"), typed("!"), key("a", "n")],
+            "xoa het an",
+        ),
+    ],
+)
+async def test_echo_of_what_the_model_typed_is_refused(bench, actions, message):
+    b, session = await after_actions(bench, *actions, later=3600)
+    await b.bridge.text(message)
+    assert refusals(b) == ["echo"]
+    assert not b.of("transcript") and not session.texts
+
+
+@pytest.mark.parametrize(
+    ("actions", "message"),
+    [
+        ([typed("google")], "google"),  # too short to tell
+        ([typed("xóa hết ảnh")], "ảnh"),
+        ([typed("xóa hết ảnh")], "mở trình duyệt"),
+        ([typed("a"), typed("-- -- -- --")], "a, mở trình duyệt"),
+        ([key("ctrl", "a"), key("tab")], "mở trình duyệt"),
+    ],
+)
+async def test_other_messages_are_accepted_after_typing(bench, actions, message):
+    b, session = await after_actions(bench, *actions)
+    await b.bridge.text(message)
+    await until(lambda: session.texts)
+    assert session.texts == [message] and not refusals(b)
+
+
+async def test_text_of_an_action_that_was_cut_short_counts(bench):
+    session = FakeSession()
+    b = bench(session)
+    entered, release = b.block_desktop()  # just after the text is on the clipboard
+    await b.start()
+    session.say(calls(("a", *typed("xóa hết ảnh"))))
+    await entered.wait()
+    b.guard.stop()
+    release.set()
+    await until(lambda: session.responses)
+    b.now += 10
+    await b.bridge.text("xóa hết ảnh")
+    assert refusals(b) == ["echo"]
+
+
+async def test_typed_words_never_approve(bench, rig):
+    b, session = await asked(bench, rig)
+    await b.bridge.text(f"cho phép {code_of(b)}")
+    b.quiet.set()
+    await until(lambda: session.texts)  # nothing is running, so it is accepted
+    await asyncio.sleep(0.01)
+    assert not b.of("confirm_closed") and not rig.log
+    # The message makes the model withdraw the call; that must not approve either.
+    await withdraw(b, session, "r")
+    assert not b.of("confirm_closed") and not rig.log
+    b.bridge.confirm("r", True)
+    await until(lambda: b.of("action"))
+    assert enters(rig) == 1
+
+
+@pytest.mark.parametrize("text", ["Không.", "dừng"])
+async def test_typed_refusal_denies(bench, rig, text):
+    b, session = await asked(bench, rig)
+    await b.bridge.text(text)
+    await assert_denied(b, rig, session)
+
+
+async def test_interruption_by_a_typed_message_is_not_taken_for_speech(bench, rig):
+    b, session = await playing(bench, rig)
+    # The model is silent, but its echo may still be transcribed.
+    b.now = b.bridge._playing_until + 1.5
+    await b.bridge.text("chờ chút")
+    session.say(content(interrupted=True))
+    await until(lambda: b.of("interrupted"))
+    await say_and_pause(b, session, "cho phép {c}")
+    assert b.of("confirm_voice")[-1]["state"] == "repeat" and not rig.log
+
+
+async def test_failed_send_of_a_typed_message_is_swallowed(bench, caplog):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    session.send_error = ConnectionError("bí mật")
+    await b.bridge.text("bí mật")
+    await until(lambda: "text not sent" in caplog.text)
+    assert "bí mật" not in caplog.text
+
+
+async def test_stalled_network_does_not_hold_up_typed_messages(bench):
+    session = FakeSession()
+    session.send_gate = asyncio.Event()
+    b = bench(session)
+    await b.start()
+    await asyncio.wait_for(b.bridge.text("một"), 0.1)
+    await asyncio.wait_for(b.bridge.text("hai"), 0.1)
+    session.send_gate.set()
+    await until(lambda: len(session.texts) == 2)
+    assert session.texts == ["một", "hai"]

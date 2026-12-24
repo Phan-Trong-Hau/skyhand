@@ -22,12 +22,18 @@ export type ServerEvent =
     }
   /** "off": only the button can approve now; "repeat": the phrase was ignored, as the model was audible. */
   | { type: "confirm_voice"; id: string; state: "off" | "repeat" }
-  | { type: "confirm_closed"; id: string; allowed: boolean };
+  | { type: "confirm_closed"; id: string; allowed: boolean }
+  /** "busy": the model is or was just acting, or is not connected; "echo": it repeats what the model typed. */
+  | { type: "text_refused"; reason: "busy" | "echo" }
+  /** "history": this session is no longer being saved. */
+  | { type: "warning"; code: "history" };
 
 export type ClientMessage =
   | { type: "arm" }
   | { type: "stop" }
-  | { type: "confirm"; id: string; allow: boolean };
+  | { type: "confirm"; id: string; allow: boolean }
+  /** 1 to 2000 characters. */
+  | { type: "text"; text: string };
 
 export const AUDIO_TAG = 1;
 export const FRAME_TAG = 2;
@@ -60,6 +66,8 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     typeof e.voice === "boolean",
   confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
+  text_refused: (e) => e.reason === "busy" || e.reason === "echo",
+  warning: (e) => e.code === "history",
 };
 
 /** A server event, or null for anything malformed or unknown. */

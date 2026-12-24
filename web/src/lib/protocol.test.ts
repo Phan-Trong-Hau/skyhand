@@ -21,6 +21,9 @@ describe("parseEvent", () => {
     { type: "confirm_voice", id: "1", state: "off" },
     { type: "confirm_voice", id: "1", state: "repeat" },
     { type: "confirm_closed", id: "1", allowed: false },
+    { type: "text_refused", reason: "busy" },
+    { type: "text_refused", reason: "echo" },
+    { type: "warning", code: "history" },
   ];
   it.each(valid)("accepts $type", (event) => {
     expect(parseEvent(JSON.stringify(event))).toEqual(event);
@@ -46,6 +49,11 @@ describe("parseEvent", () => {
     '{"type":"confirm_voice","id":"1","state":"on"}',
     '{"type":"confirm_voice","state":"off"}',
     '{"type":"confirm_closed","id":"1"}',
+    '{"type":"text_refused"}',
+    '{"type":"text_refused","reason":"other"}',
+    '{"type":"warning"}',
+    '{"type":"warning","code":"other"}',
+    '{"type":"warning","warning":"text"}',
   ])("rejects %s", (data) => {
     expect(parseEvent(data)).toBeNull();
   });

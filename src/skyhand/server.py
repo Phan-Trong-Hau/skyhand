@@ -29,6 +29,8 @@ log = logging.getLogger(__name__)
 
 MAX_MESSAGE = 1 << 20
 _MAX_CONTROL = 4096  # characters; control messages are tiny
+_MAX_TYPED = 2000  # characters in a message the user types
+_MAX_TYPED_JSON = 12 * _MAX_TYPED + 100  # each may be escaped as \ud83d\ude00
 _MAX_AUDIO = 32_000  # bytes: one second of 16 kHz PCM; the page sends ~40 ms
 _JPEG_MAGIC = b"\xff\xd8\xff"
 _AUDIO_TAG, _FRAME_TAG = 1, 2
@@ -166,7 +168,9 @@ async def _receive_from(
         elif text is not None:
             if _size(text) > MAX_MESSAGE:
                 return _TOO_BIG
-            _handle_control(text, client, bridge, guard, runner)
+            typed = _handle_control(text, client, bridge, guard, runner)
+            if typed is not None:
+                await bridge.text(typed)
     return _INTERNAL_ERROR
 
 
@@ -181,18 +185,35 @@ async def _handle_media(data: bytes, bridge: LiveBridge) -> None:
         await bridge.frame(payload)
 
 
+def _is_typed_message(value: object) -> bool:
+    if not isinstance(value, str) or len(value) > _MAX_TYPED or not value.strip():
+        return False
+    try:
+        value.encode()
+    except UnicodeEncodeError:  # a lone surrogate, which cannot be sent on
+        return False
+    return True
+
+
 def _handle_control(
     text: str, client: _Client, bridge: LiveBridge, guard: Guard, runner: asyncio.Task
-) -> None:
-    if len(text) > _MAX_CONTROL:
-        return
+) -> str | None:
+    """Act on a control message, or return the message the user typed."""
+    if len(text) > _MAX_TYPED_JSON:
+        return None
     try:
         message = json.loads(text)
     except (ValueError, RecursionError):
-        return
+        return None
     if not isinstance(message, dict):
-        return
+        return None
     kind, fields = message.get("type"), set(message)
+    if kind == "text":
+        if fields == {"type", "text"} and _is_typed_message(message["text"]):
+            return message["text"]
+        return None
+    if len(text) > _MAX_CONTROL:
+        return None
     if kind == "stop":  # always honoured: it only takes control away
         guard.stop()
         client.push(protocol.armed(guard.armed))
@@ -207,6 +228,7 @@ def _handle_control(
         and isinstance(message["allow"], bool)
     ):
         bridge.confirm(message["id"], message["allow"])
+    return None
 
 
 async def _run_bridge(bridge: LiveBridge, client: _Client, guard: Guard) -> None:

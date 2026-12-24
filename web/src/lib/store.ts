@@ -73,7 +73,9 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
     case "failed":
       return { ...initialState, warning: ev.warning };
     case "warning":
-      return { ...state, warning: ev.warning };
+      return "code" in ev ? state : { ...state, warning: ev.warning }; // the server's has no UI yet
+    case "text_refused":
+      return state;
     case "ended":
       return { ...state, phase: "ended", detail: ev.detail, armed: false, confirm: null };
     case "status":

@@ -128,6 +128,11 @@ describe("session", () => {
     expect(state.lines).toHaveLength(1);
   });
 
+  it("leaves the state alone for events that have no UI yet", () => {
+    const before = run([say("user", "a"), { type: "warning", warning: "cũ" }]);
+    expect(run([{ type: "warning", code: "history" }, { type: "text_refused", reason: "busy" }], before)).toBe(before);
+  });
+
   it("starts afresh", () => {
     const state = run([say("user", "a"), { type: "starting" }]);
     expect(state).toEqual({ ...initialState, phase: "starting" });

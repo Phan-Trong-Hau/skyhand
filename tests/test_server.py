@@ -33,7 +33,7 @@ MIB = 1 << 20
 class FakeBridge:
     def __init__(self, emit):
         self.emit = emit
-        self.chunks, self.frames, self.confirms = [], [], []
+        self.chunks, self.frames, self.confirms, self.texts = [], [], [], []
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
         self.done = asyncio.Event()
@@ -53,6 +53,9 @@ class FakeBridge:
 
     def confirm(self, id, allow):
         self.confirms.append((id, allow))
+
+    async def text(self, value):
+        self.texts.append(value)
 
     async def close(self):
         self.closed = True
@@ -285,6 +288,15 @@ def test_confirm_routed(app_rig, client):
         assert app_rig.bridge.confirms == [("c1", True), ("c2", False)]
 
 
+@pytest.mark.parametrize("value", ["mở", " a\n", "x" * 2000, "ở" * 2000, "\U0001f600" * 2000])
+@pytest.mark.parametrize("ascii", [True, False])
+def test_typed_message_routed(app_rig, client, value, ascii):
+    with ws(client) as sock:
+        sock.send_text(json.dumps({"type": "text", "text": value}, ensure_ascii=ascii))
+        sync(sock)
+        assert app_rig.bridge.texts == [value]
+
+
 @pytest.mark.parametrize(
     "text",
     [
@@ -308,7 +320,17 @@ def test_confirm_routed(app_rig, client):
         '{"type":"confirm","id":"c","allow":"true"}',
         '{"type":"confirm","id":"c","allow":1}',
         '{"type":"confirm","id":"c","allow":true,"x":1}',
+        '{"type":"text"}',
+        '{"type":"text","text":""}',
+        '{"type":"text","text":" \\n"}',
+        '{"type":"text","text":1}',
+        '{"type":"text","text":null}',
+        '{"type":"text","text":["a"]}',
+        '{"type":"text","text":"a","x":1}',
+        '{"type":"text","text":"\\ud800"}',
+        json.dumps({"type": "text", "text": "x" * 2001}),
         "[" * 4000,
+        "[" * 20_000,
         "[" * 500_000,
         '{"type":"arm"}' + " " * 5000,
     ],
@@ -318,7 +340,7 @@ def test_bad_text_ignored(app_rig, client, text):
         sock.send_text(text)
         sync(sock)  # the first reply is to the stop, so nothing answered the text
         assert not app_rig.guard.armed
-        assert app_rig.bridge.confirms == []
+        assert app_rig.bridge.confirms == [] and app_rig.bridge.texts == []
 
 
 def test_arm_stop_roundtrip(app_rig, client):
