@@ -4,6 +4,7 @@
   "private": true,
   "version": "0.1.0",
   "description": "Voice control of the Linux desktop",
+  "license": "MIT",
   "homepage": "https://github.com/Phan-Trong-Hau/skyhand",
   "main": "dist/main.js",
   "desktopName": "io.github.phan_trong_hau.skyhand.desktop",

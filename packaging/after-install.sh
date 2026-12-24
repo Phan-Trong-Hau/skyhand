@@ -5,6 +5,10 @@
 
 app=/opt/skyhand
 
+in_chroot() {
+    command -v ischroot >/dev/null && ischroot
+}
+
 ln -sf "$app/skyhand" /usr/bin/skyhand
 
 # Without user namespaces the sandbox needs its setuid helper.
@@ -20,7 +24,7 @@ if apparmor_status --enabled >/dev/null 2>&1; then
     profile=/etc/apparmor.d/skyhand
     if apparmor_parser --skip-kernel-load --debug "$app/resources/apparmor-profile" >/dev/null 2>&1; then
         cp -f "$app/resources/apparmor-profile" "$profile"
-        if ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
+        if ! in_chroot; then
             apparmor_parser --replace --write-cache --skip-read-cache "$profile" || true
         fi
     fi
@@ -28,6 +32,10 @@ fi
 
 if command -v update-desktop-database >/dev/null; then
     update-desktop-database /usr/share/applications || true
+fi
+
+if in_chroot; then
+    exit 0 # /dev and the kernel belong to the host
 fi
 
 # Apply the udev rule now, so that no restart is needed.

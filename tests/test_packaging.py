@@ -1,9 +1,14 @@
 """The packages' own files, the check run on a built package, and the frozen server."""
 
+import gzip
 import importlib.util
+import os
 import re
+import shutil
+import stat
 import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -29,6 +34,69 @@ def test_package_scripts_parse(name):
     text = (ROOT / "packaging" / name).read_text()
     assert not re.search(r"\$\{", text)
     subprocess.run(["bash", "-n"], input=text, text=True, check=True)
+
+
+def remove(tmp_path, action="remove", other_rule=None):
+    """Run after-remove.sh on a pretend system; returns its output, uinput and the calls."""
+    system = tmp_path / "system"
+    for name in ("dev", "usr/bin", "etc/udev/rules.d", "run/udev/static_node-tags/uaccess"):
+        (system / name).mkdir(parents=True)
+    uinput = system / "dev/uinput"
+    uinput.touch()
+    uinput.chmod(0o600)
+    if shutil.which("setfacl"):  # as the uaccess tag does
+        subprocess.run(["setfacl", "-m", "u:12345:rw", uinput], check=False)
+    uinput.chmod(0o660)
+    (system / "run/udev/static_node-tags/uaccess/uinput").symlink_to("/dev/uinput")
+    if other_rule:
+        (system / "etc/udev/rules.d/60-skyhand-uinput.rules").write_text(other_rule + "\n")
+    stubs = tmp_path / "stubs"
+    stubs.mkdir()
+    for name in ("udevadm", "apparmor_status", "apparmor_parser"):
+        (stubs / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{tmp_path}/calls"\n')
+        (stubs / name).chmod(0o755)
+    text = (ROOT / "packaging" / "after-remove.sh").read_text()
+    text = re.sub(r"(?<![\w.])/(dev/uinput|usr|etc|run|opt)\b", rf"{system}/\1", text)
+    done = subprocess.run(
+        ["bash", "-s", action],
+        input=text,
+        text=True,
+        capture_output=True,
+        check=True,
+        env={"PATH": f"{stubs}:{os.environ['PATH']}"},
+    )
+    calls = tmp_path / "calls"
+    return done.stdout, uinput, calls.read_text() if calls.exists() else ""
+
+
+def test_removing_the_package_takes_the_access_back(tmp_path):
+    output, uinput, calls = remove(tmp_path)
+    assert stat.S_IMODE(uinput.stat().st_mode) == 0o600
+    if shutil.which("getfacl"):
+        acl = subprocess.run(
+            ["getfacl", "-pE", uinput], capture_output=True, text=True, check=True
+        ).stdout
+        assert "user:12345" not in acl or "mask::---" in acl
+    assert not (tmp_path / "system/run/udev/static_node-tags/uaccess/uinput").is_symlink()
+    assert "udevadm control --reload" in calls and "udevadm trigger" in calls
+    assert "restart" in output.lower()  # programs that hold it open keep it
+
+
+def test_removing_the_package_respects_another_rule(tmp_path):
+    output, uinput, calls = remove(tmp_path, other_rule=RULE)
+    assert stat.S_IMODE(uinput.stat().st_mode) == 0o660
+    assert "60-skyhand-uinput.rules" in output
+    assert "udevadm trigger" in calls
+
+
+def test_a_rule_that_is_commented_out_does_not_count(tmp_path):
+    _, uinput, _ = remove(tmp_path, other_rule="# " + RULE)
+    assert stat.S_IMODE(uinput.stat().st_mode) == 0o600
+
+
+def test_an_upgrade_leaves_the_access_alone(tmp_path):
+    output, uinput, calls = remove(tmp_path, action="upgrade")
+    assert stat.S_IMODE(uinput.stat().st_mode) == 0o660 and output == calls == ""
 
 
 # --- the frozen server ---
@@ -91,3 +159,45 @@ def test_a_clean_package_passes(tmp_path):
     (tmp_path / "app.asar").write_bytes(b"GEMINI_API_KEY AIza")
     (tmp_path / "gone").symlink_to("nowhere")
     assert check.leaks(tmp_path, ["my-odd-secret", ""]) == []
+
+
+def test_leaks_inside_compressed_files_are_found(tmp_path):
+    with zipfile.ZipFile(tmp_path / "base_library.zip", "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("module.pyc", b"\0" * 5000 + KEY.encode())
+    (tmp_path / "changelog.gz").write_bytes(gzip.compress(b"\0" * 5000 + KEY.encode()))
+    assert len(check.leaks(tmp_path, [])) == 2
+
+
+def test_module_constants_are_searched():
+    code = compile(f"def f():\n    return {KEY!r}", "module", "exec")
+    assert check.module_leaks({"a": code, "b": compile("x = 1", "b", "exec")}, []) == [
+        "module a: holds a key"
+    ]
+
+
+FUSES = "\n".join(f"  {name} is {state}" for name, state in check.FUSES.items())
+
+
+def test_fuses_are_compared():
+    assert check.fuse_problems(FUSES) == []
+    assert (
+        len(check.fuse_problems(FUSES.replace("RunAsNode is Disabled", "RunAsNode is Enabled")))
+        == 1
+    )
+    assert len(check.fuse_problems("")) == len(check.FUSES)
+
+
+@pytest.mark.parametrize("without_input", [False, True])
+def test_a_machine_without_uinput_fails_unless_told_so(monkeypatch, tmp_path, without_input):
+    """The stand-in server always answers; only the check's own rule is at stake."""
+    monkeypatch.setattr(check, "UINPUT", str(tmp_path / "missing"))
+    started = []
+    monkeypatch.setattr(check, "_serve", lambda command: started.append(command))
+    server = tmp_path / "skyhand"
+    if without_input:
+        check.smoke(server, without_input=True)
+        assert started == [[server, "--without-input"]]
+    else:
+        with pytest.raises(check.Failed, match="missing"):
+            check.smoke(server)
+        assert started == []

@@ -24,8 +24,14 @@ sudo apt install ./dist/packages/skyhand_0.1.0_amd64.deb
 ```
 
 Gói tự cài `wl-clipboard` và luật udev cho uinput. **Lưu ý:** từ đó *mọi* chương trình trong phiên
-đăng nhập của bạn đều giả lập được chuột và bàn phím, không riêng skyhand. Gỡ bằng
-`sudo apt remove skyhand`; API key và lịch sử của bạn vẫn còn.
+đăng nhập của bạn đều giả lập được chuột và bàn phím, không riêng skyhand.
+
+Gỡ bằng `sudo apt remove skyhand`, rồi **khởi động lại máy**: gói thu lại quyền dùng uinput, nhưng chương
+trình nào đã mở nó thì vẫn giữ quyền tới khi tắt. Nếu bạn (hoặc gói khác, như Steam) có luật udev riêng cho
+uinput thì quyền vẫn còn; lệnh gỡ in ra file luật đó. Hai thư mục còn lại trong thư mục cá nhân, xóa tay nếu muốn:
+
+- `~/.config/skyhand`: API key và dữ liệu của cửa sổ ứng dụng;
+- `~/.local/share/skyhand`: lịch sử phiên.
 
 ### AppImage
 
@@ -241,8 +247,9 @@ make app      # chạy ứng dụng desktop từ mã nguồn
 make package  # dựng .deb và AppImage vào dist/packages, rồi kiểm tra chúng
 ```
 
-`make package` cần `make setup` trước. Bước kiểm tra chạy máy chủ trong gói vài giây (không bật điều
-khiển) và tìm `.env`, API key, lịch sử lọt vào gói.
+`make package` cần `make setup` trước. Bước kiểm tra mở cả hai gói, tìm `.env`, API key, lịch sử lọt
+vào, và chạy máy chủ trong gói vài giây (không bật điều khiển). Máy không có `/dev/uinput` thì bước này báo lỗi;
+khi đó dùng `make package CHECK_FLAGS=--without-input`.
 
 Kiểm tra lỗ hổng trong thư viện:
 

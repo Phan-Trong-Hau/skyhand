@@ -52,9 +52,10 @@ package: web desktop/node_modules
 	cd desktop && npm run build && npm run package
 	$(MAKE) check-package
 
-# Runs the packaged server for a moment, without control of the desktop.
-check-package:
-	uv run python packaging/check.py dist/packages/linux-unpacked
+# Runs the packaged server for a moment, without control of the desktop. Where there
+# is no /dev/uinput: make package CHECK_FLAGS=--without-input
+check-package: desktop/node_modules
+	uv run --group package python packaging/check.py $(CHECK_FLAGS) dist/packages
 
 doctor:
 	uv run python scripts/doctor.py
