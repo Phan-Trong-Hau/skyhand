@@ -130,6 +130,18 @@ after-install.sh}`, `Makefile` (`app`, `package`), `.github/workflows/ci.yml`, `
 - [ ] Unit-test scoring with fakes. Running it for real is the user's call.
   Commit `test(eval): measure how often tasks succeed`.
 
+### Task 10: Landing page
+**Files:** `site/` (static, own `package.json`, Vite + Tailwind), tests; `ci.yml` builds it.
+- [ ] Vietnamese with an English switch: hero, what it does, how to install (`.deb`,
+  AppImage, API key), safety and approval, privacy (screen and voice go to Google; the free
+  tier uses them to improve products), known limits.
+- [ ] Claims only what the finished app does; no invented numbers, users or reviews; own name
+  and artwork, not Apple's or OpenAI's.
+- [ ] Screenshots come from the app with made-up data, never from the user's screen.
+- [ ] Light and dark, responsive, keyboard accessible, reduced motion respected; initial JS
+  under 60 KB gzipped, no third-party requests.
+- [ ] Not deployed: publishing is the user's decision. Commit `feat(site): landing page`.
+
 ### Finish
 Whole-branch review on the strongest model, security review of the diff, one fix wave,
 package and try the app here, open a PR. Merge only when the user says so.
