@@ -348,6 +348,17 @@ describe("media", () => {
     expect(state(client).warning).toBeNull();
   });
 
+  it("waits as long for the warning when frames are offered faster", async () => {
+    encoder.encode.mockRejectedValue(new Error("boom"));
+    const client = await live();
+    socket().receive({ type: "armed", value: true });
+    for (let i = 0; i < 45; i++) await chunk(); // under 2 s of failures
+    expect(encoder.encode.mock.calls.length).toBeGreaterThan(3);
+    expect(state(client).warning).toBeNull();
+    for (let i = 0; i < 15; i++) await chunk();
+    expect(state(client).warning).toContain("hình màn hình");
+  });
+
   it("counts only failures in a row", async () => {
     const client = await live();
     for (let i = 0; i < 6; i++) {

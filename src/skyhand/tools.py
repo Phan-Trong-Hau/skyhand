@@ -1,6 +1,6 @@
 """The tools offered to the model, and the gate every call goes through."""
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from .input import Aborted, Desktop, key_code
 from .safety import Guard
@@ -155,8 +155,17 @@ _TOOLS = {
 }
 
 
-async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Guard) -> dict:
-    """Run one model tool call and return the response to send back."""
+async def dispatch(
+    name: str,
+    args: Mapping | None,
+    desktop: Desktop,
+    guard: Guard,
+    acted: Callable[[], None] = lambda: None,
+) -> dict:
+    """Run one model tool call and return the response to send back.
+
+    `acted` is called once the whole input has been sent, before the settle.
+    """
     if not isinstance(name, str) or name not in _TOOLS:
         return {"error": f"unknown tool: {name!r}"}
     validate, method = _TOOLS[name]
@@ -178,6 +187,7 @@ async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Gua
             return guard.generation != generation or not guard.armed
 
         await getattr(desktop, method)(**kwargs, abort=abort)
+        acted()
         await desktop.sleep(SETTLE[name])  # so the next frame shows the result
         if abort():
             raise Aborted

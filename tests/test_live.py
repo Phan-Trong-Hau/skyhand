@@ -14,6 +14,7 @@ from skyhand import live, protocol
 from skyhand.config import Settings
 from skyhand.live import SYSTEM_INSTRUCTION, LiveBridge, build_config, gemini_connect
 from skyhand.safety import Guard
+from skyhand.tools import SETTLE
 
 
 class FakeSession:
@@ -467,10 +468,77 @@ async def test_refused_action_does_not_wait_for_a_frame(bench):
     assert b.frame_waits == 0
 
 
-async def test_call_cancelled_while_waiting_for_a_frame_gets_nothing(bench):
+async def interrupt_or_cancel(b, session, how):
+    seen = session.received
+    session.say(cancellation("a") if how == "cancellation" else content(interrupted=True))
+    await until(lambda: session.received > seen)
+
+
+@pytest.mark.parametrize("how", ["cancellation", "interrupted"])
+async def test_action_withdrawn_while_waiting_for_a_frame_is_still_reported(bench, how):
     b, session = await moved(bench)
-    session.say(cancellation("a"))
-    await until(lambda: session.received == 2)
+    await interrupt_or_cancel(b, session, how)
+    b.frame_timeout.set()
+    await until(lambda: session.texts)
+    assert session.responses == []  # the model no longer awaits one
+    text = "[skyhand] The move call you cancelled has run. Do not repeat it; "
+    assert session.texts == [text + "look at the screen and continue."]
+    assert b.of("action")[0]["result"] == {"ok": True}
+
+
+@pytest.mark.parametrize("how", ["cancellation", "interrupted"])
+async def test_approved_call_withdrawn_while_waiting_for_a_frame_is_reported(bench, rig, how):
+    session = FakeSession()
+    b = bench(session)
+    b.frame_timeout.clear()
+    await b.start()
+    session.say(calls(("a", "press_keys", {"keys": ["enter"]})))
+    await until(lambda: b.of("confirm_request"))
+    b.bridge.confirm("a", True)
+    await until(lambda: b.frame_waits)
+    await interrupt_or_cancel(b, session, how)
+    b.frame_timeout.set()
+    await until(lambda: session.texts)
+    assert session.responses == []
+    assert "approved the press_keys call you cancelled, and it has run" in session.texts[0]
+    assert enters(rig) == 1
+
+
+@pytest.mark.parametrize("how", ["cancellation", "interrupted"])
+async def test_action_withdrawn_while_settling_is_still_reported(bench, rig, how):
+    session = FakeSession()
+    b = bench(session)
+    settling = asyncio.Event()
+
+    async def sleep(seconds):
+        if seconds == SETTLE["move"]:  # the input has been sent
+            settling.set()
+            await asyncio.Event().wait()
+
+    rig.desktop.sleep = sleep
+    await b.start()
+    session.say(calls(move("a")))
+    await settling.wait()
+    await interrupt_or_cancel(b, session, how)
+    await until(lambda: session.texts)
+    assert session.responses == []
+    assert "The move call you cancelled has run" in session.texts[0]
+    assert b.of("action")[0]["result"] == {"ok": True}
+
+
+async def test_stop_while_waiting_for_a_frame_still_answers(bench):
+    b, session = await moved(bench)
+    b.guard.stop()
+    b.frame_timeout.set()
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}  # it had already run
+
+
+@pytest.mark.parametrize("how", ["cancellation", "interrupted"])
+async def test_nothing_is_said_about_a_withdrawn_call_after_stop(bench, how):
+    b, session = await moved(bench)
+    await interrupt_or_cancel(b, session, how)
+    b.guard.stop()  # a message now would set the model going again
     b.frame_timeout.set()
     await until(lambda: b.of("action"))
     await asyncio.sleep(0.01)

@@ -25,7 +25,7 @@ const MAX_MESSAGE = 1 << 20;
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // past the server's 15 s teardown
 const TRY_LATER = 1013;
 const TOKEN_KEY = "skyhand-token";
-const MAX_FRAME_FAILURES = 3;
+const FRAME_FAILURE_MS = 2000; // of nothing but failures before saying so
 
 const NO_TOKEN = "Thiếu mã truy cập. Hãy mở đúng link skyhand in ra.";
 const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.";
@@ -57,7 +57,7 @@ class Run {
   level = 0; // of the microphone
   lastFrame = -Infinity;
   encoding = false;
-  frameFailures = 0; // in a row
+  failingSince: number | null = null; // the first of the frame failures in a row
   private readonly cleanups: (() => void)[] = [];
 
   /** Run it on dispose, or at once if that has already happened. */
@@ -252,8 +252,9 @@ export class SkyhandClient {
   /** Say so if the model has stopped seeing the screen. */
   private countFrame(run: Run, ok: boolean): void {
     if (run.dead) return;
-    run.frameFailures = ok ? 0 : run.frameFailures + 1;
-    if (run.frameFailures === MAX_FRAME_FAILURES) {
+    const now = performance.now();
+    run.failingSince = ok ? null : (run.failingSince ?? now);
+    if (run.failingSince !== null && now - run.failingSince >= FRAME_FAILURE_MS) {
       this.apply({ type: "warning", warning: NO_FRAMES });
     } else if (ok && this.snapshot.state.warning === NO_FRAMES) {
       this.apply({ type: "warning", warning: null });

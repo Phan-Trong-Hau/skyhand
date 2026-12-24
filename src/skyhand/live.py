@@ -1,6 +1,7 @@
 """Bridge between the browser's media, one Gemini Live session and the tools."""
 
 import asyncio
+import functools
 import logging
 import re
 import secrets
@@ -206,6 +207,7 @@ class _Link:
         self.awaited: types.FunctionCall | None = None
         self.unapproved = False  # the running call may not be dispatched yet
         self.unanswered = False  # and the user has not said or clicked anything
+        self.acted = False  # the running call's input has all been sent
         self.tasks: set[asyncio.Task] = set()
 
     def spawn(self, coroutine) -> asyncio.Task:
@@ -648,24 +650,29 @@ class LiveBridge:
                 await self._respond(link, [(call, _STOPPED)])
                 continue
             link.unapproved = link.unanswered = _is_risky(call.name, call.args, self._guard)
+            link.acted = False
             started = self._clock()
             child = asyncio.create_task(self._perform(link, call, generation))
             link.running, link.awaited = (call, child), call
             # wait() leaves the child to _drop if this worker is cancelled.
             await asyncio.wait([child])
-            wanted = link.awaited  # None if the model withdrew it before it ended
+            if not child.cancelled():
+                result = child.result()
+            else:  # cut during the settle, the action has still happened
+                result = {"ok": True} if link.acted else link.cancelled_result()
             # The model should see what the action did before it hears that it ran.
-            if not child.cancelled() and "ok" in child.result():
+            if "ok" in result:
                 await self._see_result(link)
             awaited, link.running, link.awaited = link.awaited, None, None
-            result = link.cancelled_result() if child.cancelled() else child.result()
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
                 await self._respond(link, [(awaited, result)])
-            elif not (wanted or child.cancelled() or link.unapproved) and self._still_allowed(
-                generation
+            # Withdrawn, but it ran: unreported, the model might do it again.
+            elif (link.acted or not (child.cancelled() or link.unapproved)) and (
+                self._still_allowed(generation)
             ):
-                await self._tell(link, call, result)
+                risky = _is_risky(call.name, call.args, self._guard)
+                await self._tell(link, call, result, risky)
 
     async def _see_result(self, link: _Link) -> None:
         """Send the next frame at once and wait for it, but not for long."""
@@ -692,7 +699,8 @@ class LiveBridge:
             if not self._still_allowed(generation):
                 return _DENIED
             link.unapproved = False
-        return await dispatch(call.name, call.args, self._desktop, self._guard)
+        acted = functools.partial(setattr, link, "acted", True)
+        return await dispatch(call.name, call.args, self._desktop, self._guard, acted)
 
     async def _unless_stopped(self, awaitable, generation: int) -> None:
         """Wait for it, but no longer than control stays allowed."""
@@ -755,7 +763,9 @@ class LiveBridge:
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
             log.warning("tool response not sent: %s", type(exc).__name__)
 
-    async def _tell(self, link: _Link, call: types.FunctionCall, result: dict) -> None:
+    async def _tell(
+        self, link: _Link, call: types.FunctionCall, result: dict, approved: bool
+    ) -> None:
         """Report a call that ran although the model had withdrawn it."""
         # Sent as the user's text, so nothing the model wrote may be in it.
         name = call.name if call.name in _TOOL_NAMES else "tool"
@@ -763,7 +773,10 @@ class LiveBridge:
             outcome = "failed. Look at the screen and decide how to continue."
         else:
             outcome = "has run. Do not repeat it; look at the screen and continue."
-        text = f"[skyhand] The user approved the {name} call you cancelled, and it {outcome}"
+        if approved:
+            text = f"[skyhand] The user approved the {name} call you cancelled, and it {outcome}"
+        else:
+            text = f"[skyhand] The {name} call you cancelled {outcome}"
         try:
             await link.session.send_realtime_input(text=text)
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
