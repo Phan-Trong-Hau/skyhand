@@ -5,7 +5,7 @@ Có thể cài như một ứng dụng (`.deb`, AppImage) hoặc chạy từ mã
 skyhand gửi tiếng micro và hình màn hình (tối đa 1 khung/giây, thêm một khung ngay sau mỗi thao tác) tới Gemini Live;
 chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 
-> **Dữ liệu rời khỏi máy.** Giọng nói và toàn bộ hình màn hình được gửi tới Google. Với gói
+> **Dữ liệu rời khỏi máy.** Giọng nói, tin nhắn bạn gõ và toàn bộ hình màn hình được gửi tới Google. Với gói
 > miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi chia sẻ màn hình, hãy
 > đóng trình quản lý mật khẩu, file `.env` và các cuộc trò chuyện riêng tư.
 
@@ -119,6 +119,17 @@ không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc ph�
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
 - Sau 15 thao tác mà bạn không nói gì, skyhand bị chặn cho tới khi bạn nói tiếp.
+
+### Gõ thay vì nói
+
+Khi phiên đang chạy, gõ vào ô **Tin nhắn** rồi nhấn Enter để ra lệnh mà không cần nói. Nút **Chỉ gõ chữ** bắt đầu
+phiên không dùng micro; máy không có micro hoặc bạn không cho phép micro thì vẫn gõ được.
+
+- Tin đã gõ **không bao giờ duyệt** thao tác rủi ro, kể cả khi đúng mã: chỉ giọng nói hoặc nút
+  **Cho phép** mới duyệt được. Khi đang có yêu cầu duyệt, tin được nhận sẽ từ chối yêu cầu đó.
+- Gõ "dừng" hoặc "stop" cũng tắt điều khiển.
+- Tin bị từ chối nếu gửi trong lúc skyhand đang thao tác (và 2 giây sau đó), hoặc nếu trùng với chữ
+  skyhand vừa gõ: như vậy model không tự gửi tin thay bạn được.
 
 ### Chạy như dịch vụ (tùy chọn)
 
@@ -247,6 +258,9 @@ make lint test build
 make app      # chạy ứng dụng desktop từ mã nguồn
 make package  # dựng .deb và AppImage vào dist/packages, rồi kiểm tra chúng
 ```
+
+`make app` không đọc `.env` của repo: như bản đã cài, ứng dụng dùng `~/.config/skyhand/.env` và hỏi
+API key ở lần đầu.
 
 `make package` cần `make setup` trước. Bước kiểm tra mở cả hai gói, tìm `.env`, API key, lịch sử lọt
 vào, và chạy máy chủ trong gói vài giây (không bật điều khiển). Máy không có `/dev/uinput` thì bước này báo lỗi;
