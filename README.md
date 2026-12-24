@@ -94,7 +94,8 @@ giây là từ chối. Có hai cách duyệt:
 
 1. **Bằng giọng nói** (nên dùng, vì không làm mất focus của cửa sổ đích): nói đúng
    "**cho phép 7**" hoặc "**đồng ý 7**" (thay 7 bằng mã đang hiện) rồi im lặng khoảng 1,5
-   giây. Nói "**không**" hoặc "**từ chối**" để từ chối. Lời nói trong lúc model đang phát
+   giây. Nói "**không**" hoặc "**từ chối**" để từ chối; nói sang chuyện khác cũng có thể đóng
+   yêu cầu. Lời nói trong lúc model đang phát
    tiếng (và 1 giây sau đó) không duyệt được: trang sẽ nhắc bạn nói lại hoặc bấm nút. Nếu chính
    model nói ra "cho phép" hoặc "đồng ý", yêu cầu đang mở chỉ còn duyệt được bằng nút và trang
    bỏ câu cần nói. Đọc sai mã 2 lần thì cả phiên chỉ còn duyệt được bằng nút.
@@ -131,9 +132,13 @@ Mở một trình soạn văn bản trống, đặt cạnh cửa sổ skyhand sa
 vẫn đang được chọn. Bật điều khiển, nói "Nhấn phím Enter", rồi nói "cho phép <mã>". Con trỏ
 phải xuống dòng.
 
-**Điểm chưa kiểm chứng:** nếu Gemini hủy lệnh đang chờ ngay khi bạn bắt đầu nói (bảng duyệt
-biến mất và thao tác bị từ chối), thì **duyệt bằng giọng nói sẽ không dùng được, chỉ còn
-nút**.
+Gemini hủy lệnh đang chờ ngay khi nghe bạn nói; skyhand vẫn giữ yêu cầu duyệt để đọc hết câu
+trả lời. Để kiểm tra với Gemini thật mà không động tới chuột, phím hay màn hình (dùng giọng
+tổng hợp, tốn một ít hạn mức API):
+
+```sh
+uv run python scripts/probe_approval.py
+```
 
 ## Rủi ro còn lại
 

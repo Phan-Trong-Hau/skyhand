@@ -23,7 +23,7 @@ class FakeSession:
         self.turns: asyncio.Queue = asyncio.Queue()
         for turn in turns:
             self.turns.put_nowait(turn)
-        self.audio, self.video, self.responses = [], [], []
+        self.audio, self.video, self.responses, self.texts = [], [], [], []
         self.received = 0
         self.send_error = None
         self.send_gate: asyncio.Event | None = None
@@ -39,7 +39,7 @@ class FakeSession:
             self.received += 1
             yield message
 
-    async def send_realtime_input(self, audio=None, video=None):
+    async def send_realtime_input(self, audio=None, video=None, text=None):
         if self.send_gate:
             await self.send_gate.wait()
         if self.send_error:
@@ -48,6 +48,8 @@ class FakeSession:
             self.audio.append(audio)
         if video:
             self.video.append(video)
+        if text:
+            self.texts.append(text)
 
     async def send_tool_response(self, function_responses):
         if self.send_error:
@@ -132,6 +134,7 @@ class Bench:
         self.events, self.sleeps = [], []
         self.now = 100.0
         self.expire = False
+        self.expired = asyncio.Event()  # set to end a running 30 s timeout
         self.quiet = asyncio.Event()  # set to let the user's pause elapse
         self.countdown = asyncio.Event()  # clear to hold the 3 s delay
         self.countdown.set()
@@ -152,7 +155,7 @@ class Bench:
         if seconds != 1.5:  # the pause in speech is not part of any assertion
             self.sleeps.append(seconds)
         if seconds == 30 and not self.expire:
-            await asyncio.Event().wait()
+            await self.expired.wait()
         if seconds == 1.5:
             await self.quiet.wait()
         if seconds == 3:
@@ -1029,12 +1032,6 @@ async def test_stop_denies(bench, rig, how):
     await assert_denied(b, rig, session)
 
 
-async def test_withdrawn_call_is_denied(bench, rig):
-    b, session = await asked(bench, rig)
-    session.say(cancellation("r"))
-    await assert_denied(b, rig, session, responded=False)
-
-
 async def test_reconnect_denies(bench, rig):
     b, session = await asked(bench, rig)
     session.say(GOAWAY)
@@ -1113,7 +1110,8 @@ async def test_repeated_cancel_still_closes_the_confirmation(bench, rig, again):
         b.events.append(event)
 
     b.bridge._emit_to = emit
-    session.say(cancellation("r"))
+    b.bridge.confirm("r", False)
+    b.bridge._link.cancel_calls()  # an interruption just after the answer
     await closing.wait()
     session.say(again)
     for _ in range(20):
@@ -1247,6 +1245,183 @@ async def test_interruption_by_the_answer_does_not_deny(bench, rig):
     await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: session.responses)
     assert [(r.id, r.response) for r in session.responses] == [("r", {"ok": True})]
+
+
+# --- the model withdraws the call when it hears the answer begin ---
+
+
+async def withdrawn(bench, rig):
+    """The user starts to speak: what the real API sends, long before the transcript."""
+    b, session = await asked(bench, rig)
+    await withdraw(b, session, "r")
+    return b, session
+
+
+async def withdraw(b, session, id):
+    seen = len(b.of("turn_complete"))
+    session.say(cancellation(id), content(interrupted=True), content(turn_complete=True))
+    await until(lambda: len(b.of("turn_complete")) == seen + 1)
+    await asyncio.sleep(0.005)
+
+
+def enter(id):
+    return (id, "press_keys", {"keys": ["enter"]})
+
+
+def enters(rig):
+    return rig.log.count((ecodes.EV_KEY, ecodes.KEY_ENTER, 1))
+
+
+async def test_voice_approval_survives_models_cancellation(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    assert not b.of("confirm_closed") and not rig.log
+    # The transcript comes with the same call again, under a new id.
+    session.say(heard(f"cho phép {code_of(b)}"), calls(enter("r2")))
+    await until(lambda: b.of("transcript"))
+    await asyncio.sleep(0.005)
+    assert not rig.log  # the call coming back approves nothing
+    b.quiet.set()
+    await until(lambda: session.responses)
+    await asyncio.sleep(0.01)
+    assert enters(rig) == 1
+    assert [(r.id, r.response) for r in session.responses] == [("r2", {"ok": True})]
+    assert b.of("confirm_closed") == [protocol.confirm_closed("r", True)]
+    assert len(b.of("confirm_request")) == 1 and [a["id"] for a in b.of("action")] == ["r"]
+    assert not session.texts
+
+
+async def test_model_is_told_when_a_withdrawn_call_ran(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.texts)
+    await asyncio.sleep(0.01)
+    assert enters(rig) == 1 and not session.responses
+    assert len(session.texts) == 1
+    assert "press_keys" in session.texts[0] and "has run" in session.texts[0]
+
+
+async def test_model_is_told_when_a_withdrawn_call_failed(bench, rig, monkeypatch):
+    async def broken(*_args):
+        return {"error": "text the model wrote"}
+
+    monkeypatch.setattr(live, "dispatch", broken)
+    b, session = await withdrawn(bench, rig)
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.texts)
+    assert "failed" in session.texts[0] and "text the model wrote" not in session.texts[0]
+
+
+async def test_model_is_not_told_to_continue_after_stop(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    entered, release = b.block_desktop()
+    await say_and_pause(b, session, "cho phép {c}")
+    await asyncio.wait_for(entered.wait(), 2)
+    b.guard.stop()
+    release.set()
+    await until(lambda: b.of("action"))
+    await asyncio.sleep(0.01)
+    assert b.of("action")[0]["result"] == {"error": "stopped"} and not session.texts
+
+
+async def test_button_approves_a_withdrawn_call(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    b.bridge.confirm("r", True)
+    await until(lambda: session.texts)
+    assert enters(rig) == 1 and 3 in b.sleeps
+
+
+@pytest.mark.parametrize("reissued", [False, True])
+@pytest.mark.parametrize("how", ["wrong_code", "no", "stop_word", "stop", "timeout", "button"])
+async def test_withdrawn_call_is_still_refused(bench, rig, how, reissued):
+    b, session = await withdrawn(bench, rig)
+    if reissued:
+        session.say(calls(enter("r2")))
+        await asyncio.sleep(0.005)
+    if how == "stop":
+        b.guard.stop()
+    elif how == "timeout":
+        b.expired.set()
+    elif how == "button":
+        b.bridge.confirm("r", False)
+    else:
+        words = {"wrong_code": "cho phép {wrong}", "no": "không", "stop_word": "dừng"}
+        await say_and_pause(b, session, words[how])
+    await assert_denied(b, rig, session, responded=reissued)
+    await say_and_pause(b, session, "cho phép {c}")  # too late
+    assert not rig.log and not session.texts and len(b.of("confirm_request")) == 1
+
+
+@pytest.mark.parametrize("phrase", ["mở tab mới", "cho phép", "cho phép {c} đâu", "a " * 60])
+async def test_other_words_close_a_withdrawn_request(bench, rig, phrase):
+    b, session = await withdrawn(bench, rig)
+    session.say(calls(move("next")))  # what the user asked for instead
+    await say_and_pause(b, session, phrase)
+    await until(lambda: session.responses)
+    assert b.of("confirm_closed") == [protocol.confirm_closed("r", False)]
+    assert [(r.id, r.response) for r in session.responses] == [("next", {"ok": True})]
+    assert not pressed(rig) and not session.texts
+
+
+async def test_other_words_keep_a_reissued_request_open(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    session.say(calls(enter("r2")))
+    await say_and_pause(b, session, "được rồi")
+    assert not b.of("confirm_closed") and not rig.log
+
+
+async def test_reissued_call_may_be_withdrawn_again(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    session.say(calls(enter("r2")))
+    await withdraw(b, session, "r2")
+    session.say(calls(enter("r3")))
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.responses)
+    assert enters(rig) == 1 and [r.id for r in session.responses] == ["r3"]
+
+
+async def test_call_reissued_while_the_approved_one_runs(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    entered, release = b.block_desktop()
+    await say_and_pause(b, session, "cho phép {c}")
+    await asyncio.wait_for(entered.wait(), 2)
+    session.say(calls(enter("r2")))
+    await until(lambda: b.bridge._link.awaited)
+    release.set()
+    await until(lambda: session.responses)
+    await asyncio.sleep(0.01)
+    assert enters(rig) == 1 and [r.id for r in session.responses] == ["r2"]
+    assert len(b.of("confirm_request")) == 1 and not session.texts
+
+
+@pytest.mark.parametrize("late", [False, True])
+async def test_another_identical_call_needs_its_own_approval(bench, rig, late):
+    b, session = await withdrawn(bench, rig)
+    if not late:
+        session.say(calls(enter("r2"), enter("r3")))
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.texts or session.responses)
+    if late:
+        session.say(calls(enter("r3")))
+    await until(lambda: len(b.of("confirm_request")) == 2)
+    await asyncio.sleep(0.01)
+    assert enters(rig) == 1 and code_of(b) != b.of("confirm_request")[0]["code"]
+
+
+async def test_different_call_does_not_take_over_the_approval(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    session.say(calls(("r2", "press_keys", {"keys": ["delete"]})))
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: len(b.of("confirm_request")) == 2)
+    await asyncio.sleep(0.01)
+    assert enters(rig) == 1 and not session.responses
+    assert (ecodes.EV_KEY, ecodes.KEY_DELETE, 1) not in rig.log
+
+
+async def test_reconnect_denies_a_withdrawn_call(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    session.say(GOAWAY)
+    await assert_denied(b, rig, session, responded=False)
+    assert not session.texts
 
 
 # --- button approval waits 3 s ---

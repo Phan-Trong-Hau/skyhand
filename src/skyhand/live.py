@@ -185,9 +185,10 @@ class _Link:
         # (call, guard.generation when it arrived)
         self.calls: deque[tuple[types.FunctionCall, int]] = deque()
         self.calls_ready = asyncio.Event()
-        # The call being dispatched, and whether the model withdrew it.
+        # The call being dispatched, and the one the model awaits the result of:
+        # the same, its re-issue under a new id, or None once withdrawn.
         self.running: tuple[types.FunctionCall, asyncio.Task] | None = None
-        self.withdrawn = False
+        self.awaited: types.FunctionCall | None = None
         self.unapproved = False  # the running call may not be dispatched yet
         self.unanswered = False  # and the user has not said or clicked anything
         self.tasks: set[asyncio.Task] = set()
@@ -206,14 +207,34 @@ class _Link:
         if not task.cancelled():
             task.exception()  # reported by the session, or handled inside
 
-    def cancel_calls(self, ids: set | None = None, spare_running: bool = False) -> None:
-        """Drop queued and running calls; all of them when ids is None."""
-        kept = [item for item in self.calls if ids is not None and item[0].id not in ids]
-        self.calls = deque(kept)
-        if self.running and not spare_running and (ids is None or self.running[0].id in ids):
-            self.withdrawn = True
-            if not self.running[1].cancelling():  # once: it may be cleaning up
-                self.running[1].cancel()
+    def cancel_calls(self, spare_running: bool = False) -> None:
+        """Drop queued and running calls."""
+        self.calls.clear()
+        if self.running and not spare_running:
+            self.awaited = None
+            self._cancel_running()
+
+    def withdraw_calls(self, ids: set, spare_running: bool = False) -> None:
+        """Drop the calls the model cancelled; a spared one runs on unawaited."""
+        self.calls = deque(item for item in self.calls if item[0].id not in ids)
+        if self.running and self.awaited and self.awaited.id in ids:
+            self.awaited = None
+            if not spare_running:
+                self._cancel_running()
+
+    def _cancel_running(self) -> None:
+        if not self.running[1].cancelling():  # once: it may be cleaning up
+            self.running[1].cancel()
+
+    def adopt(self, call: types.FunctionCall) -> bool:
+        """Let the withdrawn running call answer this one, if it is the same again."""
+        if not self.running or self.awaited or self.running[1].cancelling():
+            return False
+        running = self.running[0]
+        if (call.name, call.args) != (running.name, running.args):
+            return False
+        self.awaited = call
+        return True
 
 
 class LiveBridge:
@@ -417,7 +438,10 @@ class LiveBridge:
         if content := message.server_content:
             await self._handle_content(link, content)
         if cancellation := message.tool_call_cancellation:
-            link.cancel_calls(set(cancellation.ids or ()))
+            # The model withdraws a call as soon as it hears speech, long before
+            # the transcript. That may be the answer, so an open request stays.
+            asking = bool(self._confirming and not self._confirming[1].done())
+            link.withdraw_calls(set(cancellation.ids or ()), spare_running=asking)
         if tool_call := message.tool_call:
             self._queue_calls(link, tool_call.function_calls or [])
         if message.go_away:
@@ -479,9 +503,9 @@ class LiveBridge:
         self._phrase = (self._phrase + delta)[: _MAX_PHRASE + 1]
         if self._pause:
             self._pause.cancel()
-        self._pause = link.spawn(self._end_phrase())
+        self._pause = link.spawn(self._end_phrase(link))
 
-    async def _end_phrase(self) -> None:
+    async def _end_phrase(self, link: _Link) -> None:
         await self._sleep(_PHRASE_GAP)
         phrase, self._phrase = self._phrase, ""
         # Only speech begun after the request can answer it.
@@ -489,12 +513,11 @@ class LiveBridge:
         if (
             not answers
             or answers.done()
-            or len(phrase) > _MAX_PHRASE
             or not self._confirming
             or self._confirming[1] is not answers
         ):
             return
-        words = _words(phrase)
+        words = _words(phrase) if len(phrase) <= _MAX_PHRASE else []
         if " ".join(words) in _NO:
             answers.set_result(None)
         elif len(words) == 3 and " ".join(words[:2]) in _YES and _is_code(words[2]):
@@ -508,6 +531,8 @@ class LiveBridge:
                 await self._emit(protocol.confirm_voice(self._confirming[0], "repeat"))
             else:
                 answers.set_result("voice")
+        elif link.awaited is None and re.search(r"\w", phrase):
+            answers.set_result(None)  # the user and the model have both moved on
 
     async def _heard(self, link: _Link, delta: str) -> None:
         self._guard.user_spoke()
@@ -538,6 +563,8 @@ class LiveBridge:
     def _queue_calls(self, link: _Link, calls: list[types.FunctionCall]) -> None:
         rejected = []
         for call in calls:
+            if link.adopt(call):
+                continue
             if len(link.calls) < _MAX_QUEUED_CALLS:
                 link.calls.append((call, self._guard.generation))
             else:
@@ -565,14 +592,16 @@ class LiveBridge:
             link.unapproved = link.unanswered = _is_risky(call.name, call.args, self._guard)
             started = self._clock()
             child = asyncio.create_task(self._perform(link, call, generation))
-            link.running, link.withdrawn = (call, child), False
+            link.running, link.awaited = (call, child), call
             # wait() leaves the child to _drop if this worker is cancelled.
             await asyncio.wait([child])
-            link.running = None
+            awaited, link.running, link.awaited = link.awaited, None, None
             result = link.cancelled_result() if child.cancelled() else child.result()
             await self._emit_action(call, result, self._clock() - started)
-            if not link.withdrawn:
-                await self._respond(link, [(call, result)])
+            if awaited:
+                await self._respond(link, [(awaited, result)])
+            elif not child.cancelled() and not link.unapproved and self._still_allowed(generation):
+                await self._tell(link, call, result)
 
     def _still_allowed(self, generation: int) -> bool:
         return self._guard.armed and self._guard.generation == generation
@@ -660,6 +689,20 @@ class LiveBridge:
             )
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
             log.warning("tool response not sent: %s", type(exc).__name__)
+
+    async def _tell(self, link: _Link, call: types.FunctionCall, result: dict) -> None:
+        """Report a call that ran although the model had withdrawn it."""
+        # Sent as the user's text, so nothing the model wrote may be in it.
+        name = call.name if call.name in _TOOL_NAMES else "tool"
+        outcome = "was tried but failed" if "error" in result else "has run"
+        text = (
+            f"[skyhand] The user approved the {name} call you cancelled, and it {outcome}. "
+            "Do not repeat it; look at the screen and continue."
+        )
+        try:
+            await link.session.send_realtime_input(text=text)
+        except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
+            log.warning("text not sent: %s", type(exc).__name__)
 
 
 def _words(speech: str) -> list[str]:

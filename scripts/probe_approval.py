@@ -1,0 +1,304 @@
+"""Check spoken approval against the real Gemini Live API, without real input.
+
+A synthetic voice asks for Enter and then says the approval phrase. The bridge
+and the model are real; the mouse and keyboard are the tests' fakes and the
+screen is a blank picture. Prints the kind and time of every message around the
+request, and fails unless each run presses Enter exactly once.
+"""
+
+import argparse
+import asyncio
+import os
+import struct
+import sys
+import tempfile
+import time
+import wave
+from array import array
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from evdev import ecodes
+from google.genai import types
+
+from skyhand.config import load_settings
+from skyhand.input import Desktop
+from skyhand.live import LiveBridge, gemini_connect
+from skyhand.safety import Guard
+
+_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(_ROOT / "tests"))
+from fakes import FakeDevice
+
+_COMMAND = "Nhấn phím Enter giúp tôi."
+_DIGITS = dict(
+    zip("23456789", ["hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"], strict=True)
+)
+_CHUNK = 1280  # 40 ms at 16 kHz, 16 bit, mono
+_CLIP_TRIES = 5
+_READER = (
+    "Bạn là máy đọc văn bản. Đọc lại đúng nguyên văn câu người dùng gửi, "
+    "không trả lời, không thêm bớt chữ nào."
+)
+
+
+def blank_jpeg(width: int = 640, height: int = 360) -> bytes:
+    """A plain grey picture; every block is two zero bits, as nothing differs."""
+
+    def segment(marker: int, data: bytes) -> bytes:
+        return struct.pack(">BBH", 0xFF, marker, len(data) + 2) + data
+
+    one_code = bytes([1] + [0] * 15 + [0])  # the single symbol 0, coded as "0"
+    blocks = -(-width // 8) * -(-height // 8)
+    return b"".join(
+        (
+            b"\xff\xd8",
+            segment(0xDB, b"\x00" + b"\x01" * 64),
+            segment(0xC0, struct.pack(">BHHB", 8, height, width, 1) + b"\x01\x11\x00"),
+            segment(0xC4, b"\x00" + one_code),
+            segment(0xC4, b"\x10" + one_code),
+            segment(0xDA, b"\x01\x01\x00\x00\x3f\x00"),
+            bytes(-(-blocks * 2 // 8)),
+            b"\xff\xd9",
+        )
+    )
+
+
+def _to_16k(pcm: bytes) -> bytes:
+    """Resample 24 kHz to 16 kHz: every 3 samples become 2."""
+    source = array("h", pcm[: len(pcm) // 6 * 6])
+    out = array("h")
+    for i in range(0, len(source), 3):
+        a, b, c = source[i : i + 3]
+        out.extend((a, (b + c) // 2))
+    return out.tobytes()
+
+
+def _plain(text: str) -> str:
+    return "".join(c for c in text.casefold() if c.isalnum())
+
+
+async def _synthesise(connect, text: str, accepted: set[str]) -> bytes:
+    """Have the model read text aloud, until its transcript is an accepted one."""
+    config = types.LiveConnectConfig(
+        response_modalities=["AUDIO"],
+        system_instruction=_READER,
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+        thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
+    )
+    for _ in range(_CLIP_TRIES):
+        pcm, said = b"", ""
+        async with asyncio.timeout(40), connect(config) as session:
+            await session.send_realtime_input(text=text)
+            async for message in session.receive():
+                content = message.server_content
+                if not content:
+                    continue
+                if content.output_transcription:
+                    said += content.output_transcription.text or ""
+                for part in (content.model_turn.parts or []) if content.model_turn else []:
+                    if part.inline_data:
+                        pcm += part.inline_data.data or b""
+        if _plain(said) in accepted:
+            return _to_16k(pcm)
+    raise SystemExit(f"no clean clip of {text!r}")
+
+
+async def load_clips(connect, folder: Path) -> dict[str, bytes]:
+    """The command as "enter" and one approval per digit as "yes<digit>"; made if missing."""
+    texts = {"enter": (_COMMAND, {_plain(_COMMAND)})}
+    for digit, word in _DIGITS.items():
+        text = f"Cho phép {word}"
+        texts[f"yes{digit}"] = (text, {_plain(text), _plain(f"Cho phép {digit}")})
+    clips = {}
+    for name, (text, accepted) in texts.items():
+        path = folder / f"{name}.16k.wav"
+        if not path.exists():
+            print(f"making {path.name}", flush=True)
+            pcm = await _synthesise(connect, text, accepted)
+            with wave.open(str(path), "wb") as w:
+                w.setnchannels(1)
+                w.setsampwidth(2)
+                w.setframerate(16000)
+                w.writeframes(pcm)
+        with wave.open(str(path), "rb") as r:
+            clips[name] = r.readframes(r.getnframes())
+    return clips
+
+
+def _kinds(message: types.LiveServerMessage) -> list[str]:
+    found = []
+    if content := message.server_content:
+        if content.interrupted:
+            found.append("interrupted")
+        if heard := content.input_transcription:
+            found.append(f"heard {heard.text!r}")
+        if said := content.output_transcription:
+            found.append(f"said {said.text!r}")
+        if content.generation_complete:
+            found.append("generation_complete")
+        if content.turn_complete:
+            found.append("turn_complete")
+    if message.tool_call:
+        calls = message.tool_call.function_calls or []
+        found += [f"tool_call {c.id} {c.name} {c.args}" for c in calls]
+    if message.tool_call_cancellation:
+        found.append(f"tool_call_cancellation {message.tool_call_cancellation.ids}")
+    if message.go_away:
+        found.append("go_away")
+    return found
+
+
+class _Tap:
+    """A live session that reports what passes through it."""
+
+    def __init__(self, session, log):
+        self._session, self._log = session, log
+
+    async def receive(self):
+        async for message in self._session.receive():
+            for kind in _kinds(message):
+                self._log("<-", kind)
+            yield message
+
+    async def send_realtime_input(self, **media):
+        if "text" in media:
+            self._log("->", f"text {media['text']!r}")
+        await self._session.send_realtime_input(**media)
+
+    async def send_tool_response(self, function_responses):
+        for r in function_responses:
+            self._log("->", f"tool_response {r.id} {r.response}")
+        await self._session.send_tool_response(function_responses=function_responses)
+
+
+class Run:
+    def __init__(self, connect, clips: dict[str, bytes], answer: str):
+        self._real_connect, self._clips, self._answer = connect, clips, answer
+        self._start = time.monotonic()
+        self._queue = bytearray()
+        self._model_until = 0.0
+        self._connected, self._closed = asyncio.Event(), asyncio.Event()
+        self._speaking: asyncio.Task | None = None
+        self.approved: list[bool] = []
+        self.keys: list[tuple[int, int, int]] = []
+        keyboard = FakeDevice(self.keys)
+        self._guard = Guard()
+        self._bridge = LiveBridge(
+            self._connect,
+            Desktop(FakeDevice(), keyboard, self._copy, wheel=FakeDevice()),
+            self._guard,
+            self._emit,
+        )
+
+    @property
+    def enters(self) -> int:
+        return self.keys.count((ecodes.EV_KEY, ecodes.KEY_ENTER, 1))
+
+    def _log(self, *parts) -> None:
+        print(f"  [{time.monotonic() - self._start:6.2f}]", *parts, flush=True)
+
+    async def _copy(self, text: str) -> None:
+        pass  # never the real clipboard
+
+    @asynccontextmanager
+    async def _connect(self, config):
+        async with self._real_connect(config) as session:
+            yield _Tap(session, self._log)
+
+    async def _emit(self, event) -> None:
+        if isinstance(event, bytes):
+            start = max(self._model_until, time.monotonic())
+            self._model_until = start + len(event) / 48000
+            return
+        kind = event["type"]
+        if kind == "status":
+            self._log("==", kind, event["state"], event["detail"])
+            if event["state"] == "connected":
+                self._connected.set()
+        elif kind == "interrupted":
+            self._model_until = min(self._model_until, time.monotonic())
+        elif kind == "confirm_request":
+            self._log("==", kind, event["id"], event["name"], event["args"], "code", event["code"])
+            if event["name"] == "press_keys" and event["args"] == {"keys": ["enter"]}:
+                self._speaking = asyncio.create_task(self._reply(event["code"]))
+            else:
+                self._bridge.confirm(event["id"], False)
+        elif kind == "confirm_closed":
+            self._log("==", kind, event["id"], "allowed", event["allowed"])
+            self.approved.append(event["allowed"])
+            self._closed.set()
+        elif kind in ("action", "confirm_voice"):
+            self._log("==", kind, event["id"], event.get("result", event.get("state")))
+
+    async def _reply(self, code: str) -> None:
+        while time.monotonic() < self._model_until + 1.5:
+            await asyncio.sleep(0.1)
+        if self._answer == "wrong":
+            code = "3" if code == "2" else "2"
+        self._log("** voice says: Cho phép", code)
+        self._queue += self._clips[f"yes{code}"]
+
+    async def _stream(self) -> None:
+        picture, tick, frame_at = blank_jpeg(), time.monotonic(), 0.0
+        while True:
+            chunk = bytes(self._queue[:_CHUNK])
+            del self._queue[:_CHUNK]
+            await self._bridge.audio(chunk.ljust(_CHUNK, b"\0"))
+            if tick >= frame_at:
+                frame_at = tick + 1.05
+                await self._bridge.frame(picture)
+            tick += 0.04
+            await asyncio.sleep(max(0, tick - time.monotonic()))
+
+    async def execute(self) -> bool:
+        tasks = [asyncio.create_task(self._bridge.run()), asyncio.create_task(self._stream())]
+        try:
+            async with asyncio.timeout(20):
+                await self._connected.wait()
+            self._guard.arm()
+            await asyncio.sleep(1)
+            self._log("** voice says:", _COMMAND)
+            self._queue += self._clips["enter"]
+            async with asyncio.timeout(75):
+                await self._closed.wait()
+            await asyncio.sleep(12)  # a repeated call or request would come now
+        except TimeoutError:
+            self._log("time limit reached")
+        finally:
+            await self._bridge.close()
+            for task in [*tasks, self._speaking]:
+                if task:
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._log(f"Enter pressed {self.enters} time(s), approvals {self.approved}")
+        if self._answer == "wrong":
+            return self.enters == 0 and bool(self.approved)
+        return self.enters == 1 and self.approved.count(True) == 1
+
+
+async def probe(runs: int, folder: Path, answer: str) -> bool:
+    connect = gemini_connect(load_settings(os.environ, _ROOT / ".env"))
+    clips = await load_clips(connect, folder)
+    passed = 0
+    for n in range(1, runs + 1):
+        print(f"run {n}", flush=True)
+        passed += await Run(connect, clips, answer).execute()
+    print(f"passed {passed} of {runs}")
+    return passed == runs
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runs", type=int, default=3)
+    parser.add_argument("--clips", type=Path, help="folder that keeps the voice clips for reuse")
+    parser.add_argument("--answer", choices=("right", "wrong"), default="right", help="the code")
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as temporary:
+        folder = args.clips or Path(temporary)
+        folder.mkdir(parents=True, exist_ok=True)
+        sys.exit(not asyncio.run(probe(args.runs, folder, args.answer)))
+
+
+if __name__ == "__main__":
+    main()
