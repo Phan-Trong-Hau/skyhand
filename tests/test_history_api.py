@@ -1,0 +1,337 @@
+"""The history API, and what a live session records."""
+
+import asyncio
+import sqlite3
+import threading
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+from test_server import BASE, KEY, ORIGIN, TOKEN, FakeBridge, headers, sync, ws
+
+from skyhand import protocol, server
+from skyhand.config import Settings, history_path
+from skyhand.history import History
+from skyhand.safety import Guard
+
+WARNING = {"type": "warning", "code": "history"}
+
+
+@pytest.fixture
+def path(tmp_path):
+    return tmp_path / "skyhand" / "history.db"
+
+
+@pytest.fixture
+def history(path):
+    history = History(path)
+    yield history
+    history.close()
+
+
+class Rig:
+    def __init__(self, history):
+        self.outbound: list = []
+        self.app = server.create_app(
+            Settings(api_key=KEY), Guard(), self.factory, TOKEN, None, history
+        )
+
+    def factory(self, emit):
+        self.bridge = FakeBridge(emit)
+        self.bridge.outbound = self.outbound
+        return self.bridge
+
+
+@pytest.fixture
+def rig(history):
+    return Rig(history)
+
+
+@pytest.fixture
+def client(rig):
+    with TestClient(rig.app, base_url=BASE) as client:
+        yield client
+
+
+def run_session(client, rig, events):
+    """One page connection during which the bridge emits events."""
+    rig.outbound[:] = events
+    with ws(client) as sock:
+        sock.send_bytes(b"\x01go")
+        received = [sock.receive_json() for _ in events]
+        sync(sock)
+    return received
+
+
+def api(client, method="GET", url="/api/sessions", token=TOKEN, **extra):
+    sent = {} if token is None else {"x-skyhand-token": token}
+    return client.request(method, url, headers={**sent, **extra})
+
+
+def listed(client):
+    return api(client).json()["sessions"]
+
+
+def entries(client):
+    [session] = listed(client)
+    body = api(client, url=f"/api/sessions/{session['id']}").json()
+    assert body["id"] == session["id"]
+    return [(e["kind"], e["data"]) for e in body["entries"]]
+
+
+def say(who, text):
+    return protocol.transcript(who, text)
+
+
+# --- what is recorded ---
+
+
+def test_deltas_of_one_turn_become_one_entry(client, rig):
+    run_session(
+        client,
+        rig,
+        [
+            say("user", "mở "),
+            say("user", "trình duyệt"),
+            say("model", "Được"),
+            say("model", " rồi."),
+            protocol.turn_complete(),
+            say("user", "cảm ơn"),
+        ],
+    )
+    assert entries(client) == [
+        ("user", {"text": "mở trình duyệt"}),
+        ("model", {"text": "Được rồi."}),
+        ("user", {"text": "cảm ơn"}),  # kept although the turn never ended
+    ]
+    [session] = listed(client)
+    assert session["title"] == "mở trình duyệt" and session["count"] == 3
+    assert session["ended_at"] is not None
+
+
+def test_an_interruption_does_not_split_the_users_line(client, rig):
+    run_session(
+        client,
+        rig,
+        [
+            say("model", "Tôi sẽ"),
+            say("user", "khoan "),
+            protocol.interrupted(),
+            protocol.turn_complete(),  # of the interrupted reply
+            say("user", "đã"),
+            protocol.turn_complete(),
+        ],
+    )
+    assert entries(client) == [("model", {"text": "Tôi sẽ"}), ("user", {"text": "khoan đã"})]
+
+
+def test_actions_and_approvals_are_recorded_in_order(client, rig):
+    args = {"keys": ["enter"]}
+    run_session(
+        client,
+        rig,
+        [
+            say("user", "gửi đi"),
+            protocol.confirm_request("c1", "press_keys", args, "4", True),
+            protocol.confirm_voice("c1", "repeat"),
+            protocol.confirm_closed("c1", True),
+            protocol.action("c1", "press_keys", args, {"ok": True}),
+            protocol.status("connected"),
+            protocol.armed(True),
+            say("model", "Đã gửi"),
+            protocol.turn_complete(),
+        ],
+    )
+    assert entries(client) == [
+        ("user", {"text": "gửi đi"}),
+        ("confirm", {"name": "press_keys", "args": args, "allowed": True}),
+        ("action", {"name": "press_keys", "args": args, "result": {"ok": True}}),
+        ("model", {"text": "Đã gửi"}),
+    ]
+
+
+def test_a_session_with_nothing_said_is_not_listed(client, rig):
+    run_session(client, rig, [protocol.status("connected"), say("user", "  ")])
+    assert listed(client) == []
+
+
+def test_no_token_or_key_reaches_the_database(client, rig, path):
+    run_session(
+        client,
+        rig,
+        [
+            say("user", KEY[:6]),  # split across deltas
+            say("user", KEY[6:]),
+            say("model", f"{ORIGIN}/#{TOKEN}"),
+            protocol.action("a", "type_text", {"text": TOKEN, KEY: [KEY]}, {"error": KEY}),
+        ],
+    )
+    assert len(entries(client)) == 3
+    data = path.read_bytes()
+    assert KEY.encode() not in data and TOKEN.encode() not in data
+
+
+def test_deleting_everything_during_a_session_keeps_recording(client, rig):
+    rig.outbound[:] = [say("user", "một"), protocol.turn_complete()]
+    with ws(client) as sock:
+        sock.send_bytes(b"\x01go")
+        sock.receive_json(), sock.receive_json()
+        assert api(client, "DELETE").status_code == 200
+        rig.outbound[:] = [say("user", "hai"), protocol.turn_complete()]
+        sock.send_bytes(b"\x01go")
+        sock.receive_json(), sock.receive_json()
+        sync(sock)
+    assert entries(client) == [("user", {"text": "hai"})]
+
+
+# --- failures ---
+
+
+def corrupt(path):
+    path.parent.mkdir()
+    path.write_bytes(b"garbage" * 200)
+
+
+def unwritable(path):
+    path.mkdir(parents=True)  # a directory where the file should be
+
+
+@pytest.mark.parametrize("damage", [corrupt, unwritable])
+def test_broken_storage_warns_once_and_the_session_works(client, rig, path, damage):
+    damage(path)
+    rig.outbound[:] = [say("user", "xin chào"), protocol.turn_complete()]
+    with ws(client) as sock:
+        assert sock.receive_json() == WARNING
+        sock.send_bytes(b"\x01go")
+        assert [sock.receive_json() for _ in range(2)] == rig.outbound
+        sync(sock)  # and no second warning
+    assert api(client).status_code == 503
+
+
+def test_a_write_failing_mid_session_warns(client, rig, history, monkeypatch, caplog):
+    def full(*args):
+        raise sqlite3.OperationalError(f"database or disk is full {KEY}")
+
+    monkeypatch.setattr(history, "add", full)
+    rig.outbound[:] = [say("user", "xin chào"), protocol.turn_complete()]
+    with ws(client) as sock:
+        sock.send_bytes(b"\x01go")
+        got = [sock.receive_json() for _ in range(3)]
+        assert got.count(WARNING) == 1
+        sync(sock)
+    assert KEY not in caplog.text and "OperationalError" in caplog.text
+
+
+def test_a_slow_write_does_not_block_the_session(client, rig, history, monkeypatch):
+    release = threading.Event()
+    real = history.add
+
+    def slow(*args):
+        release.wait(5)
+        return real(*args)
+
+    monkeypatch.setattr(history, "add", slow)
+    rig.outbound[:] = [say("user", "a"), protocol.turn_complete()]
+    started = time.monotonic()
+    with ws(client) as sock:
+        sock.send_bytes(b"\x01go")
+        sock.receive_json(), sock.receive_json()
+        sync(sock)
+        assert client.get("/healthz").status_code == 200
+        assert time.monotonic() - started < 4
+        release.set()
+    assert entries(client) == [("user", {"text": "a"})]
+
+
+async def test_reading_does_not_block_the_loop(rig, history, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(history, "sessions", lambda: release.wait(5) and [])
+    route = next(r for r in rig.app.routes if getattr(r, "path", "") == "/api/sessions")
+
+    class Request:
+        headers = type("H", (), {"getlist": lambda self, n: [TOKEN] if "token" in n else []})()
+
+    reading = asyncio.create_task(route.endpoint(Request()))
+    await asyncio.sleep(0.05)
+    assert not reading.done()
+    release.set()
+    assert (await reading).status_code == 200
+
+
+# --- the API ---
+
+
+ROUTES = [
+    ("GET", "/api/sessions"),
+    ("GET", "/api/sessions/1"),
+    ("DELETE", "/api/sessions/1"),
+    ("DELETE", "/api/sessions"),
+]
+
+
+@pytest.fixture
+def stored(history):
+    session = history.start()
+    history.add(session, "user", {"text": "x"})
+    return session
+
+
+@pytest.mark.parametrize(("method", "url"), ROUTES)
+@pytest.mark.parametrize("token", [None, "", "wrong", TOKEN + "x", "é".encode("latin-1")])
+def test_wrong_token_is_401(client, history, stored, method, url, token):
+    response = api(client, method, url, token)
+    assert response.status_code == 401 and response.json() == {"ok": False}
+    assert len(history.sessions()) == 1
+
+
+@pytest.mark.parametrize(("method", "url"), ROUTES)
+@pytest.mark.parametrize("origin", ["null", "http://evil.example", "http://127.0.0.1:8766"])
+def test_foreign_origin_is_403(client, history, stored, method, url, origin):
+    assert api(client, method, url, origin=origin).status_code == 403
+    assert len(history.sessions()) == 1
+
+
+def test_repeated_token_header_is_refused(client, stored):
+    pairs = [("x-skyhand-token", TOKEN), ("x-skyhand-token", TOKEN)]
+    assert client.get("/api/sessions", headers=pairs).status_code == 401
+
+
+@pytest.mark.parametrize(("method", "url"), ROUTES)
+def test_foreign_host_is_refused(client, stored, method, url):
+    assert api(client, method, url, host="evil.example").status_code == 400
+
+
+@pytest.mark.parametrize("origin", [ORIGIN, "http://localhost:8765"])
+def test_our_origin_is_accepted_and_nothing_is_cached(client, stored, origin):
+    response = api(client, **headers(host=None, origin=origin))
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert "access-control-allow-origin" not in response.headers
+
+
+@pytest.mark.parametrize("method", ["GET", "DELETE"])
+@pytest.mark.parametrize("name", ["999", "0", "-1", "abc", "1.5", "9" * 40, "%C2%B2"])
+def test_unknown_id_is_404(client, stored, method, name):
+    assert api(client, method, f"/api/sessions/{name}").status_code == 404
+
+
+def test_delete_one_and_all(client, history, stored):
+    other = history.start()
+    history.add(other, "user", {"text": "y"})
+    assert api(client, "DELETE", f"/api/sessions/{stored}").json() == {"ok": True}
+    assert [s["id"] for s in listed(client)] == [other]
+    assert api(client, "DELETE").json() == {"ok": True}
+    assert listed(client) == []
+
+
+# --- where it lives ---
+
+
+def test_history_path_follows_xdg(tmp_path):
+    assert history_path({"XDG_DATA_HOME": str(tmp_path)}) == tmp_path / "skyhand" / "history.db"
+
+
+@pytest.mark.parametrize("env", [{}, {"XDG_DATA_HOME": ""}, {"XDG_DATA_HOME": "relative"}])
+def test_history_path_defaults_to_local_share(env, tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path))
+    assert history_path(env) == tmp_path / ".local/share/skyhand/history.db"

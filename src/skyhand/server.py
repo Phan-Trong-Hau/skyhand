@@ -2,7 +2,7 @@
 
 Any web page can send requests to 127.0.0.1, so nothing is trusted by being
 local: the Host must name this server (against DNS rebinding), and the socket
-also needs our Origin and the per-process token.
+also needs our Origin and the per-process token, as does the history API.
 """
 
 import asyncio
@@ -11,6 +11,7 @@ import logging
 import secrets
 from collections import deque
 from collections.abc import Awaitable, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import suppress
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import protocol
 from .config import Settings
+from .history import History, Recorder
 from .live import LiveBridge
 from .safety import Guard
 
@@ -219,14 +221,26 @@ async def _run_bridge(bridge: LiveBridge, client: _Client, guard: Guard) -> None
 
 
 async def _serve_client(
-    socket: WebSocket, client: _Client, guard: Guard, bridge_factory: Callable[[Emit], LiveBridge]
+    socket: WebSocket,
+    client: _Client,
+    guard: Guard,
+    bridge_factory: Callable[[Emit], LiveBridge],
+    record_with: Callable[[_Client], Recorder] | None,
 ) -> None:
-    bridge = runner = None
+    bridge = runner = recorder = None
     tasks: list[asyncio.Task] = []
     code: int | None = _INTERNAL_ERROR
     try:
         await socket.accept()
-        bridge = bridge_factory(client.emit)
+        emit = client.emit
+        if record_with:
+            recorder = record_with(client)
+
+            async def emit(item: dict | bytes) -> None:
+                await client.emit(item)
+                recorder.record(item)
+
+        bridge = bridge_factory(emit)
         runner = asyncio.create_task(_run_bridge(bridge, client, guard))
         receiver = asyncio.create_task(_receive_from(socket, client, bridge, guard, runner))
         tasks = [
@@ -248,8 +262,12 @@ async def _serve_client(
         guard.stop()
         for task in tasks:
             task.cancel()
-        if bridge:
-            await _close_bridge(bridge, runner)
+        try:
+            if bridge:
+                await _close_bridge(bridge, runner)
+        finally:  # after the bridge, whose last events belong to the session
+            if recorder:
+                recorder.close()
         # Collected, or asyncio would log a late error with its message.
         await asyncio.gather(*tasks, return_exceptions=True)
         if code is not None:
@@ -270,12 +288,65 @@ async def _close_bridge(bridge: LiveBridge, runner: asyncio.Task | None) -> None
         task.cancel()
 
 
+def _add_history_api(
+    app: FastAPI,
+    history: History,
+    thread: ThreadPoolExecutor,
+    origins: set[str],
+    token: str,
+) -> None:
+    def reply(body: dict, status: int = 200) -> JSONResponse:
+        # Kept out of the browser's cache, where it would outlive a delete.
+        return JSONResponse(body, status, {"cache-control": "no-store"})
+
+    async def answer(request: Request, job: Callable[[], dict | None]) -> JSONResponse:
+        """Check who asks, then run job on the history thread; None means unknown."""
+        # The page's own GETs carry no Origin, so only a foreign one is refused.
+        origin = request.headers.getlist("origin")
+        if origin and not _only(origin, origins):
+            return reply({"ok": False}, 403)
+        given = request.headers.getlist("x-skyhand-token")
+        if not (len(given) == 1 and secrets.compare_digest(given[0].encode(), token.encode())):
+            return reply({"ok": False}, 401)
+        try:
+            body = await asyncio.get_running_loop().run_in_executor(thread, job)
+        except Exception as exc:  # noqa: BLE001 - the message may hold what was said
+            log.warning("history unavailable: %s", type(exc).__name__)
+            return reply({"ok": False}, 503)
+        return reply({"ok": False}, 404) if body is None else reply(body)
+
+    def number(name: str) -> int:
+        """The id in the URL; 0, which no session has, for anything else."""
+        return int(name) if name.isascii() and name.isdigit() and len(name) <= 18 else 0
+
+    @app.get("/api/sessions")
+    async def list_sessions(request: Request) -> JSONResponse:
+        return await answer(request, lambda: {"sessions": history.sessions()})
+
+    @app.get("/api/sessions/{name}")
+    async def read_session(name: str, request: Request) -> JSONResponse:
+        def read() -> dict | None:
+            found = history.entries(number(name))
+            return {"id": number(name), "entries": found} if found else None
+
+        return await answer(request, read)
+
+    @app.delete("/api/sessions/{name}")
+    async def delete_session(name: str, request: Request) -> JSONResponse:
+        return await answer(request, lambda: {"ok": True} if history.delete(number(name)) else None)
+
+    @app.delete("/api/sessions")
+    async def delete_all(request: Request) -> JSONResponse:
+        return await answer(request, lambda: history.clear() or {"ok": True})
+
+
 def create_app(
     settings: Settings,
     guard: Guard,
     bridge_factory: Callable[[Emit], LiveBridge],
     token: str,
     static_dir: Path | None,
+    history: History | None = None,
 ) -> FastAPI:
     if not token:
         raise ValueError("the token must not be empty")
@@ -283,6 +354,20 @@ def create_app(
     app.add_middleware(_Gate, port=settings.port)
     origins = {f"http://127.0.0.1:{settings.port}", f"http://localhost:{settings.port}"}
     current: _Client | None = None
+    record_with = None
+    if history:
+        # One thread for every call, off the event loop; writes keep their order.
+        thread = ThreadPoolExecutor(max_workers=1, thread_name_prefix="history")
+        _add_history_api(app, history, thread, origins, token)
+
+        def record_with(client: _Client) -> Recorder:
+            loop = asyncio.get_running_loop()
+
+            def warn() -> None:  # called on the history thread
+                with suppress(RuntimeError):  # the loop has closed
+                    loop.call_soon_threadsafe(client.push, protocol.warning("history"))
+
+            return Recorder(history, thread, (settings.api_key, token), warn)
 
     def authorised(socket: WebSocket) -> bool:
         given = socket.query_params.getlist("token")
@@ -305,7 +390,7 @@ def create_app(
             return
         current = client = _Client(guard)  # no await since the check
         try:
-            await _serve_client(socket, client, guard, bridge_factory)
+            await _serve_client(socket, client, guard, bridge_factory, record_with)
         finally:
             current = None
 

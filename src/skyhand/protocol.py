@@ -54,3 +54,11 @@ def status(state: str, detail: str = "") -> dict:
 
 def armed(value: bool) -> dict:
     return {"type": "armed", "value": value}
+
+
+def warning(code: str) -> dict:
+    """Something went wrong that does not stop the session.
+
+    code is "history": this session is no longer being saved.
+    """
+    return {"type": "warning", "code": code}

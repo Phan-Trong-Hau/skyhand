@@ -14,6 +14,14 @@ class Settings:
     max_actions: int = 15
 
 
+def history_path(env: Mapping[str, str]) -> Path:
+    """$XDG_DATA_HOME/skyhand/history.db; a relative XDG_DATA_HOME is ignored."""
+    data = Path(env.get("XDG_DATA_HOME", ""))
+    if not data.is_absolute():
+        data = Path.home() / ".local" / "share"
+    return data / "skyhand" / "history.db"
+
+
 class ConfigError(Exception):
     """A required setting is missing or invalid."""
 

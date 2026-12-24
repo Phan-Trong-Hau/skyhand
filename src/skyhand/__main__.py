@@ -13,7 +13,8 @@ from typing import NoReturn
 import uvicorn
 from evdev.uinput import UInputError
 
-from .config import ConfigError, Settings, load_settings
+from .config import ConfigError, Settings, history_path, load_settings
+from .history import History
 from .input import open_desktop
 from .live import LiveBridge, gemini_connect
 from .logging import show_events
@@ -109,6 +110,7 @@ def main() -> None:
     except (PermissionError, UInputError):
         _fail(_UINPUT_HELP)
     guard = Guard(settings.max_actions)
+    history = History(history_path(os.environ))
     try:
         connect = gemini_connect(settings)
         token = secrets.token_urlsafe(24)
@@ -118,6 +120,7 @@ def main() -> None:
             lambda emit: LiveBridge(connect, desktop, guard, emit),
             token,
             _STATIC_DIR,
+            history,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"
@@ -133,6 +136,7 @@ def main() -> None:
     finally:
         guard.stop()
         desktop.close()
+        history.close()
         if service:
             for path in url_files(Path(runtime_dir)):
                 with suppress(OSError):  # one failure must not keep the other

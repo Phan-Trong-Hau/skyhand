@@ -74,6 +74,14 @@ Flatpak/Snap) thì tự chép link trong file `url`. Cả hai file bị xóa khi
 mỗi sự kiện một dòng (trạng thái phiên, tên thao tác, kết quả, độ trễ), không có key, mã,
 tiếng, hình hay chữ đã gõ. `GET /healthz` trả `{"ok":true}`.
 
+### Lịch sử phiên
+
+skyhand lưu chữ của mỗi phiên vào `$XDG_DATA_HOME/skyhand/history.db` (mặc định
+`~/.local/share/skyhand/history.db`, chỉ bạn đọc được): lời bạn nói, lời model, thao tác và
+kết quả duyệt. Tiếng, hình, API key và mã truy cập không được lưu. **Chữ mà model đã gõ vào
+ứng dụng khác cũng nằm trong đó**, và file không được mã hóa. Đọc và xóa qua
+`/api/sessions` (cần header `X-Skyhand-Token`).
+
 ## Duyệt thao tác rủi ro
 
 Các thao tác sau phải được bạn duyệt, do mã chương trình ép buộc chứ không phải do model tự
