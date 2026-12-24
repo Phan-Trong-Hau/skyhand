@@ -51,7 +51,7 @@ def remove(tmp_path, action="remove", other_rule=None):
     if other_rule:
         (system / "etc/udev/rules.d/60-skyhand-uinput.rules").write_text(other_rule + "\n")
     stubs = tmp_path / "stubs"
-    stubs.mkdir()
+    stubs.mkdir(exist_ok=True)
     for name in ("udevadm", "apparmor_status", "apparmor_parser"):
         (stubs / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "{tmp_path}/calls"\n')
         (stubs / name).chmod(0o755)
@@ -76,10 +76,19 @@ def test_removing_the_package_takes_the_access_back(tmp_path):
         acl = subprocess.run(
             ["getfacl", "-pE", uinput], capture_output=True, text=True, check=True
         ).stdout
-        assert "user:12345" not in acl or "mask::---" in acl
+        assert "user:12345" not in acl  # masked, a later chmod would bring it back
     assert not (tmp_path / "system/run/udev/static_node-tags/uaccess/uinput").is_symlink()
     assert "udevadm control --reload" in calls and "udevadm trigger" in calls
     assert "restart" in output.lower()  # programs that hold it open keep it
+
+
+def test_removing_the_package_works_without_setfacl(tmp_path):
+    (tmp_path / "stubs").mkdir()
+    (tmp_path / "stubs" / "setfacl").write_text("#!/bin/sh\nexit 1\n")
+    (tmp_path / "stubs" / "setfacl").chmod(0o755)
+    output, uinput, _ = remove(tmp_path)
+    assert stat.S_IMODE(uinput.stat().st_mode) == 0o600
+    assert "restart" in output.lower()
 
 
 def test_removing_the_package_respects_another_rule(tmp_path):

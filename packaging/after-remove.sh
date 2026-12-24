@@ -34,7 +34,11 @@ if [ -n "$other" ]; then
     echo "skyhand: programs in your session can still use /dev/uinput, because of:"
     echo "$other"
 elif [ -e /dev/uinput ]; then
-    # With an access list the group bits are its mask, so this also ends every entry.
+    # With an access list the group bits are its mask: chmod alone would only hide the
+    # entries. Without setfacl that has to do.
+    if command -v setfacl >/dev/null; then
+        setfacl -b /dev/uinput || true
+    fi
     chmod 0600 /dev/uinput || true
     rm -f /run/udev/static_node-tags/uaccess/uinput
     echo "skyhand: access to /dev/uinput was taken back. Programs that already opened it keep it: restart the computer to end that."
