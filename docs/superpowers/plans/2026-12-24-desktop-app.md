@@ -141,6 +141,9 @@ after-install.sh}`, `Makefile` (`app`, `package`), `.github/workflows/ci.yml`, `
 - [ ] Modern, polished design in the app's own visual language: read `web/src/index.css` and
   the components, reuse their colour tokens, Inter, glass surfaces, rounded corners, Orb and
   spring motion. It should look like the same product as the app, at Apple-like quality.
+- [ ] Style reference chosen by the user: https://superwhisper.com. Study its layout, section
+  order, spacing, type scale and motion before designing, and follow that structure. Learn
+  from it only: no copied text, images, icons, code or brand.
 - [ ] Light and dark, responsive, keyboard accessible, reduced motion respected; initial JS
   under 60 KB gzipped, no third-party requests.
 - [ ] Not deployed: publishing is the user's decision. Commit `feat(site): landing page`.
