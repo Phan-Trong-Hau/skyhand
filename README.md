@@ -164,7 +164,7 @@ Các thao tác sau phải được bạn duyệt, do mã chương trình ép bu�
 giác:
 
 - ở chế độ An toàn (mặc định): mọi cú bấm chuột (trái, phải, giữa, bấm đúp), kéo thả, phím Space và phím `menu` (kể cả trong tổ hợp),
-  và mọi tổ hợp có Alt với phím chữ, số hoặc dấu (như Alt+S);
+  phím Alt một mình hay cùng Shift, và mọi tổ hợp có Alt với phím chữ, số hoặc dấu (như Alt+S);
 - phím Enter, Delete (kể cả dấu chấm ở bàn phím số), Shift+Insert;
 - phím F1 đến F12, một mình hay trong tổ hợp (như Alt+F4, Alt+F2);
 - phím Backspace sau khi skyhand đã chọn tất cả bằng Ctrl+A;
@@ -181,7 +181,7 @@ Ctrl+Alt cộng Delete, Backspace hoặc F1 đến F12.
 
 Nút ở góc trên bên phải cho biết chế độ đang dùng và để đổi chế độ.
 
-- **An toàn**: mặc định, và là chế độ của mọi phiên mới. skyhand hỏi trước mỗi cú bấm chuột, kéo thả, và các phím làm được việc như bấm chuột: Space, `menu`, Alt cộng chữ, số hoặc dấu.
+- **An toàn**: mặc định, và là chế độ của mọi phiên mới. skyhand hỏi trước mỗi cú bấm chuột, kéo thả, và các phím làm được việc như bấm chuột: Space, `menu`, Alt một mình hoặc cộng chữ, số, dấu.
 - **Nhanh**: những thao tác đó chạy luôn, trừ bấm chuột giữa; các thao tác còn lại trong danh sách trên vẫn hỏi. Model có thể bấm
   nhầm, hoặc bị chữ trên màn hình lừa bấm "Gửi", "Xóa", "Thanh toán" mà bạn không kịp ngăn.
 

@@ -3537,6 +3537,10 @@ MNEMONICS = [
     ["alt", "tab", "y"],
     ["menu"],
     ["shift", "menu"],
+    ["alt"],  # focuses the menu bar, where a plain letter then acts
+    ["RAlt"],
+    ["alt", "shift"],
+    ["alt", "altgr"],
 ]
 
 
@@ -3557,7 +3561,16 @@ async def test_fast_mode_does_not(bench, rig, keys):
 
 
 @pytest.mark.parametrize(
-    "keys", [["alt", "tab"], ["alt", "left"], ["alt"], ["s"], ["shift", "s"], ["up"]]
+    "keys",
+    [
+        ["alt", "tab"],
+        ["alt", "left"],
+        ["alt", "up"],
+        ["alt", "shift", "tab"],
+        ["s"],
+        ["shift", "s"],
+        ["up"],
+    ],
 )
 async def test_safe_mode_leaves_other_keys_unasked(bench, rig, keys):
     session = FakeSession([calls(("r", "press_keys", {"keys": keys}))])

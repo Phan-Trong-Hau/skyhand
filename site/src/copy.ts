@@ -73,7 +73,7 @@ const vi = {
     asked: {
       title: "Hỏi trước",
       items: [
-        "Mọi cú bấm chuột, kéo thả, phím Space, phím menu và Alt cộng phím chữ hay số, trừ khi bạn chọn chế độ Nhanh",
+        "Mọi cú bấm chuột, kéo thả, phím Space, phím menu, và Alt một mình hay cộng phím chữ, số, trừ khi bạn chọn chế độ Nhanh",
         "Phím Enter và Delete, và Backspace sau khi chọn tất cả bằng Ctrl+A",
         "Phím F1 đến F12, kể cả trong tổ hợp như Alt+F4",
         "Mọi tổ hợp có phím Super",
@@ -225,7 +225,7 @@ const en: Copy = {
     asked: {
       title: "Asks first",
       items: [
-        "Every click, every drag, the Space and menu keys, and Alt with a letter or number, unless you choose Fast mode",
+        "Every click, every drag, the Space and menu keys, and Alt alone or with a letter or number, unless you choose Fast mode",
         "The Enter and Delete keys, and Backspace after selecting everything with Ctrl+A",
         "The F1 to F12 keys, also in shortcuts such as Alt+F4",
         "Any shortcut with the Super key",

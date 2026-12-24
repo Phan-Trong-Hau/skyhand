@@ -249,9 +249,12 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
     ):
         return False
     codes = {_code(key) for key in keys}
+    # Alt with a letter presses a button or opens a menu, much as a click would;
+    # alone it leads to the menu bar, where a plain letter then does.
     if not guard.fast and (
-        codes & _PRESSING_KEYS or (codes & _ALT_KEYS and codes & _CHARACTER_KEYS)
-    ):  # alt with a letter presses a button or opens a menu, much as a click would
+        codes & _PRESSING_KEYS
+        or (codes & _ALT_KEYS and (codes & _CHARACTER_KEYS or codes <= _ALT_KEYS | _SHIFT_KEYS))
+    ):
         return True
     if codes & (_SUBMIT_KEYS | _META_KEYS | _FUNCTION_KEYS):
         return True
