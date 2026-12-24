@@ -138,6 +138,9 @@ after-install.sh}`, `Makefile` (`app`, `package`), `.github/workflows/ci.yml`, `
 - [ ] Claims only what the finished app does; no invented numbers, users or reviews; own name
   and artwork, not Apple's or OpenAI's.
 - [ ] Screenshots come from the app with made-up data, never from the user's screen.
+- [ ] Modern, polished design in the app's own visual language: read `web/src/index.css` and
+  the components, reuse their colour tokens, Inter, glass surfaces, rounded corners, Orb and
+  spring motion. It should look like the same product as the app, at Apple-like quality.
 - [ ] Light and dark, responsive, keyboard accessible, reduced motion respected; initial JS
   under 60 KB gzipped, no third-party requests.
 - [ ] Not deployed: publishing is the user's decision. Commit `feat(site): landing page`.
