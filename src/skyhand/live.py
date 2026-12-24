@@ -298,12 +298,15 @@ class _Link:
             if not spare_running:
                 self._cancel_running()
 
-    def turn_goes_on(self, now: float) -> None:
-        """The model says or does something; if that begins a turn, note what it saw."""
+    def turn_goes_on(self, now: float, asked: float) -> None:
+        """The model says or does something; if that begins a turn, note what it saw.
+
+        It answers from what it had when the user's input ended, at `asked`.
+        """
         if self.in_turn:
             return
         self.in_turn = True
-        old = [shot for at, shot in self.sent if at <= now - _THINKING]
+        old = [shot for at, shot in self.sent if at <= min(now - _THINKING, asked)]
         self.seen = old[-1] if old else None
 
     def _cancel_running(self) -> None:
@@ -364,6 +367,8 @@ class LiveBridge:
         self._unsent: list[str] = []  # typed by the model since its last Enter
         self._all_selected = False  # by its ctrl+a, and not yet replaced or deleted
         self._message_at = float("-inf")  # when the user last typed a message
+        # When the user's latest input ended, or a note of ours: not later than that.
+        self._asked_at = float("-inf")
         self._last_frame = float("-inf")  # when one was last passed on
         self._frame_arrived = float("-inf")  # when the page's previous one came
         self._overview: bytes | None = None  # of the frame about to come
@@ -452,7 +457,7 @@ class LiveBridge:
             await self._emit(protocol.text_refused("echo"))
             return
         self._guard.user_spoke()
-        self._message_at = self._clock()
+        self._message_at = self._asked_at = self._clock()
         self._refuse_request()
         link.spawn(self._send_text(link, value))
         # A line of its own, apart from any speech around it.
@@ -655,7 +660,7 @@ class LiveBridge:
             await self._emit(protocol.interrupted())
         said = content.output_transcription
         if content.model_turn or said:
-            link.turn_goes_on(self._clock())
+            link.turn_goes_on(self._clock(), self._asked_at)
         if content.model_turn:
             for part in content.model_turn.parts or []:
                 if part.inline_data and part.inline_data.data:
@@ -758,6 +763,7 @@ class LiveBridge:
 
     async def _heard(self, link: _Link, delta: str) -> None:
         self._guard.user_spoke()
+        self._asked_at = self._clock() - _SILENCE_MS / 1000  # it is transcribed after that
         self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
         # delta and the joined utterance are matched: either may stop. Only a
@@ -784,7 +790,7 @@ class LiveBridge:
 
     def _queue_calls(self, link: _Link, calls: list[types.FunctionCall]) -> None:
         rejected = []
-        link.turn_goes_on(self._clock())
+        link.turn_goes_on(self._clock(), self._asked_at)
         for call in calls:
             if link.adopt(call):
                 continue
@@ -1039,6 +1045,7 @@ class LiveBridge:
             text = f"{_NOTE} The user approved the {name} call you cancelled, and it {outcome}"
         else:
             text = f"{_NOTE} The {name} call you cancelled {outcome}"
+        self._asked_at = self._clock()
         await self._send_text(link, text)
 
     async def _send_text(self, link: _Link, text: str) -> None:

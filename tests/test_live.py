@@ -1822,13 +1822,15 @@ async def show_screen(b, name, pixels):
 
 
 async def watching(bench, **options):
-    """The model has seen the screen "old" for 2 s; no frame after an action comes in time."""
+    """The user asked while the screen was "old"; no frame after an action comes in time."""
     session = FakeSession()
     b = bench(session, blind=False, **options)
     await b.start()
     await show_screen(b, b"old", screen())
     await until(lambda: session.video)
     b.now += 2
+    await b.bridge.text("bấm vào đó")
+    b.now += 4  # long enough for speech not to be taken for the message
     await show_screen(b, b"old", screen())
     return b, session
 
@@ -1882,6 +1884,8 @@ async def test_frame_sent_as_the_model_was_deciding_does_not_count_as_seen(bench
     assert "screen changed" in (await answer(session)).response["error"]
     session.say(content(turn_complete=True))
     b.now += 1.5  # the next turn has seen it
+    await b.bridge.text("bấm lại đi")
+    b.now += 1
     await show_screen(b, b"new", screen(255))
     session.say(calls(click("b")))
     assert (await answer(session, 2)).response == {"ok": True}
@@ -1893,6 +1897,7 @@ async def test_first_frame_sent_as_the_model_was_deciding_does_not_count(bench, 
     await b.start()
     await show_screen(b, b"first", screen())
     await until(lambda: session.video)
+    await b.bridge.text("bấm vào đó")
     b.now += 0.4
     session.say(calls(click("a")))
     assert "screen changed" in (await answer(session)).response["error"]
@@ -3325,3 +3330,35 @@ async def test_click_reissued_a_hair_off_is_the_same_click(bench, rig, name, arg
     await asyncio.sleep(0.01)
     assert b.of("action")[0]["args"] == args  # what the user approved, to the point
     assert len(b.of("confirm_request")) == (1 if same or again == {"x": 325} else 2)
+
+
+@pytest.mark.parametrize("spoken", [False, True])
+async def test_frame_sent_after_the_user_has_asked_does_not_count_as_seen(bench, rig, spoken):
+    b, session = await watching(bench)
+    if spoken:
+        session.say(heard("bấm Next"))
+        await until(lambda: b.of("transcript")[-1]["text"] == "bấm Next")
+    else:
+        await b.bridge.text("bấm Next")
+    b.now += 1.1
+    await show_screen(b, b"swapped", screen(255))  # Next is now Pay now
+    await until(lambda: session.video[-1].data == b"swapped")
+    b.now += 1.1  # the model takes its time
+    await show_screen(b, b"swapped", screen(255))
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert not rig.log
+
+
+async def test_frame_sent_as_the_speech_ended_does_not_count_as_seen(bench, rig):
+    b, session = await watching(bench)
+    b.now += 1
+    await show_screen(b, b"swapped", screen(255))
+    await until(lambda: session.video[-1].data == b"swapped")
+    b.now += 0.4  # the silence that ends speech, and the transcript after it, take longer
+    session.say(heard("bấm Next"))
+    await until(lambda: b.of("transcript")[-1]["text"] == "bấm Next")
+    b.now += 1.1
+    await show_screen(b, b"swapped", screen(255))
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
