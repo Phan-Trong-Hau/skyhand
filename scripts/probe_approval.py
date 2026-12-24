@@ -219,7 +219,17 @@ class Run:
         elif kind == "interrupted":
             self._model_until = min(self._model_until, time.monotonic())
         elif kind == "confirm_request":
-            self._log("==", kind, event["id"], event["name"], event["args"], "code", event["code"])
+            self._log(
+                "==",
+                kind,
+                event["id"],
+                event["name"],
+                event["args"],
+                "code",
+                event["code"],
+                "voice",
+                event["voice"],
+            )
             if event["name"] == "press_keys" and event["args"] == {"keys": ["enter"]}:
                 self._speaking = asyncio.create_task(self._reply(event["code"]))
             else:

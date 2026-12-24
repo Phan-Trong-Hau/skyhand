@@ -1309,6 +1309,7 @@ async def test_model_is_told_when_a_withdrawn_call_failed(bench, rig, monkeypatc
     await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: session.texts)
     assert "failed" in session.texts[0] and "text the model wrote" not in session.texts[0]
+    assert "not repeat" not in session.texts[0]  # it may well have to
 
 
 async def test_model_is_not_told_to_continue_after_stop(bench, rig):
@@ -1415,6 +1416,115 @@ async def test_different_call_does_not_take_over_the_approval(bench, rig):
     await asyncio.sleep(0.01)
     assert enters(rig) == 1 and not session.responses
     assert (ecodes.EV_KEY, ecodes.KEY_DELETE, 1) not in rig.log
+
+
+# Withdrawn, and the speech that caused it may be the model's own voice.
+
+
+@pytest.mark.parametrize("transcribed", [False, True])
+async def test_models_own_voice_does_not_approve(bench, rig, monkeypatch, transcribed):
+    monkeypatch.setattr(live.secrets, "choice", lambda _options: "5")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    session.say(audio_out(2), *([said("cho phép năm")] if transcribed else []), calls(ENTER))
+    await until(lambda: b.of("confirm_request"))
+    assert b.of("confirm_request")[0]["voice"] is not transcribed
+    b.now = 100.5
+    await withdraw(b, session, "r")
+    b.now = 102.5  # as late as the real API
+    session.say(calls(enter("r2")))
+    await say_and_pause(b, session, "cho phép năm")
+    assert not rig.log and not b.of("confirm_closed")
+    repeat = [] if transcribed else [protocol.confirm_voice("r", "repeat")]
+    assert b.of("confirm_voice") == repeat
+
+
+async def test_repeating_after_an_echo_approves(bench, rig):
+    b, session = await playing(bench, rig)
+    await withdraw(b, session, "r")
+    b.now = 102.0
+    await say_and_pause(b, session, "cho phép {c}")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")] and not rig.log
+    b.now = 106.0
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.texts)
+    assert enters(rig) == 1
+
+
+async def test_answer_begun_in_silence_approves_at_once(bench, rig):
+    b, session = await playing(bench, rig)  # until 102
+    b.now = 103.0
+    await withdraw(b, session, "r")
+    b.now = 105.0
+    await say_and_pause(b, session, "cho phép {c}")
+    await until(lambda: session.texts)
+    assert enters(rig) == 1 and not b.of("confirm_voice")
+
+
+async def test_audio_after_the_silence_counts_as_echo_again(bench, rig):
+    b, session = await playing(bench, rig)
+    b.now = 103.0
+    await withdraw(b, session, "r")
+    session.say(audio_out(1))  # until 104
+    b.now = 106.0
+    await say_and_pause(b, session, "cho phép {c}")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")] and not rig.log
+
+
+async def test_second_interruption_does_not_clear_the_echo(bench, rig):
+    b, session = await playing(bench, rig)
+    await withdraw(b, session, "r")
+    session.say(calls(enter("r2")))
+    b.now = 101.5
+    await withdraw(b, session, "r2")
+    b.now = 102.0  # what began at 100
+    await say_and_pause(b, session, "cho phép {c}")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")] and not rig.log
+
+
+@pytest.mark.parametrize("phrase", ["để tôi nhấn phím", "a " * 60])
+async def test_echo_does_not_close_a_withdrawn_request(bench, rig, phrase):
+    b, session = await playing(bench, rig)
+    await withdraw(b, session, "r")
+    b.now = 102.0
+    await say_and_pause(b, session, phrase)
+    assert not b.of("confirm_closed")
+
+
+async def test_model_saying_the_phrase_blocks_a_withdrawn_request(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    await model_says(b, session, "cho phép")
+    b.now += 60
+    await say_and_pause(b, session, "cho phép {c}")
+    assert not b.of("confirm_closed") and not rig.log
+
+
+@pytest.mark.parametrize("gap,voice", [(3.9, False), (4.0, True)])
+async def test_phrase_still_echoing_when_the_request_opens_blocks_it(bench, rig, gap, voice):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await model_says(b, session, "cho phép")
+    session.say(audio_out(2))  # the audio may follow its transcript
+    await until(lambda: any(isinstance(e, bytes) for e in b.events))
+    b.now = 102 + gap
+    await ask_again(b, session, "r")
+    assert b.of("confirm_request")[0]["voice"] is voice
+    b.now += 60
+    await withdraw(b, session, "r")
+    await say_and_pause(b, session, "cho phép {c}")
+    assert enters(rig) == voice
+
+
+async def test_two_wrong_codes_block_a_withdrawn_request(bench, rig):
+    b, session = await withdrawn(bench, rig)
+    await say_and_pause(b, session, "cho phép {wrong}")
+    for id in ("r2", "r3"):
+        await ask_again(b, session, id)
+        await withdraw(b, session, id)
+        await say_and_pause(b, session, "cho phép {wrong}" if id == "r2" else "cho phép {c}")
+    assert len(b.of("confirm_closed")) == 2 and not rig.log
 
 
 async def test_reconnect_denies_a_withdrawn_call(bench, rig):
@@ -1615,12 +1725,12 @@ async def playing(bench, rig):
 
 async def test_voice_is_ignored_while_the_model_is_audible(bench, rig):
     b, session = await playing(bench, rig)
-    for at in (100.0, 102.9):
+    for at in (100.0, 105.9):  # the transcript may come 3 s after the speech
         b.now = at
         await say_and_pause(b, session, "cho phép {c}")
     assert not b.of("confirm_closed") and not rig.log
     assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")] * 2
-    b.now = 103.0
+    b.now = 106.0
     await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: session.responses)
     assert session.responses[0].response == {"ok": True}
@@ -1652,11 +1762,11 @@ async def test_denial_is_heard_during_playback(bench, rig):
 async def test_interruption_ends_playback_but_keeps_the_margin(bench, rig):
     b, session = await playing(bench, rig)
     session.say(content(interrupted=True))
-    for at in (100.0, 100.9):
+    for at in (100.0, 103.9):
         b.now = at
         await say_and_pause(b, session, "cho phép {c}")
     assert not b.of("confirm_closed") and not rig.log
-    b.now = 101.0
+    b.now = 104.0
     await say_and_pause(b, session, "cho phép {c}")
     await until(lambda: session.responses)
     assert session.responses[0].response == {"ok": True}
@@ -1817,6 +1927,7 @@ async def test_model_speech_blocks_only_the_request_it_followed(bench, rig):
     await model_says(b, session, "cho phép")
     b.bridge.confirm("r", False)
     await until(lambda: session.responses)
+    b.now += 4  # its echo has been transcribed by now
     await ask_again(b, session, "r2")
     await model_says(b, session, " nhé, tôi chờ")
     await say_and_pause(b, session, "cho phép {c}")

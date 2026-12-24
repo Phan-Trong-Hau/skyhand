@@ -67,6 +67,7 @@ _CODES = {
 }
 _PCM_BYTES_PER_SECOND = 48_000  # the model's audio: 24 kHz, 16 bit, mono
 _ECHO_MARGIN = 1.0
+_TRANSCRIPT_DELAY = 3.0  # speech is transcribed up to this long after it began
 _GUARD_POLL = 0.05
 _ABNORMAL_CLOSURE = 1006  # how the SDK reports a dropped network connection
 # Keys that can submit or destroy. Compared as codes, so every spelling counts.
@@ -267,6 +268,10 @@ class LiveBridge:
         self._model_text = ""  # the end of what the model has said
         self._model_said_yes = False  # an approval phrase, since the latest request
         self._playing_until = float("-inf")  # the model's audio, as the page plays it
+        # When the model last said an approval phrase, and until when that plays.
+        self._yes_at = self._yes_until = float("-inf")
+        # The server's latest signs of speech: over the model's audio, and in silence.
+        self._barged_in = self._spoke_in_silence = float("-inf")
         self._last_frame = float("-inf")
         self._utterance = ""
         self._stops_seen = 0
@@ -440,6 +445,7 @@ class LiveBridge:
         if cancellation := message.tool_call_cancellation:
             # The model withdraws a call as soon as it hears speech, long before
             # the transcript. That may be the answer, so an open request stays.
+            self._speech_began()
             asking = bool(self._confirming and not self._confirming[1].done())
             link.withdraw_calls(set(cancellation.ids or ()), spare_running=asking)
         if tool_call := message.tool_call:
@@ -456,9 +462,12 @@ class LiveBridge:
             # that alone must not refuse it.
             answered = self._confirming and self._confirming[1].done()
             link.cancel_calls(spare_running=link.unanswered and not answered)
+            self._speech_began()
             # The page drops what it has queued, but the echo of what it already
             # played may still be on its way.
-            self._playing_until = min(self._playing_until, self._clock())
+            now = self._clock()
+            self._playing_until = min(self._playing_until, now)
+            self._yes_until = min(self._yes_until, now)
             self._end_utterance()
             await self._emit(protocol.interrupted())
         if content.model_turn:
@@ -478,13 +487,34 @@ class LiveBridge:
         # Audio arrives faster than it plays, so chunks queue up after each other.
         start = max(self._playing_until, self._clock())
         self._playing_until = start + len(pcm) / _PCM_BYTES_PER_SECOND
+        if self._clock() < self._yes_at + _ECHO_MARGIN:  # audio may follow its transcript
+            self._yes_until = self._playing_until
+
+    def _speech_began(self) -> None:
+        """Note a cancellation or interruption: it comes soon after speech starts."""
+        now = self._clock()
+        if now < self._playing_until + _ECHO_MARGIN:
+            self._barged_in = now
+        elif now >= self._barged_in + _TRANSCRIPT_DELAY:  # else it may be the same speech
+            self._spoke_in_silence = now
+
+    def _may_be_echo(self) -> bool:
+        """Whether speech transcribed now may have begun while the model was audible."""
+        silent_from = self._playing_until + _ECHO_MARGIN
+        return (
+            self._clock() < silent_from + _TRANSCRIPT_DELAY and self._spoke_in_silence < silent_from
+        )
 
     async def _watch_model_speech(self, delta: str) -> None:
         """Note an approval phrase the model completes: the microphone may hear it."""
         before = self._model_text
         text = before + delta
         self._model_text = text[-_MAX_PHRASE:]
-        if self._model_said_yes or _count_approvals(text) <= _count_approvals(before):
+        if _count_approvals(text) <= _count_approvals(before):
+            return
+        self._yes_at = self._clock()
+        self._yes_until = max(self._playing_until, self._yes_at)
+        if self._model_said_yes:
             return
         self._model_said_yes = True
         if self._confirming and not self._confirming[1].done() and self._voice_allowed():
@@ -498,7 +528,7 @@ class LiveBridge:
         if not self._phrase:
             self._phrase_answers = self._confirming[1] if self._confirming else None
             self._phrase_echo = False
-        if self._clock() < self._playing_until + _ECHO_MARGIN:
+        if self._may_be_echo():
             self._phrase_echo = True
         self._phrase = (self._phrase + delta)[: _MAX_PHRASE + 1]
         if self._pause:
@@ -531,7 +561,7 @@ class LiveBridge:
                 await self._emit(protocol.confirm_voice(self._confirming[0], "repeat"))
             else:
                 answers.set_result("voice")
-        elif link.awaited is None and re.search(r"\w", phrase):
+        elif link.awaited is None and not self._phrase_echo and re.search(r"\w", phrase):
             answers.set_result(None)  # the user and the model have both moved on
 
     async def _heard(self, link: _Link, delta: str) -> None:
@@ -640,13 +670,15 @@ class LiveBridge:
         answer = asyncio.get_running_loop().create_future()
         self._code = secrets.choice([code for code in _CODES if code != self._code])
         self._confirming = (call.id, answer, self._code)
-        self._model_said_yes = False
+        # What the model said just before may still be heard, or being transcribed.
+        self._model_said_yes = self._clock() < self._yes_until + _ECHO_MARGIN + _TRANSCRIPT_DELAY
+        voice = self._voice_allowed() and not self._model_said_yes
         timeout = asyncio.create_task(self._sleep(_CONFIRM_TIMEOUT))
         approval = None
         try:
             await self._emit(
                 protocol.confirm_request(
-                    call.id, call.name, dict(call.args or {}), self._code, self._voice_allowed()
+                    call.id, call.name, dict(call.args or {}), self._code, voice
                 )
             )
             await self._unless_stopped(
@@ -694,11 +726,11 @@ class LiveBridge:
         """Report a call that ran although the model had withdrawn it."""
         # Sent as the user's text, so nothing the model wrote may be in it.
         name = call.name if call.name in _TOOL_NAMES else "tool"
-        outcome = "was tried but failed" if "error" in result else "has run"
-        text = (
-            f"[skyhand] The user approved the {name} call you cancelled, and it {outcome}. "
-            "Do not repeat it; look at the screen and continue."
-        )
+        if "error" in result:
+            outcome = "failed. Look at the screen and decide how to continue."
+        else:
+            outcome = "has run. Do not repeat it; look at the screen and continue."
+        text = f"[skyhand] The user approved the {name} call you cancelled, and it {outcome}"
         try:
             await link.session.send_realtime_input(text=text)
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting

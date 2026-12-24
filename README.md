@@ -95,10 +95,11 @@ giây là từ chối. Có hai cách duyệt:
 1. **Bằng giọng nói** (nên dùng, vì không làm mất focus của cửa sổ đích): nói đúng
    "**cho phép 7**" hoặc "**đồng ý 7**" (thay 7 bằng mã đang hiện) rồi im lặng khoảng 1,5
    giây. Nói "**không**" hoặc "**từ chối**" để từ chối; nói sang chuyện khác cũng có thể đóng
-   yêu cầu. Lời nói trong lúc model đang phát
-   tiếng (và 1 giây sau đó) không duyệt được: trang sẽ nhắc bạn nói lại hoặc bấm nút. Nếu chính
-   model nói ra "cho phép" hoặc "đồng ý", yêu cầu đang mở chỉ còn duyệt được bằng nút và trang
-   bỏ câu cần nói. Đọc sai mã 2 lần thì cả phiên chỉ còn duyệt được bằng nút.
+   yêu cầu. Lời nói bắt đầu trong lúc model
+   đang phát tiếng (và 1 giây sau đó) không duyệt được: trang sẽ nhắc bạn nói lại hoặc bấm nút.
+   Khi không chắc bạn nói từ lúc nào, trang cũng nhắc như vậy, tới 4 giây sau khi model im. Nếu
+   chính model nói ra "cho phép" hoặc "đồng ý" khi yêu cầu đang mở hoặc ngay trước đó, yêu cầu
+   ấy chỉ duyệt được bằng nút và trang bỏ câu cần nói. Đọc sai mã 2 lần thì cả phiên chỉ còn duyệt được bằng nút.
 2. **Bằng nút "Cho phép"**: bấm vào trang skyhand làm cửa sổ đích mất focus, nên sau khi bấm
    bạn có **3 giây để bấm lại vào cửa sổ cần thao tác**. Giữ im lặng trong lúc đếm ngược:
    nói chen vào có thể hủy thao tác.
