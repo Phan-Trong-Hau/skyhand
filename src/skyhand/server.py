@@ -317,6 +317,7 @@ def _add_history_api(
     origins: set[str],
     token: str,
     forget: Callable[[int | None], None],
+    guard: Guard,
 ) -> None:
     """`forget` is told what is about to be deleted (None: everything)."""
 
@@ -328,6 +329,7 @@ def _add_history_api(
         request: Request,
         job: Callable[[], dict | None],
         before: Callable[[], None] = lambda: None,
+        refused: Callable[[], bool] = lambda: False,
     ) -> JSONResponse:
         """Check who asks, then run job on the history thread; None means unknown."""
         # The page's own GETs carry no Origin, so only a foreign one is refused.
@@ -337,6 +339,8 @@ def _add_history_api(
         given = request.headers.getlist("x-skyhand-token")
         if not (len(given) == 1 and secrets.compare_digest(given[0].encode(), token.encode())):
             return reply({"ok": False}, 401)
+        if refused():
+            return reply({"ok": False}, 409)
         before()  # here, so that no write slips in between it and the job
         try:
             body = await asyncio.get_running_loop().run_in_executor(thread, job)
@@ -361,17 +365,25 @@ def _add_history_api(
 
         return await answer(request, read)
 
+    # While armed the model can click, also in a second tab that the page's own
+    # lock knows nothing of, so nothing is deleted.
+    def armed() -> bool:
+        return guard.armed
+
     @app.delete("/api/sessions/{name}")
     async def delete_session(name: str, request: Request) -> JSONResponse:
         return await answer(
             request,
             lambda: {"ok": True} if history.delete(number(name)) else None,
             lambda: forget(number(name)),
+            armed,
         )
 
     @app.delete("/api/sessions")
     async def delete_all(request: Request) -> JSONResponse:
-        return await answer(request, lambda: history.clear() or {"ok": True}, lambda: forget(None))
+        return await answer(
+            request, lambda: history.clear() or {"ok": True}, lambda: forget(None), armed
+        )
 
 
 def create_app(
@@ -398,7 +410,7 @@ def create_app(
             if recorder:
                 recorder.forget(session_id)
 
-        _add_history_api(app, history, thread, origins, token, forget)
+        _add_history_api(app, history, thread, origins, token, forget, guard)
 
         def record_with(client: _Client) -> Recorder:
             nonlocal recorder

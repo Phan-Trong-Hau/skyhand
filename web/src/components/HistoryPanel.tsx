@@ -6,6 +6,7 @@ import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } fro
 import { actionLabel } from "../lib/describe";
 import { deleteSessions, type Entry, listSessions, readSession, type Summary } from "../lib/history";
 import { ActionItem } from "./ActionFeed";
+import { WAKE_MS } from "./ConfirmSheet";
 import { Bubble } from "./Transcript";
 import { Button } from "./ui/button";
 import { VisibleText } from "./VisibleText";
@@ -57,6 +58,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
   const current = sessions.data?.find(({ id }) => id === selected) ?? null;
   const showList = wide || !current;
   const any = !!sessions.data?.length;
+  const deletable = any || !!sessions.error;
 
   const open = (id: number) => {
     last.current = id;
@@ -79,8 +81,10 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
     setFailure("");
     setQuestion({ id, from });
   };
+  const hold = () => panel.current?.focus({ preventScroll: true });
   const cancel = () => {
     question?.from.focus();
+    if (document.activeElement !== question?.from) hold(); // it is gone or off
     setQuestion(null);
   };
   const remove = async () => {
@@ -93,7 +97,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
     } catch (error) {
       setFailure(`Chưa xoá được. ${(error as Error).message}`);
     }
-    panel.current?.focus({ preventScroll: true }); // the question is about to go
+    hold(); // the question is about to go
     sessions.reload();
     setQuestion(null);
     setBusy(false);
@@ -127,7 +131,8 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
             Lịch sử
           </h2>
           <span className="flex-1" />
-          {showList && any && (
+          {/* A file that cannot be read can still be deleted. */}
+          {showList && deletable && (
             <Small
               disabled={armed || busy}
               onClick={(event) => ask(null, event.currentTarget)}
@@ -141,17 +146,33 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
           </Small>
         </div>
 
-        {armed && any && (
-          <p className="mx-3 mb-2 shrink-0 rounded-[13px] bg-amber-soft px-3 py-2 text-[12px] text-amber-ink">
-            skyhand đang được phép điều khiển. Tắt điều khiển để xoá.
-          </p>
-        )}
+        <div role="status" className="shrink-0">
+          {armed && deletable && (
+            <p className="mx-3 mb-2 rounded-[13px] bg-amber-soft px-3 py-2 text-[12px] text-amber-ink">
+              skyhand đang được phép điều khiển. Tắt điều khiển để xoá.
+            </p>
+          )}
+        </div>
         {question && (
-          <Ask all={question.id === null} disabled={armed || busy} yes={remove} no={cancel} />
+          <Ask
+            key={question.id ?? "all"}
+            all={question.id === null}
+            disabled={armed || busy}
+            yes={remove}
+            no={cancel}
+          />
         )}
         <div role="status" className="shrink-0">
           {failure && <p className="mx-4 mb-2 text-[13px] text-stop-ink">{failure}</p>}
-          {sessions.error && <Problem text={sessions.error} retry={sessions.retry} />}
+          {sessions.error && (
+            <Problem
+              text={sessions.error}
+              retry={() => {
+                hold(); // the button is about to go
+                sessions.retry();
+              }}
+            />
+          )}
           {!sessions.data && !sessions.error && <Loading />}
         </div>
         {sessions.data?.length === 0 && (
@@ -273,7 +294,15 @@ function Detail({ session: { id, startedAt }, alone, disabled, ask }: DetailProp
         </Small>
       </div>
       <div role="status">
-        {entries.error && <Problem text={entries.error} retry={entries.retry} />}
+        {entries.error && (
+          <Problem
+            text={entries.error}
+            retry={() => {
+              heading.current?.focus({ preventScroll: true });
+              entries.retry();
+            }}
+          />
+        )}
         {!entries.data && !entries.error && <Loading />}
       </div>
       <div
@@ -345,7 +374,14 @@ interface AskProps {
 
 function Ask({ all, disabled, yes, no }: AskProps) {
   const safe = useRef<HTMLButtonElement>(null);
-  useEffect(() => safe.current?.focus(), [all]);
+  // The question pushes the page down, so the second click of a double click
+  // may land on the answer: it wakes later, as in the approval sheet.
+  const [awake, setAwake] = useState(false);
+  useEffect(() => {
+    safe.current?.focus();
+    const timer = setTimeout(() => setAwake(true), WAKE_MS);
+    return () => clearTimeout(timer);
+  }, []);
   return (
     <div
       role="alertdialog"
@@ -358,7 +394,7 @@ function Ask({ all, disabled, yes, no }: AskProps) {
       <Button ref={safe} onClick={no}>
         Huỷ
       </Button>
-      <Button variant="danger" disabled={disabled} onClick={yes}>
+      <Button variant="danger" disabled={disabled || !awake} onClick={yes}>
         {all ? "Xoá hết" : "Xoá"}
       </Button>
     </div>

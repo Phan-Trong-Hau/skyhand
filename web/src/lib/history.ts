@@ -44,6 +44,9 @@ async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<
   if (response.status === 401) {
     throw new Error("Thiếu mã truy cập. Hãy mở đúng link skyhand in ra.");
   }
+  if (response.status === 409) {
+    throw new Error("skyhand đang được phép điều khiển. Tắt điều khiển rồi thử lại.");
+  }
   if (!response.ok) throw new Error(UNREADABLE);
   return response.json().catch(() => {
     throw new Error(UNREADABLE);
@@ -85,11 +88,35 @@ function parseEntry(entry: unknown): Entry[] {
   }
   const { name, args, result, allowed } = data;
   if (typeof name !== "string" || !isObject(args)) return [];
-  if (kind === "action" && isObject(result)) {
-    return [{ at, kind, name, args, result: result as ToolResult }];
+  if (kind === "action") {
+    const outcome = parseResult(result);
+    return outcome ? [{ at, kind, name, args: plain(args), result: outcome }] : [];
   }
   if (kind === "confirm" && typeof allowed === "boolean") {
-    return [{ at, kind, name, args, allowed }];
+    return [{ at, kind, name, args: plain(args), allowed }];
   }
   return [];
+}
+
+function parseResult(result: unknown): ToolResult | null {
+  if (!isObject(result)) return null;
+  if ("error" in result) {
+    return typeof result.error === "string" ? { error: result.error } : null;
+  }
+  return result.ok === true ? { ok: true } : null;
+}
+
+/**
+ * The arguments as the model sent them may be any JSON, and an object with a
+ * "toString" of its own throws when it is shown. So objects become their JSON.
+ */
+function plain(args: Fields): Fields {
+  const text = (value: unknown) =>
+    typeof value === "object" && value !== null ? JSON.stringify(value) : value;
+  return Object.fromEntries(
+    Object.entries(args).map(([key, value]) => [
+      key,
+      Array.isArray(value) ? value.map(text) : text(value),
+    ]),
+  );
 }

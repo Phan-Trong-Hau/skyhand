@@ -22,6 +22,7 @@ const ENTRIES = [
 let sessions = [summary(1, 1, "mở trình duyệt"), summary(2, 2, "")];
 let status = 200;
 let entriesStatus = 200;
+let stored: unknown[] = ENTRIES;
 const calls: [method: string, path: string, token: string | null][] = [];
 const deletes = () => calls.filter(([method]) => method === "DELETE").map(([, path]) => path);
 
@@ -38,7 +39,7 @@ async function server(path: string, init: RequestInit = {}) {
     return reply({ ok: true }, 200);
   }
   if (path === "/api/sessions") return reply({ sessions }, 200);
-  return reply({ id, entries: ENTRIES }, entriesStatus);
+  return reply({ id, entries: stored }, entriesStatus);
 }
 
 const close = vi.fn();
@@ -64,7 +65,10 @@ const open = async (index: number) => {
   await flush();
 };
 const ask = () => screen.getByRole("alertdialog");
+const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+const yes = () => within(ask()).getByRole<HTMLButtonElement>("button", { name: /^Xoá/ });
 const answer = async (name: RegExp) => {
+  wait(1000);
   fireEvent.click(within(ask()).getByRole("button", { name }));
   await flush();
 };
@@ -72,12 +76,15 @@ const answer = async (name: RegExp) => {
 beforeEach(() => {
   sessions = [summary(1, 1, "mở trình duyệt"), summary(2, 2, "")];
   status = entriesStatus = 200;
+  stored = ENTRIES;
   calls.length = 0;
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   sessionStorage.setItem("skyhand-token", "t0k");
   vi.stubGlobal("fetch", vi.fn(server));
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
   vi.unstubAllGlobals();
 });
@@ -156,16 +163,108 @@ test.each([
 ])("a %i says why and can be tried again", async (code, message) => {
   status = code;
   await show();
-  expect(screen.getByRole("status").textContent).toMatch(message);
+  expect(screen.getByText(message).closest("[role=status]")).toBeTruthy();
   status = 200;
   await press(/^Thử lại/);
   expect(items()).toHaveLength(2);
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+});
+
+test.each([
+  ["all", /^Xoá tất cả/],
+  ["one", /^Xoá phiên này/],
+])("a double click cannot delete %s: the answer wakes after a second", async (_, name) => {
+  await show();
+  await open(0);
+  await press(name);
+  expect(yes().disabled).toBe(true);
+  fireEvent.click(yes());
+  wait(999);
+  expect(yes().disabled).toBe(true);
+  wait(1);
+  expect(yes().disabled).toBe(false);
+  expect(deletes()).toEqual([]);
+});
+
+test("another question has to wake again", async () => {
+  await show();
+  await open(0);
+  await press(/^Xoá tất cả/);
+  wait(1000);
+  await press(/^Xoá phiên này/);
+  expect(yes().disabled).toBe(true);
+});
+
+test("cancelling a question whose button is now off leaves the focus in the panel", async () => {
+  const view = await show();
+  await press(/^Xoá tất cả/);
+  view.update({ armed: true });
+  await answer(/^Huỷ/);
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+});
+
+test("retrying one session keeps the focus on it", async () => {
+  entriesStatus = 503;
+  await show();
+  await open(0);
+  entriesStatus = 200;
+  await press(/^Thử lại/);
+  expect(document.activeElement!.tagName).toBe("H3");
+});
+
+test("history that cannot be read can still be deleted", async () => {
+  status = 503;
+  await show();
+  await press(/^Xoá tất cả/);
+  status = 200;
+  await answer(/^Xoá/);
+  expect(deletes()).toEqual(["/api/sessions"]);
+  expect(screen.getByText(/Chưa có phiên nào/)).toBeTruthy();
+});
+
+test("a delete the server refuses while armed says why", async () => {
+  await show();
+  status = 409;
+  await press(/^Xoá tất cả/);
+  await answer(/^Xoá/);
+  expect(screen.getByText(/Chưa xoá được.*Tắt điều khiển/)).toBeTruthy();
+});
+
+test("turning control on is announced", async () => {
+  const view = await show();
+  const regions = () => [...view.container.querySelectorAll("[role=status]")];
+  const before = regions();
+  view.update({ armed: true });
+  expect(regions()).toEqual(before);
+  expect(screen.getByText(/Tắt điều khiển để xoá/).closest("[role=status]")).toBeTruthy();
+});
+
+test("damaged entries are left out, and odd arguments are shown, without a crash", async () => {
+  const odd = { toString: null, valueOf: null };
+  const action = (args: unknown, result: unknown, name = "press_keys") => ({
+    at: at(2),
+    kind: "action",
+    data: { name, args, result },
+  });
+  stored = [
+    action({}, { error: odd }, "move"),
+    action({}, { ok: true, error: { message: "x" } }, "drag"),
+    action({}, {}, "type_text"),
+    action({ keys: [odd] }, { ok: true }),
+    action({ dy: odd }, { ok: true }, "scroll"),
+    { at: at(2), kind: "confirm", data: { name: "press_keys", args: { keys: [odd] }, allowed: true } },
+  ];
+  await show();
+  await open(0);
+  const log = screen.getByRole("group", { name: "Nội dung phiên" });
+  expect(log.textContent).not.toMatch(/Di chuột|Kéo thả|Gõ chữ/);
+  expect(log.textContent).toMatch(/Nhấn phím.*toString.*Cuộn.*Đã cho phép/s);
 });
 
 test("an unreachable server says so", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
   await show();
-  expect(screen.getByRole("status").textContent).toMatch(/Không kết nối được/);
+  expect(screen.getByText(/Không kết nối được/).closest("[role=status]")).toBeTruthy();
 });
 
 test("a session that is gone says so", async () => {

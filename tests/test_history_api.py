@@ -7,7 +7,7 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from test_server import BASE, KEY, ORIGIN, TOKEN, FakeBridge, headers, sync, ws
+from test_server import BASE, KEY, ORIGIN, TOKEN, FakeBridge, arm, headers, sync, ws
 
 from skyhand import protocol, server
 from skyhand.config import Settings, history_path
@@ -34,8 +34,9 @@ class Rig:
 
     def __init__(self, history):
         self.outbound: list = []
+        self.guard = Guard()
         self.app = server.create_app(
-            Settings(api_key=KEY), Guard(), self.factory, TOKEN, None, history
+            Settings(api_key=KEY), self.guard, self.factory, TOKEN, None, history
         )
 
     def factory(self, emit):
@@ -348,6 +349,37 @@ def test_delete_one_and_all(client, history, stored):
     assert [s["id"] for s in listed(client)] == [other]
     assert api(client, "DELETE").json() == {"ok": True}
     assert listed(client) == []
+
+
+# --- while control is armed the model can click, so nothing is deleted ---
+
+
+@pytest.mark.parametrize("url", ["/api/sessions", "/api/sessions/{}", "/api/sessions/999"])
+def test_delete_is_409_while_armed(client, rig, history, stored, url):
+    url = url.format(stored)
+    rig.guard.arm()
+    response = api(client, "DELETE", url)
+    assert response.status_code == 409 and response.json() == {"ok": False}
+    assert [s["id"] for s in history.sessions()] == [stored]
+    assert api(client).status_code == 200  # reading is still allowed
+    rig.guard.stop()
+    assert api(client, "DELETE", url).status_code != 409
+
+
+def test_a_stranger_learns_nothing_of_the_switch(client, rig, stored):
+    rig.guard.arm()
+    assert api(client, "DELETE", token="wrong").status_code == 401
+    assert api(client, "DELETE", origin="http://evil.example").status_code == 403
+
+
+def test_a_delete_refused_while_armed_drops_nothing(client, rig):
+    with ws(client) as sock:
+        arm(sock)
+        emit_now(sock, rig, say("user", "một "))
+        assert api(client, "DELETE").status_code == 409
+        emit_now(sock, rig, say("user", "hai"), protocol.turn_complete())
+        sync(sock)
+    assert entries(client) == [("user", {"text": "một hai"})]
 
 
 # --- where it lives ---

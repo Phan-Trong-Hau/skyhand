@@ -8,7 +8,7 @@ import type { Confirm } from "../lib/store";
 import { Button } from "./ui/button";
 import { VisibleText } from "./VisibleText";
 
-const WAKE_MS = 1000; // a click meant for the previous request must not land here
+export const WAKE_MS = 1000; // a click meant for the previous request must not land here
 const DELAY_S = 3; // the server's, after our click
 
 interface Props {
