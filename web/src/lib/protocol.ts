@@ -38,6 +38,8 @@ export type ClientMessage =
 
 export const AUDIO_TAG = 1;
 export const FRAME_TAG = 2;
+/** The small copy of the frame that follows at once. */
+export const OVERVIEW_TAG = 3;
 
 type Fields = Record<string, unknown>;
 
@@ -98,7 +100,7 @@ export function messageText(draft: string): string | null {
 }
 
 /** A binary message: one tag byte, then the payload. */
-export function frame(tag: typeof AUDIO_TAG | typeof FRAME_TAG, payload: ArrayBuffer): ArrayBuffer {
+export function frame(tag: number, payload: ArrayBuffer): ArrayBuffer {
   const out = new Uint8Array(payload.byteLength + 1);
   out[0] = tag;
   out.set(new Uint8Array(payload), 1);

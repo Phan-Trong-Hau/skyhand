@@ -17,6 +17,7 @@ from google.genai import errors, types
 
 from . import protocol
 from .config import Settings
+from .frames import SIZE, Shot, changed_at
 from .input import Desktop, key_code
 from .logging import event as log_event
 from .safety import Guard
@@ -48,6 +49,8 @@ _FRAME_WAIT = 0.5  # at most, for a frame that shows what an action did
 # How old the picture in a frame may be when the page grabs it: it captures at
 # 10 fps, and ages up to 106 ms were measured.
 _CAPTURE_LAG = 0.15
+_THINKING = 1.0  # a turn's first output is based on frames at least this old
+_MAX_FRAME_AGE = 2.0  # of the latest one, to check a click against
 _SILENCE_MS = 500  # of silence ends the user's turn
 _BACKOFF = (1, 2, 4, 8)
 _MAX_UTTERANCE = 2000
@@ -66,6 +69,10 @@ _FATAL_REASONS = {
     "is not found for api version": "NOT_FOUND",
 }
 _STOPPED = {"error": "stopped"}
+_CHANGED = {
+    "error": "not clicked: the screen changed there since you last saw it; look at this picture"
+}
+_NO_FRAME = {"error": "not clicked: no current picture of the screen, try again"}
 _DENIED = {"error": "user did not approve"}
 _CONFIRM_TIMEOUT = 30
 _BUTTON_DELAY = 3  # for the user to click back into the target window
@@ -206,14 +213,20 @@ class _Link:
     def __init__(self, session):
         self.session = session
         self.audio: deque[bytes] = deque(maxlen=_MAX_AUDIO_CHUNKS)  # drops the oldest
-        self.frame: bytes | None = None
+        self.frame: Shot | None = None
         self.media_ready = asyncio.Event()
         # After an action, the next frame sent must be grabbed later than this,
         # and `fresh` gets that frame once it has gone.
         self.after: float | None = None
-        self.fresh: asyncio.Future[bytes] | None = None
-        # (call, guard.generation when it arrived)
-        self.calls: deque[tuple[types.FunctionCall, int]] = deque()
+        self.fresh: asyncio.Future[Shot] | None = None
+        # What the model has been shown: the latest frames sent, with the times,
+        # and the one it bases its actions on. Within a turn that one changes only
+        # with a picture in a tool response, as the model does not look at the video.
+        self.sent: deque[tuple[float, Shot]] = deque(maxlen=8)
+        self.seen: Shot | None = None
+        self.in_turn = False
+        # (call, guard.generation when it arrived, what the model had seen then)
+        self.calls: deque[tuple[types.FunctionCall, int, Shot | None]] = deque()
         self.calls_ready = asyncio.Event()
         # The call being dispatched, and the one the model awaits the result of:
         # the same, its re-issue under a new id, or None once withdrawn.
@@ -252,6 +265,14 @@ class _Link:
             self.awaited = None
             if not spare_running:
                 self._cancel_running()
+
+    def turn_goes_on(self, now: float) -> None:
+        """The model says or does something; if that begins a turn, note what it saw."""
+        if self.in_turn or not self.sent:
+            return
+        self.in_turn = True
+        old = [shot for at, shot in self.sent if at <= now - _THINKING]
+        self.seen = old[-1] if old else self.sent[0][1]
 
     def _cancel_running(self) -> None:
         if not self.running[1].cancelling():  # once: it may be cleaning up
@@ -312,6 +333,8 @@ class LiveBridge:
         self._message_at = float("-inf")  # when the user last typed a message
         self._last_frame = float("-inf")  # when one was last passed on
         self._frame_arrived = float("-inf")  # when the page's previous one came
+        self._overview: bytes | None = None  # of the frame about to come
+        self._newest: Shot | None = None  # the page's latest, sent on or not
         self._utterance = ""
         self._stops_seen = 0
         # What the user is saying since their last pause, the request that was
@@ -341,9 +364,16 @@ class LiveBridge:
             link.audio.append(chunk)
             link.media_ready.set()
 
+    def overview(self, pixels: bytes) -> None:
+        """Take the small grey copy of the frame that comes next."""
+        if len(pixels) == SIZE:
+            self._overview = pixels
+
     async def frame(self, jpeg: bytes) -> None:
         now = self._clock()
         previous, self._frame_arrived = self._frame_arrived, now
+        shot = self._newest = Shot(jpeg, self._overview)
+        self._overview = None
         if not (link := self._link):
             return
         if link.after is None:
@@ -355,7 +385,7 @@ class LiveBridge:
             return
         link.after = None
         self._last_frame = now
-        link.frame = jpeg
+        link.frame = shot
         link.media_ready.set()
 
     def confirm(self, id: str, allow: bool) -> None:
@@ -511,10 +541,10 @@ class LiveBridge:
             await link.media_ready.wait()
             link.media_ready.clear()
             while link.frame is not None or link.audio:
-                fresh = None
+                shot = fresh = None
                 if link.frame is not None:
-                    data, link.frame, fresh = link.frame, None, link.fresh
-                    media = {"video": types.Blob(data=data, mime_type="image/jpeg")}
+                    shot, link.frame, fresh = link.frame, None, link.fresh
+                    media = {"video": types.Blob(data=shot.jpeg, mime_type="image/jpeg")}
                 else:
                     media = {
                         "audio": types.Blob(
@@ -526,8 +556,10 @@ class LiveBridge:
                 except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
                     log.debug("media send failed: %s", type(exc).__name__)
                 else:
+                    if shot:
+                        link.sent.append((self._clock(), shot))
                     if fresh and not fresh.done():
-                        fresh.set_result(data)
+                        fresh.set_result(shot)
 
     async def _handle_message(self, link: _Link, message: types.LiveServerMessage) -> None:
         update = message.session_resumption_update
@@ -539,6 +571,7 @@ class LiveBridge:
             # The model withdraws a call as soon as it hears speech, long before
             # the transcript. That may be the answer, so an open request stays.
             self._speech_began()
+            link.in_turn = False
             asking = bool(self._confirming and not self._confirming[1].done())
             link.withdraw_calls(set(cancellation.ids or ()), spare_running=asking)
         if tool_call := message.tool_call:
@@ -555,6 +588,7 @@ class LiveBridge:
             # that alone must not refuse it.
             answered = self._confirming and self._confirming[1].done()
             link.cancel_calls(spare_running=link.unanswered and not answered)
+            link.in_turn = False
             self._speech_began()
             # The page drops what it has queued, but the echo of what it already
             # played may still be on its way.
@@ -563,16 +597,19 @@ class LiveBridge:
             self._yes_until = min(self._yes_until, now)
             self._end_utterance()
             await self._emit(protocol.interrupted())
+        said = content.output_transcription
+        if content.model_turn or said:
+            link.turn_goes_on(self._clock())
         if content.model_turn:
             for part in content.model_turn.parts or []:
                 if part.inline_data and part.inline_data.data:
                     self._track_playback(part.inline_data.data)
                     await self._emit(part.inline_data.data)
-        said = content.output_transcription
         if said and said.text:
             await self._watch_model_speech(said.text)
             await self._emit(protocol.transcript("model", said.text))
         if content.turn_complete:
+            link.in_turn = False
             self._end_utterance()
             await self._emit(protocol.turn_complete())
 
@@ -691,11 +728,12 @@ class LiveBridge:
 
     def _queue_calls(self, link: _Link, calls: list[types.FunctionCall]) -> None:
         rejected = []
+        link.turn_goes_on(self._clock())
         for call in calls:
             if link.adopt(call):
                 continue
             if len(link.calls) < _MAX_QUEUED_CALLS:
-                link.calls.append((call, self._guard.generation))
+                link.calls.append((call, self._guard.generation, link.seen))
             else:
                 rejected.append(call)
         link.calls_ready.set()
@@ -713,7 +751,7 @@ class LiveBridge:
             while not link.calls:
                 link.calls_ready.clear()
                 await link.calls_ready.wait()
-            call, generation = link.calls.popleft()
+            call, generation, seen = link.calls.popleft()
             if generation != self._guard.generation:  # stopped while it waited
                 await self._emit_action(call, _STOPPED)
                 await self._respond(link, [(call, _STOPPED)])
@@ -721,7 +759,7 @@ class LiveBridge:
             link.unapproved = link.unanswered = _is_risky(call.name, call.args, self._guard)
             link.acted = False
             started = self._clock()
-            child = asyncio.create_task(self._perform(link, call, generation))
+            child = asyncio.create_task(self._perform(link, call, generation, seen))
             link.running, link.awaited = (call, child), call
             # wait() leaves the child to _drop if this worker is cancelled.
             await asyncio.wait([child])
@@ -730,12 +768,18 @@ class LiveBridge:
             else:  # cut during the settle, the action has still happened
                 result = {"ok": True} if link.acted else link.cancelled_result()
             # The model should see what the action did before it hears that it ran.
-            picture = await self._see_result(link) if "ok" in result else None
+            picture = None
+            if "ok" in result:
+                picture = await self._see_result(link)
+            elif result is _CHANGED:
+                picture = self._newest
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
+                if picture:
+                    link.seen = picture
                 await self._respond(link, [(awaited, result)], picture)
             # Withdrawn, but it ran: unreported, the model might do it again.
             elif (link.acted or not (child.cancelled() or link.unapproved)) and (
@@ -744,7 +788,7 @@ class LiveBridge:
                 risky = _is_risky(call.name, call.args, self._guard)
                 await self._tell(link, call, result, risky)
 
-    async def _see_result(self, link: _Link) -> bytes | None:
+    async def _see_result(self, link: _Link) -> Shot | None:
         """Send the next frame at once and return it, or None if it takes too long."""
         link.frame = None  # taken too early
         link.fresh = sent = asyncio.get_running_loop().create_future()
@@ -755,7 +799,30 @@ class LiveBridge:
     def _still_allowed(self, generation: int) -> bool:
         return self._guard.armed and self._guard.generation == generation
 
-    async def _perform(self, link: _Link, call: types.FunctionCall, generation: int) -> dict:
+    def _refuse_blind_click(self, call: types.FunctionCall, seen: Shot | None) -> dict | None:
+        """Why a button may not go down where the model aims, if what it saw has changed."""
+        args, newest = call.args or {}, self._newest
+        x, y = {"click": ("x", "y"), "drag": ("x1", "y1")}.get(call.name, ("", ""))
+        point = args.get(x), args.get(y)
+        if (
+            not all(type(v) is int and 0 <= v <= 1000 for v in point)  # refused by dispatch
+            or newest is None
+            or newest.overview is None  # not our page, so there is nothing to compare
+        ):
+            return None
+        if self._clock() - self._frame_arrived > _MAX_FRAME_AGE:
+            refusal = _NO_FRAME
+        elif not (seen and seen.overview) or changed_at(seen.overview, newest.overview, *point):
+            refusal = _CHANGED
+        else:
+            return None
+        # Counted as an action, or a moving picture could keep the model trying for ever.
+        reason = self._guard.check_action()
+        return {"error": reason} if reason else refusal
+
+    async def _perform(
+        self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
+    ) -> dict:
         if link.unapproved:
             # A risky call never reaches dispatch unasked, even if armed just now.
             if not self._guard.armed:
@@ -778,6 +845,8 @@ class LiveBridge:
             if not self._still_allowed(generation):
                 return _DENIED
             link.unapproved = False
+        if refusal := self._refuse_blind_click(call, seen):
+            return refusal
         acted = functools.partial(setattr, link, "acted", True)
         starting = functools.partial(self._action_starts, call)
         try:
@@ -844,11 +913,11 @@ class LiveBridge:
         log_event("action", **fields)
         await self._emit(protocol.action(call.id, call.name, dict(call.args or {}), result))
 
-    async def _respond(self, link: _Link, answers: list, picture: bytes | None = None) -> None:
+    async def _respond(self, link: _Link, answers: list, picture: Shot | None = None) -> None:
         # Within a turn the model does not look at the video, only at the response.
         parts = None
-        if picture is not None:
-            blob = types.FunctionResponseBlob(data=picture, mime_type="image/jpeg")
+        if picture:
+            blob = types.FunctionResponseBlob(data=picture.jpeg, mime_type="image/jpeg")
             parts = [types.FunctionResponsePart(inline_data=blob)]
         try:
             await link.session.send_tool_response(

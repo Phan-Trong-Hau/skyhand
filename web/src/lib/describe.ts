@@ -21,6 +21,11 @@ const ERRORS = new Map([
   ["stopped", "Đã dừng"],
   ["busy", "Đang bận, thao tác bị bỏ qua"],
   ["blocked key combination", "Tổ hợp phím bị chặn"],
+  [
+    "not clicked: the screen changed there since you last saw it; look at this picture",
+    "Chưa bấm: chỗ đó trên màn hình vừa thay đổi",
+  ],
+  ["not clicked: no current picture of the screen, try again", "Chưa bấm: chưa có hình màn hình mới"],
   [LIMIT_ERROR, "Hết lượt thao tác"],
 ]);
 

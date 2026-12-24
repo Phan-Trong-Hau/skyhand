@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import protocol
 from .config import Settings
+from .frames import SIZE
 from .history import History, Recorder
 from .live import LiveBridge
 from .safety import Guard
@@ -33,7 +34,7 @@ _MAX_TYPED = 2000  # characters in a message the user types
 _MAX_TYPED_JSON = 12 * _MAX_TYPED + 100  # each may be escaped as \ud83d\ude00
 _MAX_AUDIO = 32_000  # bytes: one second of 16 kHz PCM; the page sends ~40 ms
 _JPEG_MAGIC = b"\xff\xd8\xff"
-_AUDIO_TAG, _FRAME_TAG = 1, 2
+_AUDIO_TAG, _FRAME_TAG, _OVERVIEW_TAG = 1, 2, 3
 _MAX_QUEUE = 200
 _SEND_TIMEOUT = 10
 _CLOSE_TIMEOUT = 1
@@ -183,6 +184,8 @@ async def _handle_media(data: bytes, bridge: LiveBridge) -> None:
             await bridge.audio(payload)
     elif tag == _FRAME_TAG and payload.startswith(_JPEG_MAGIC):
         await bridge.frame(payload)
+    elif tag == _OVERVIEW_TAG and len(payload) == SIZE:
+        bridge.overview(payload)
 
 
 def _is_typed_message(value: object) -> bool:

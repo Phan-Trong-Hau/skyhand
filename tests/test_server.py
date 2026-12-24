@@ -18,6 +18,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 from skyhand import __main__ as entry
 from skyhand import protocol, server
 from skyhand.config import Settings
+from skyhand.frames import SIZE
 from skyhand.live import LiveBridge
 from skyhand.safety import Guard
 
@@ -34,6 +35,7 @@ class FakeBridge:
     def __init__(self, emit):
         self.emit = emit
         self.chunks, self.frames, self.confirms, self.texts = [], [], [], []
+        self.overviews = []  # with the number of frames before each
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
         self.done = asyncio.Event()
@@ -47,6 +49,9 @@ class FakeBridge:
         if chunk == b"go":
             for item in self.outbound:
                 await self.emit(item)
+
+    def overview(self, pixels):
+        self.overviews.append((pixels, len(self.frames)))
 
     async def frame(self, jpeg):
         self.frames.append(jpeg)
@@ -258,6 +263,14 @@ def test_tagged_binary_routed(app_rig, client):
         assert app_rig.bridge.frames == [JPEG]
 
 
+def test_overview_is_passed_on_before_its_frame(app_rig, client):
+    with ws(client) as sock:
+        sock.send_bytes(b"\x03" + bytes(SIZE))
+        sock.send_bytes(b"\x02" + JPEG)
+        sync(sock)
+        assert app_rig.bridge.overviews == [(bytes(SIZE), 0)]
+
+
 @pytest.mark.parametrize(
     "message",
     [
@@ -278,6 +291,7 @@ def test_bad_binary_ignored(app_rig, client, message):
         sock.send_bytes(message)
         sync(sock)
         assert app_rig.bridge.chunks == [] and app_rig.bridge.frames == []
+        assert app_rig.bridge.overviews == []
 
 
 def test_confirm_routed(app_rig, client):

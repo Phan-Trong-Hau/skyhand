@@ -116,6 +116,8 @@ Dừng bằng một trong các cách: nút **STOP**, phím `Esc` (khi trang skyh
 nói "dừng" hoặc "stop", hoặc phím tắt ở trên. **Khi trang báo "Đang kết nối lại", nói "dừng"
 không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc phím tắt.
 
+- Nếu chỗ sắp bấm đã khác với hình mà model thấy lần cuối, skyhand không bấm và cho model xem lại hình mới. Vì
+  vậy nó khó bấm vào chỗ có video hay hoạt hình đang chạy.
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
 - Sau 15 thao tác mà bạn không nói gì, skyhand bị chặn cho tới khi bạn nói tiếp.

@@ -12,6 +12,7 @@ from google.genai import errors, types
 
 from skyhand import live, protocol
 from skyhand.config import Settings
+from skyhand.frames import HEIGHT, WIDTH
 from skyhand.live import SYSTEM_INSTRUCTION, LiveBridge, build_config, gemini_connect
 from skyhand.safety import Guard
 from skyhand.tools import SETTLE
@@ -1796,6 +1797,135 @@ async def test_different_call_does_not_take_over_the_approval(bench, rig):
     await asyncio.sleep(0.01)
     assert enters(rig) == 1 and not session.responses
     assert (ecodes.EV_KEY, ecodes.KEY_DELETE, 1) not in rig.log
+
+
+# A click goes only where the screen still looks as the model last saw it.
+
+
+def screen(shade=0, column=0):
+    """An overview with a box; at column 0 it is under click()'s target."""
+    lines = [bytes([shade]) * 20 if line < 10 else bytes(20) for line in range(HEIGHT)]
+    return b"".join(bytes(column) + line + bytes(WIDTH - column - 20) for line in lines)
+
+
+async def show_screen(b, name, pixels):
+    b.bridge.overview(pixels)
+    await b.bridge.frame(name)
+    await asyncio.sleep(0.001)
+
+
+async def watching(bench):
+    """The model has seen the screen "old" for 2 s; no frame after an action comes in time."""
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await show_screen(b, b"old", screen())
+    await until(lambda: session.video)
+    b.now += 2
+    await show_screen(b, b"old", screen())
+    return b, session
+
+
+def button_presses(rig):
+    return rig.log.count((ecodes.EV_KEY, ecodes.BTN_LEFT, 1))
+
+
+async def answer(session, count=1):
+    await until(lambda: len(session.responses) >= count)
+    return session.responses[count - 1]
+
+
+async def test_click_on_an_unchanged_screen_goes_through(bench, rig):
+    b, session = await watching(bench)
+    await show_screen(b, b"clock ticks", screen(255, column=200))  # far from the click
+    session.say(calls(click("a")))
+    assert (await answer(session)).response == {"ok": True}
+    assert button_presses(rig) == 1
+
+
+async def test_click_is_refused_where_the_screen_has_changed(bench, rig):
+    b, session = await watching(bench)
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(click("a")))
+    refused = await answer(session)
+    assert "screen changed" in refused.response["error"]
+    assert pictures(session) == [[("image/jpeg", b"new")]]
+    assert not rig.log and b.frame_waits == 0
+    session.say(calls(click("b")))  # now it knows
+    assert (await answer(session, 2)).response == {"ok": True}
+    assert button_presses(rig) == 1
+
+
+async def test_drag_is_refused_where_its_start_has_changed(bench, rig):
+    # One that goes nowhere is a click.
+    b, session = await watching(bench)
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(("a", "drag", {"x1": 1, "y1": 2, "x2": 1, "y2": 2})))
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert not rig.log
+
+
+async def test_frame_sent_as_the_model_was_deciding_does_not_count_as_seen(bench, rig):
+    b, session = await watching(bench)
+    b.now += 1
+    await show_screen(b, b"new", screen(255))
+    await until(lambda: len(session.video) == 3)
+    b.now += 0.5
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    session.say(content(turn_complete=True))
+    b.now += 1.5  # the next turn has seen it
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(click("b")))
+    assert (await answer(session, 2)).response == {"ok": True}
+
+
+async def test_video_sent_within_a_turn_does_not_count_as_seen(bench, rig):
+    b, session = await watching(bench)
+    session.say(calls(move("a")))
+    await answer(session)
+    assert pictures(session) == [[]]  # too late for the response
+    for _ in range(3):
+        b.now += 1.1
+        await show_screen(b, b"new", screen(255))
+    assert session.video[-1].data == b"new"
+    session.say(calls(click("b")))
+    assert "screen changed" in (await answer(session, 2)).response["error"]
+    assert button_presses(rig) == 0
+
+
+async def test_calls_made_together_were_all_aimed_at_the_first_picture(bench, rig):
+    b, session = await watching(bench)
+    b.frame_timeout.clear()
+    session.say(calls(click("open"), click("next")))
+    await until(lambda: b.frame_waits)
+    b.now += 0.2
+    await show_screen(b, b"maybe old", screen())
+    b.now += 0.12
+    await show_screen(b, b"new", screen(255))
+    assert "screen changed" in (await answer(session, 2)).response["error"]
+    assert pictures(session) == [[("image/jpeg", b"new")]] * 2
+    assert button_presses(rig) == 1
+
+
+async def test_click_needs_a_current_picture(bench, rig):
+    b, session = await watching(bench)
+    b.now += 2.1
+    session.say(calls(click("a")))
+    assert "no current picture" in (await answer(session)).response["error"]
+    assert pictures(session) == [[]] and not rig.log
+
+
+async def test_refused_clicks_use_up_the_action_limit(bench, rig):
+    b, session = await watching(bench)
+    for n in range(15):  # a video, for example
+        await show_screen(b, b"new", screen(255 * ((n + 1) % 2)))
+        session.say(calls(click(f"c{n}")))
+        assert "screen changed" in (await answer(session, n + 1)).response["error"]
+    await show_screen(b, b"new", screen())
+    session.say(calls(click("last")))
+    assert "limit reached" in (await answer(session, 16)).response["error"]
+    assert not rig.log
 
 
 # Withdrawn, and the speech that caused it may be the model's own voice.

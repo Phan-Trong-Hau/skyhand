@@ -10,6 +10,7 @@ import {
   FRAME_TAG,
   frame,
   messageText,
+  OVERVIEW_TAG,
   parseEvent,
   type ServerEvent,
 } from "./protocol";
@@ -325,8 +326,9 @@ export class SkyhandClient {
     createImageBitmap(video, { resizeWidth, resizeHeight })
       .then(async (bitmap) => {
         if (run.dead) return bitmap.close();
-        const jpeg = await encoder.encode(bitmap);
+        const { jpeg, overview } = await encoder.encode(bitmap);
         if (run.writable && jpeg.byteLength < MAX_MESSAGE) {
+          run.socket!.send(frame(OVERVIEW_TAG, overview));
           run.socket!.send(frame(FRAME_TAG, jpeg));
         }
         this.countFrame(run, true);

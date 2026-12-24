@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FrameEncoder } from "./jpeg";
+import type { EncodedFrame, FrameEncoder } from "./jpeg";
 import { SkyhandClient, takeToken } from "./session";
 import { FakeAudioContext } from "./testing";
 
@@ -82,6 +82,11 @@ class FakeWorklet {
   disconnect() {}
 }
 
+const encodedFrame = (): EncodedFrame => ({
+  jpeg: new Uint8Array([255, 216, 255]).buffer,
+  overview: new Uint8Array([7, 8, 9]).buffer,
+});
+
 let screen: FakeTrack;
 let mic: FakeTrack;
 let now: number;
@@ -108,7 +113,7 @@ beforeEach(() => {
     getUserMedia: vi.fn(async () => stream(mic)),
   };
   encoder = {
-    encode: vi.fn<FrameEncoder["encode"]>(async () => new Uint8Array([255, 216, 255]).buffer),
+    encode: vi.fn<FrameEncoder["encode"]>(async () => encodedFrame()),
     close: vi.fn<FrameEncoder["close"]>(),
   };
   video = {
@@ -299,6 +304,19 @@ describe("media", () => {
     expect(encoder.encode).toHaveBeenCalledTimes(4);
   });
 
+  // The server compares them before a click, and takes one to belong to the next frame.
+  it("sends the small copy of a frame right before it", async () => {
+    await live();
+    for (let i = 0; i < 60; i++) await chunk();
+    const tags = socket()
+      .sent.filter((s) => typeof s !== "string")
+      .map((s) => new Uint8Array(s as ArrayBuffer)[0])
+      .filter((tag) => tag !== 1);
+    expect(tags.length).toBeGreaterThan(2);
+    expect(tags).toEqual(tags.map((_, i) => (i % 2 ? 2 : 3)));
+    expect([...new Uint8Array(socket().tagged(3)[0] as ArrayBuffer)]).toEqual([3, 7, 8, 9]);
+  });
+
   it("offers several frames a second while armed, so one follows each action soon", async () => {
     await live();
     socket().receive({ type: "armed", value: true });
@@ -316,14 +334,14 @@ describe("media", () => {
 
   // The server counts on this to know a frame was grabbed after an action.
   it("grabs no frame until the previous one has been sent", async () => {
-    let encoded!: (jpeg: ArrayBuffer) => void;
+    let encoded!: (frame: EncodedFrame) => void;
     encoder.encode.mockImplementationOnce(() => new Promise((resolve) => (encoded = resolve)));
     await live();
     socket().receive({ type: "armed", value: true });
     await chunk();
     await chunk(500);
     expect(encoder.encode).toHaveBeenCalledTimes(1);
-    encoded(new Uint8Array([255, 216, 255]).buffer);
+    encoded(encodedFrame());
     await flush();
     expect(socket().tagged(2)).toHaveLength(1);
     await chunk(500);
@@ -354,7 +372,7 @@ describe("media", () => {
     expect(state(client).warning).toBeNull();
     await chunk(1100);
     expect(state(client).warning).toContain("hình màn hình");
-    encoder.encode.mockResolvedValue(new Uint8Array([255, 216, 255]).buffer);
+    encoder.encode.mockResolvedValue(encodedFrame());
     await chunk(1100);
     expect(state(client).warning).toBeNull();
   });
