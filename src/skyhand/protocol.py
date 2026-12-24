@@ -1,9 +1,13 @@
 """The JSON events sent to the browser."""
 
 
-def transcript(who: str, text: str) -> dict:
-    """A piece of speech, not the whole line; who is "user" or "model"."""
-    return {"type": "transcript", "who": who, "text": text}
+def transcript(who: str, text: str, typed: bool = False) -> dict:
+    """A piece of speech, not the whole line; who is "user" or "model".
+
+    A message the user typed has "typed": true as well, and is a whole line.
+    """
+    event = {"type": "transcript", "who": who, "text": text}
+    return {**event, "typed": True} if typed else event
 
 
 def turn_complete() -> dict:
@@ -60,7 +64,8 @@ def text_refused(reason: str) -> dict:
     """A typed message was not taken as the user's.
 
     reason is "busy" (an action is running or just ran, or there is no
-    connection to the model) or "echo" (it repeats what the model typed).
+    connection to the model) or "echo" (it repeats what the model typed, or
+    poses as one of our own notes to the model).
     """
     return {"type": "text_refused", "reason": reason}
 

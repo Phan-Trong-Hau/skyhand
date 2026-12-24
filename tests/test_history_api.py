@@ -127,6 +127,30 @@ def test_an_interruption_does_not_split_the_users_line(client, rig):
     assert entries(client) == [("model", {"text": "Tôi sẽ"}), ("user", {"text": "khoan đã"})]
 
 
+def test_a_typed_message_is_a_line_of_its_own(client, rig):
+    run_session(
+        client,
+        rig,
+        [
+            say("model", "Tôi sẽ"),
+            say("user", "khoan"),
+            protocol.interrupted(),
+            protocol.turn_complete(),
+            say("user", " đã"),
+            protocol.interrupted(),
+            protocol.turn_complete(),
+            protocol.transcript("user", "mở nhạc", typed=True),
+            protocol.turn_complete(),
+            say("user", "cảm ơn"),
+        ],
+    )
+    lines = ["khoan đã", "mở nhạc", "cảm ơn"]
+    assert entries(client) == [
+        ("model", {"text": "Tôi sẽ"}),
+        *(("user", {"text": line}) for line in lines),
+    ]
+
+
 def test_actions_and_approvals_are_recorded_in_order(client, rig):
     args = {"keys": ["enter"]}
     run_session(

@@ -161,10 +161,12 @@ async def dispatch(
     desktop: Desktop,
     guard: Guard,
     acted: Callable[[], None] = lambda: None,
+    starting: Callable[[], None] = lambda: None,
 ) -> dict:
     """Run one model tool call and return the response to send back.
 
-    `acted` is called once the whole input has been sent, before the settle.
+    `starting` is called once the call has passed every check, before any input,
+    and `acted` once the whole input has been sent, before the settle.
     """
     if not isinstance(name, str) or name not in _TOOLS:
         return {"error": f"unknown tool: {name!r}"}
@@ -186,6 +188,7 @@ async def dispatch(
         def abort() -> bool:
             return guard.generation != generation or not guard.armed
 
+        starting()
         await getattr(desktop, method)(**kwargs, abort=abort)
         acted()
         await desktop.sleep(SETTLE[name])  # so the next frame shows the result

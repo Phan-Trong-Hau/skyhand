@@ -180,6 +180,9 @@ class Recorder:
         if isinstance(event, bytes):
             return
         match event["type"]:
+            case "transcript" if event.get("typed"):
+                self._flush()
+                self._add(event["who"], {"text": event["text"].strip()})
             case "transcript":
                 who = event["who"]
                 self._lines[who] = self._lines.get(who, "") + event["text"]
