@@ -57,7 +57,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     isString(e.name) &&
     isObject(e.args) &&
     isObject(e.result) &&
-    (e.result.ok === true || isString(e.result.error)),
+    ("error" in e.result ? isString(e.result.error) : e.result.ok === true),
   status: (e) =>
     ["connecting", "connected", "reconnecting", "error"].includes(e.state as string) &&
     isString(e.detail),

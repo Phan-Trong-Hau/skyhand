@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import * as m from "motion/react-m";
 import { memo } from "react";
-import { actionLabel, coordinates, errorText } from "../lib/describe";
+import { actionLabel, asText, coordinates, errorText } from "../lib/describe";
 import { useStickToBottom } from "../lib/hooks";
 import type { Action } from "../lib/store";
 import { VisibleText } from "./VisibleText";
@@ -92,7 +92,7 @@ export const ActionItem = memo(function ActionItem({ action, full }: ItemProps) 
         )}
         {Array.isArray(args.keys) && (
           <span className="block truncate text-[12px] text-ink-2">
-            <VisibleText text={args.keys.join(" + ")} />
+            <VisibleText text={args.keys.map(asText).join(" + ")} />
           </span>
         )}
         {failed && (

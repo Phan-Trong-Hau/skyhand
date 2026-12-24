@@ -239,6 +239,23 @@ test("turning control on is announced", async () => {
   expect(screen.getByText(/Tắt điều khiển để xoá/).closest("[role=status]")).toBeTruthy();
 });
 
+test("damaged sessions are left out or made safe", async () => {
+  const odd = { toString: null, valueOf: null };
+  sessions = [
+    { ...summary(1, 1, "lành"), count: odd as unknown as number },
+    { ...summary(2, 2, ""), title: odd as unknown as string },
+    { ...summary(3, 3, "mất giờ"), started_at: odd as unknown as number },
+    { ...summary(4, 4, "mất số"), id: odd as unknown as number },
+  ];
+  stored = [{ at: odd, kind: "user", data: { text: "vẫn đọc được" } }];
+  await show();
+  expect(items()).toHaveLength(2);
+  expect(items()[0]!.textContent).toContain("Không có lời của bạn");
+  expect(items()[1]!.textContent).toContain("lành");
+  await open(1);
+  expect(screen.getByRole("group", { name: "Nội dung phiên" }).textContent).toContain("vẫn đọc được");
+});
+
 test("damaged entries are left out, and odd arguments are shown, without a crash", async () => {
   const odd = { toString: null, valueOf: null };
   const action = (args: unknown, result: unknown, name = "press_keys") => ({

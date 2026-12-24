@@ -589,3 +589,32 @@ test("starting a session closes history", async () => {
   view.update({ ...initialState, phase: "starting" });
   expect(history()).toBeNull();
 });
+
+// JSON from the model may carry its own "toString", which throws when used.
+const odd = { toString: null, valueOf: null };
+
+test.each<[string, Record<string, unknown>]>([
+  ["scroll", { x: 1, y: 2, dy: odd }],
+  ["scroll", { dy: [odd] }],
+  ["press_keys", { keys: [odd, "enter"] }],
+  ["click", { button: odd, count: odd, x: odd, y: odd }],
+  ["type_text", { text: odd }],
+])("odd %s arguments break neither the feed nor the sheet, and none is hidden", (name, args) => {
+  const view = show({ armed: true, actions: [{ id: "1", name, args, result: { ok: true }, at: 0 }] });
+  expect(screen.getByRole("list", { name: "Hoạt động" }).textContent).toBeTruthy();
+  view.update({ armed: true, confirm: { ...request, name, args } });
+  const terms = [...sheet().querySelectorAll("dt")].map((dt) => dt.textContent);
+  expect(terms).toEqual(Object.keys(args));
+  const values = [...sheet().querySelectorAll("dd")];
+  for (const [i, value] of Object.values(args).entries()) {
+    if (JSON.stringify(value).includes("toString")) expect(values[i]!.textContent).toContain("toString");
+  }
+  fireEvent.click(button(/^STOP/));
+  expect(session.stop).toHaveBeenCalledOnce();
+});
+
+test("the feed shows a key that is no string as it is", () => {
+  show({ actions: [{ id: "1", name: "press_keys", args: { keys: ["ctrl", odd] }, result: { ok: true }, at: 0 }] });
+  const list = screen.getByRole("list", { name: "Hoạt động" });
+  expect(list.textContent).toContain('ctrl + {"toString":null,"valueOf":null}');
+});

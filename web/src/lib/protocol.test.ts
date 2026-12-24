@@ -45,6 +45,7 @@ describe("parseEvent", () => {
     '{"type":"armed","value":"yes"}',
     '{"type":"action","id":"1","name":"click","args":[],"result":{"ok":true}}',
     '{"type":"action","id":"1","name":"click","args":{},"result":{}}',
+    '{"type":"action","id":"1","name":"click","args":{},"result":{"ok":true,"error":{"toString":null}}}',
     '{"type":"confirm_request","id":"1","name":"a","args":{},"code":5}',
     '{"type":"confirm_request","id":"1","name":"a","args":{},"code":"5"}',
     '{"type":"confirm_request","id":"1","name":"a","args":{},"code":"5","voice":1}',

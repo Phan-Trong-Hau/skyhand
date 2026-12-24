@@ -24,6 +24,14 @@ const ERRORS = new Map([
   [LIMIT_ERROR, "Hết lượt thao tác"],
 ]);
 
+/**
+ * A value from the model or the history file as text. Never String() or join()
+ * on one: an object with its own "toString" throws, and takes the page with it.
+ */
+export function asText(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
 export function actionLabel(name: string, args: Args): string {
   if (name === "click") {
     const button = BUTTONS.get(args.button);
@@ -31,7 +39,7 @@ export function actionLabel(name: string, args: Args): string {
     if (button) return `${verb} chuột${button}`;
     return args.count === 2 ? verb : `${verb} chuột`;
   }
-  if (name === "scroll") return Number(args.dy) < 0 ? "Cuộn lên" : "Cuộn xuống";
+  if (name === "scroll") return Number(asText(args.dy)) < 0 ? "Cuộn lên" : "Cuộn xuống";
   return LABELS.get(name) ?? name;
 }
 

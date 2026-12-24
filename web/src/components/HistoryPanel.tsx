@@ -3,7 +3,7 @@ import { ChevronLeft, ShieldCheck, ShieldX, Trash2, X } from "lucide-react";
 import { useIsPresent } from "motion/react";
 import * as m from "motion/react-m";
 import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { actionLabel } from "../lib/describe";
+import { actionLabel, asText } from "../lib/describe";
 import { deleteSessions, type Entry, listSessions, readSession, type Summary } from "../lib/history";
 import { ActionItem } from "./ActionFeed";
 import { WAKE_MS } from "./ConfirmSheet";
@@ -335,11 +335,6 @@ function Line({ entry, first }: { entry: Entry; first: boolean }) {
   }
 }
 
-const argument = (value: unknown): string => {
-  if (typeof value === "string") return value;
-  return Array.isArray(value) ? value.join(" + ") : JSON.stringify(value);
-};
-
 /** How a request for approval ended; refusing, STOP and no answer look alike. */
 function Answer({ entry: { name, args, allowed } }: { entry: Entry & { kind: "confirm" } }) {
   const Icon = allowed ? ShieldCheck : ShieldX;
@@ -357,7 +352,9 @@ function Answer({ entry: { name, args, allowed } }: { entry: Entry & { kind: "co
         {actionLabel(name, args)}
         {Object.values(args).map((value, i) => (
           <span key={i} className="block font-mono">
-            <VisibleText text={argument(value)} />
+            <VisibleText
+              text={Array.isArray(value) ? value.map(asText).join(" + ") : asText(value)}
+            />
           </span>
         ))}
       </span>

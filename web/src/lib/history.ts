@@ -56,15 +56,22 @@ async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<
 export async function listSessions(): Promise<Summary[]> {
   const { sessions } = await request("");
   if (!Array.isArray(sessions)) throw new Error(UNREADABLE);
-  return sessions
-    .filter(isObject)
-    .map(({ id, started_at, title, count }) => ({
+  return sessions.flatMap(parseSummary).sort((a, b) => b.startedAt - a.startedAt);
+}
+
+/** Nothing for a session that cannot be opened or placed in time. */
+function parseSummary(session: unknown): Summary[] {
+  if (!isObject(session)) return [];
+  const { id, started_at, title, count } = session;
+  if (typeof id !== "number" || typeof started_at !== "number") return [];
+  return [
+    {
       id,
       startedAt: started_at * 1000,
-      title: String(title),
-      count,
-    }))
-    .sort((a, b) => b.startedAt - a.startedAt);
+      title: typeof title === "string" ? title : "",
+      count: typeof count === "number" ? count : 0,
+    },
+  ];
 }
 
 export async function readSession(id: number): Promise<Entry[]> {
@@ -82,7 +89,7 @@ export async function deleteSessions(id: number | null): Promise<void> {
 function parseEntry(entry: unknown): Entry[] {
   if (!isObject(entry) || !isObject(entry.data)) return [];
   const { kind, data } = entry;
-  const at = Number(entry.at) * 1000;
+  const at = typeof entry.at === "number" ? entry.at * 1000 : 0;
   if (kind === "user" || kind === "model") {
     return typeof data.text === "string" ? [{ at, kind, text: data.text }] : [];
   }
@@ -90,10 +97,10 @@ function parseEntry(entry: unknown): Entry[] {
   if (typeof name !== "string" || !isObject(args)) return [];
   if (kind === "action") {
     const outcome = parseResult(result);
-    return outcome ? [{ at, kind, name, args: plain(args), result: outcome }] : [];
+    return outcome ? [{ at, kind, name, args, result: outcome }] : [];
   }
   if (kind === "confirm" && typeof allowed === "boolean") {
-    return [{ at, kind, name, args: plain(args), allowed }];
+    return [{ at, kind, name, args, allowed }];
   }
   return [];
 }
@@ -104,19 +111,4 @@ function parseResult(result: unknown): ToolResult | null {
     return typeof result.error === "string" ? { error: result.error } : null;
   }
   return result.ok === true ? { ok: true } : null;
-}
-
-/**
- * The arguments as the model sent them may be any JSON, and an object with a
- * "toString" of its own throws when it is shown. So objects become their JSON.
- */
-function plain(args: Fields): Fields {
-  const text = (value: unknown) =>
-    typeof value === "object" && value !== null ? JSON.stringify(value) : value;
-  return Object.fromEntries(
-    Object.entries(args).map(([key, value]) => [
-      key,
-      Array.isArray(value) ? value.map(text) : text(value),
-    ]),
-  );
 }
