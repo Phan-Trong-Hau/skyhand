@@ -247,7 +247,7 @@ describe("start", () => {
       devices.getUserMedia.mockRejectedValue(new DOMException("no", name));
       const client = await live();
       expect(state(client)).toMatchObject({ phase: "live", mic: false, warning: null });
-      expect(state(client).notice).toMatch(/gõ/);
+      expect(state(client).micProblem?.text).toMatch(/gõ/);
       expect(client.sendText("chào")).toBe(true);
     },
   );
@@ -575,7 +575,7 @@ describe("microphone and speaker", () => {
   it("starts without asking for the microphone, still sending frames", async () => {
     const client = await live({ mic: false });
     expect(devices.getUserMedia).not.toHaveBeenCalled();
-    expect(state(client)).toMatchObject({ phase: "live", mic: false, notice: null });
+    expect(state(client)).toMatchObject({ phase: "live", mic: false, micProblem: null });
     await chunk();
     expect(socket().tagged(1)).toHaveLength(0);
     expect(socket().tagged(2)).toHaveLength(1);
@@ -625,10 +625,10 @@ describe("microphone and speaker", () => {
     client.setMic(true);
     await flush();
     expect(state(client)).toMatchObject({ phase: "live", mic: false });
-    expect(state(client).notice).toBeTruthy();
+    expect(state(client).micProblem).toBeTruthy();
     client.setMic(true);
     await flush();
-    expect(state(client)).toMatchObject({ mic: true, notice: null });
+    expect(state(client)).toMatchObject({ mic: true, micProblem: null });
   });
 
   it.each(["setMic", "end"] as const)("drops one granted after %s", async (how) => {
@@ -681,7 +681,7 @@ describe("typed messages", () => {
     const client = await live();
     client.sendText("mở tệp");
     socket().receive({ type: "text_refused", reason: "busy" });
-    expect(state(client).notice).toBeTruthy();
+    expect(state(client).refusal).toBeTruthy();
     socket().receive({ type: "status", state: "reconnecting", detail: "" });
     socket().receive({ type: "status", state: "connected", detail: "" });
     vi.advanceTimersByTime(60_000);
@@ -704,7 +704,7 @@ describe("typed messages", () => {
   it("says so when there is no connection to send it on", async () => {
     const client = make();
     expect(client.sendText("a")).toBe(false);
-    expect(state(client).notice).toMatch(/Chưa gửi/);
+    expect(state(client).refusal?.text).toMatch(/Chưa gửi/);
     await client.start();
     socket().open(); // the server has not accepted it yet
     expect(client.sendText("a")).toBe(false);

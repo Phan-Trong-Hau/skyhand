@@ -71,7 +71,14 @@ const SCENES = {
   typing: [...LIVE, { type: "mic", on: false }, { type: "speaker", on: false }],
   refused: [...ARMED, { type: "sending", text: "Lưu tệp" }, { type: "text_refused", reason: "busy" }],
   unsaved: [...LIVE, { type: "warning", code: "history" }],
-  nomic: [...LIVE, { type: "mic", on: false, notice: "Bạn chưa cho phép dùng micro. Bạn vẫn có thể gõ tin nhắn." }],
+  nomic: [...LIVE, { type: "mic", on: false, problem: "Bạn chưa cho phép dùng micro. Bạn vẫn có thể gõ tin nhắn." }],
+  toasts: [
+    ...ARMED,
+    { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." },
+    { type: "warning", code: "history" },
+    { type: "mic", on: false, problem: "Không tìm thấy micro. Bạn vẫn có thể gõ tin nhắn." },
+    { type: "text_refused", reason: "echo" },
+  ],
   buttononly: [...ARMED, { type: "mic", on: false }, ask()],
   warning: [...LIVE, { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." }],
 } satisfies Record<string, Event[]>;
@@ -159,7 +166,7 @@ class DemoSession {
     this.timers.forEach(clearTimeout);
     this.timers = [];
   }
-  private apply(...events: Event[]) {
+  apply(...events: Event[]) {
     this.snapshot = { ...this.snapshot, state: events.reduce(reduce, this.snapshot.state) };
     this.listeners.forEach((listener) => listener());
   }
@@ -174,6 +181,7 @@ export default function Demo() {
   const { state, screen } = useSyncExternalStore(demo.subscribe, demo.getSnapshot);
   useEffect(() => {
     document.documentElement.dataset.ready = "skyhand-demo";
+    Object.assign(window, { demo }); // for `demo.apply(event)` from the console
   }, []);
   const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, micLevel, outLevel } = demo;
   const session: Session = {

@@ -28,19 +28,18 @@ const mayWrite = ({ name, result }: Action): boolean =>
 
 export function useDraft({ typed, actions }: AppState): Draft {
   const [draft, setDraft] = useState({ text: "", touched: false, at: -Infinity });
-  const action = actions.at(-1);
   const during = (at: number) =>
-    action !== undefined &&
-    mayWrite(action) &&
-    at > action.at - ACTION_MS &&
-    at < action.at + LATE_MS;
+    actions.some(
+      (action) =>
+        at > action.at - ACTION_MS && at < action.at + LATE_MS && mayWrite(action),
+    );
 
-  const [seen, setSeen] = useState({ typed, action });
-  if (seen.typed !== typed || seen.action !== action) {
-    setSeen({ typed, action });
+  const [seen, setSeen] = useState({ typed, actions });
+  if (seen.typed !== typed || seen.actions !== actions) {
+    setSeen({ typed, actions });
     let { text, touched } = draft;
     if (seen.typed !== typed && typed?.state === "accepted") text = without(typed.text, text);
-    if (seen.action !== action && during(draft.at)) touched = true;
+    if (seen.actions !== actions && during(draft.at)) touched = true;
     setDraft({ ...draft, text, touched: touched && text !== "" });
   }
 

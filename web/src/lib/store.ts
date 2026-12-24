@@ -46,11 +46,20 @@ export interface AppState {
   typed: Typed | null;
   /** What is wrong with the session, until it is put right. */
   warning: string | null;
-  /** What became of something the user just did. */
-  notice: string | null;
+  /** Counts failures to start, to tell one from the next with the same warning. */
+  failures: number;
+  /** Why the last message was not sent, until the next one is. */
+  refusal: Notice | null;
+  /** Why the microphone could not be opened, until it is. */
+  micProblem: Notice | null;
   /** The server could not go on saving the session. */
   unsaved: boolean;
   confirm: Confirm | null;
+}
+
+/** A new object each time, so that the same words can be shown again. */
+export interface Notice {
+  text: string;
 }
 
 export interface Typed {
@@ -66,10 +75,10 @@ export type LocalEvent =
   | { type: "ended"; detail: string }
   | { type: "allow_clicked"; id: string }
   | { type: "stop_clicked" }
-  | { type: "mic"; on: boolean; notice?: string }
+  | { type: "mic"; on: boolean; problem?: string }
   | { type: "speaker"; on: boolean }
   | { type: "sending"; text: string }
-  | { type: "notice"; notice: string };
+  | { type: "not_sent"; reason: string };
 
 const REFUSED = {
   busy: "Chưa gửi: skyhand đang thao tác hoặc đang kết nối lại. Đợi vài giây rồi gửi lại.",
@@ -91,7 +100,9 @@ export const initialState: AppState = {
   speaker: true,
   typed: null,
   warning: null,
-  notice: null,
+  failures: 0,
+  refusal: null,
+  micProblem: null,
   unsaved: false,
   confirm: null,
 };
@@ -102,19 +113,23 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
     case "starting":
       return { ...initialState, phase: "starting", mic: ev.mic ?? true, speaker };
     case "failed":
-      return { ...initialState, warning: ev.warning, speaker };
+      return { ...initialState, warning: ev.warning, failures: state.failures + 1, speaker };
     case "warning":
       return "code" in ev ? { ...state, unsaved: true } : { ...state, warning: ev.warning };
-    case "notice":
-      return { ...state, notice: ev.notice };
+    case "not_sent":
+      return { ...state, refusal: { text: ev.reason } };
     case "mic":
-      return { ...state, mic: ev.on, notice: ev.notice ?? null };
+      return { ...state, mic: ev.on, micProblem: ev.problem ? { text: ev.problem } : null };
     case "speaker":
       return { ...state, speaker: ev.on };
     case "sending":
-      return { ...state, typed: { text: ev.text, state: "sending" }, notice: null };
+      return { ...state, typed: { text: ev.text, state: "sending" }, refusal: null };
     case "text_refused":
-      return { ...state, typed: settle(typed, "refused"), notice: REFUSED[ev.reason] };
+      return {
+        ...state,
+        typed: settle(typed, "refused"),
+        refusal: { text: REFUSED[ev.reason] },
+      };
     case "ended":
       return {
         ...state,

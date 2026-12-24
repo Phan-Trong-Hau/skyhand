@@ -89,7 +89,7 @@ export function Composer({ session, draft }: Props) {
         aria-keyshortcuts="Enter"
         enterKeyHint="send"
         placeholder={live ? "Nhắn cho skyhand" : "Gửi được khi phiên đang chạy"}
-        className="scroller block field-sizing-content max-h-[132px] min-h-[38px] w-full resize-none select-text bg-transparent px-3.5 pb-1 pt-2.5 text-[14px] leading-[1.4] text-ink outline-none placeholder:text-ink-2"
+        className="scroller block field-sizing-content max-h-[132px] short:max-h-[72px] min-h-[38px] w-full resize-none select-text bg-transparent px-3.5 pb-1 pt-2.5 text-[14px] leading-[1.4] text-ink outline-none placeholder:text-ink-2"
       />
       <div className="flex items-center gap-1 p-1.5 pt-0">
         <Toggle label="Micro" on={mic} disabled={!live} onChange={setMic}>

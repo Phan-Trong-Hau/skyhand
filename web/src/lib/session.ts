@@ -185,7 +185,7 @@ export class SkyhandClient {
     const text = messageText(draft);
     if (text === null || this.snapshot.state.typed?.state === "sending") return false;
     if (!this.run?.accepted || !this.run.send({ type: "text", text })) {
-      this.apply({ type: "notice", notice: NO_SESSION });
+      this.apply({ type: "not_sent", reason: NO_SESSION });
       return false;
     }
     this.apply({ type: "sending", text });
@@ -298,7 +298,7 @@ export class SkyhandClient {
     } catch (error) {
       if (run.asking !== asking) return;
       run.closeMic();
-      this.apply({ type: "mic", on: false, notice: describeMic(error) });
+      this.apply({ type: "mic", on: false, problem: describeMic(error) });
     } finally {
       if (run.asking === asking) run.asking = null;
     }

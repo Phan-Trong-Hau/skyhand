@@ -83,7 +83,7 @@ export function Window({ session }: { session: Session }) {
           </main>
           <ConfirmSheet confirm={state.confirm} mic={state.mic} answer={confirm} />
           <ControlDock session={session} />
-          <Toasts {...state} />
+          <Toasts state={state} />
           <ComposerStatus draft={draft} />
           {state.armed && <div className="armed-frame" />}
         </div>

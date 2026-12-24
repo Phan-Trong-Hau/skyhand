@@ -188,13 +188,47 @@ test("the transcript is announced only when the voice does not say it", () => {
 });
 
 test("a refusal, a lost history and a warning show together, each closed on its own", () => {
-  const view = show({ warning: "Không gửi được hình", unsaved: true, notice: "Chưa gửi" });
+  const view = show({ warning: "Không gửi được hình", unsaved: true, refusal: { text: "Chưa gửi" } });
   const alert = () => screen.getByRole("alert").textContent;
   expect(alert()).toMatch(/Không gửi được hình.*không được lưu.*Chưa gửi/);
   fireEvent.click(screen.getAllByRole("button", { name: /Đóng thông báo/ })[1]!);
   expect(screen.getAllByRole("button", { name: /Đóng thông báo/ })).toHaveLength(2);
-  view.update({ warning: null, unsaved: true, notice: null });
+  view.update({ warning: null, unsaved: true, refusal: null });
   expect(screen.queryByRole("button", { name: /Đóng thông báo/ })).toBeNull();
+});
+
+test("a repeated notice shows again after it was closed, one that just stays does not", () => {
+  const refusal = { text: "Chưa gửi" };
+  const micProblem = { text: "Bạn chưa cho phép dùng micro" };
+  const view = show({ refusal, micProblem });
+  const close = () => screen.queryAllByRole("button", { name: /Đóng thông báo/ });
+  while (close().length) fireEvent.click(close()[0]!);
+  view.update({ refusal, micProblem, armed: true });
+  expect(close()).toHaveLength(0);
+  view.update({ refusal: { ...refusal }, micProblem });
+  expect(close()).toHaveLength(1);
+  view.update({ refusal: { ...refusal }, micProblem: { ...micProblem } });
+  expect(close()).toHaveLength(2);
+});
+
+test("the same failure to start shows again", () => {
+  const view = show({ ...initialState, warning: "Thiếu mã", failures: 1 });
+  fireEvent.click(button(/Đóng thông báo/));
+  view.update({ ...initialState, warning: "Thiếu mã", failures: 2 });
+  expect(button(/Đóng thông báo/)).toBeTruthy();
+});
+
+test("no toast shows while a request is open; they come after it", () => {
+  const toasts = { warning: "Không gửi được hình", unsaved: true, refusal: { text: "Chưa gửi" } };
+  const view = show({ armed: true, ...toasts });
+  const close = () => screen.queryAllByRole("button", { name: /Đóng thông báo/ });
+  fireEvent.click(close()[0]!);
+  view.update({ armed: true, confirm: request, ...toasts });
+  expect(close()).toHaveLength(0);
+  view.update({ armed: true, confirm: request, ...toasts, micProblem: { text: "Không tìm thấy micro." } });
+  expect(close()).toHaveLength(0);
+  view.update({ armed: true, ...toasts, micProblem: { text: "Không tìm thấy micro." } });
+  expect(close()).toHaveLength(3); // not the one closed before
 });
 
 test("armed is said in words, and only while armed", () => {

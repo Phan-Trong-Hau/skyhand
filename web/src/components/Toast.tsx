@@ -7,33 +7,41 @@ import type { AppState } from "../lib/store";
 const UNSAVED =
   "Phiên này không được lưu vào lịch sử nữa. Hãy kiểm tra dung lượng ổ đĩa. Bạn vẫn dùng tiếp được.";
 
-type Props = Pick<AppState, "warning" | "unsaved" | "notice">;
-
-export function Toasts({ warning, unsaved, notice }: Props) {
+/**
+ * Held back while a request is open: they must not cover what is being
+ * approved. The layer is under the sheet's, for one that is still fading out.
+ */
+export function Toasts({ state }: { state: AppState }) {
+  const { warning, failures, unsaved, refusal, micProblem, confirm } = state;
+  const held = confirm !== null;
   return (
     <div
       role="alert"
       aria-atomic={false}
-      className="pointer-events-none absolute inset-x-3 top-16 z-60 flex flex-col items-center gap-2 max-md:top-24"
+      className="pointer-events-none absolute inset-x-3 top-16 z-30 flex flex-col items-center gap-2 max-md:top-24"
     >
-      <Toast text={warning} />
-      <Toast text={unsaved ? UNSAVED : null} />
-      <Toast text={notice} />
+      <Toast text={warning} about={`${failures} ${warning}`} held={held} />
+      <Toast text={unsaved ? UNSAVED : null} about={unsaved} held={held} />
+      <Toast text={micProblem?.text} about={micProblem} held={held} />
+      <Toast text={refusal?.text} about={refusal} held={held} />
     </div>
   );
 }
 
-/** Shows the text until it goes away or the user closes it. */
-function Toast({ text }: { text: string | null }) {
-  const [closed, setClosed] = useState(false);
-  const [previous, setPrevious] = useState(text);
-  if (previous !== text) {
-    setPrevious(text);
-    setClosed(false);
-  }
+interface ToastProps {
+  text: string | null | undefined;
+  /** What it is about: once closed, it opens again only for something else. */
+  about: unknown;
+  held: boolean;
+}
+
+function Toast({ text, about, held }: ToastProps) {
+  const [shown, setShown] = useState({ about, count: 0, closed: false });
+  if (shown.about !== about) setShown({ about, count: shown.count + 1, closed: false });
+  const close = () => setShown({ ...shown, closed: true });
   return (
     <AnimatePresence>
-      {text && !closed && <Message key={text} text={text} close={() => setClosed(true)} />}
+      {text && !shown.closed && !held && <Message key={shown.count} text={text} close={close} />}
     </AnimatePresence>
   );
 }

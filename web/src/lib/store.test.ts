@@ -160,12 +160,30 @@ describe("typed messages", () => {
   it("says why it was refused, until the next one", () => {
     const busy = run([send("a"), refused("busy")]);
     expect(busy.typed).toEqual({ text: "a", state: "refused" });
-    expect(busy.notice).toMatch(/Chưa gửi/);
+    expect(busy.refusal?.text).toMatch(/Chưa gửi/);
     expect(busy.lines).toHaveLength(0);
     const echo = run([send("a"), refused("echo")]);
-    expect(echo.notice).toMatch(/Chưa gửi/);
-    expect(echo.notice).not.toBe(busy.notice);
-    expect(run([send("b")], busy).notice).toBeNull();
+    expect(echo.refusal?.text).toMatch(/Chưa gửi/);
+    expect(echo.refusal?.text).not.toBe(busy.refusal?.text);
+    expect(run([send("b")], busy).refusal).toBeNull();
+  });
+
+  it("keeps an unread refusal and a microphone problem apart", () => {
+    const problem: LocalEvent = { type: "mic", on: false, problem: "Không tìm thấy micro." };
+    const both = run([send("a"), refused("busy"), problem]);
+    expect(both.refusal?.text).toMatch(/Chưa gửi/);
+    expect(both.micProblem?.text).toMatch(/micro/);
+    const on = run([{ type: "mic", on: true }], both);
+    expect(on.micProblem).toBeNull();
+    expect(on.refusal).toBe(both.refusal);
+    expect(run([send("b")], both)).toMatchObject({ refusal: null, micProblem: both.micProblem });
+  });
+
+  it("makes every notice a new one, even with the same words", () => {
+    const first = run([send("a"), refused("busy")]);
+    expect(run([refused("busy")], first).refusal).not.toBe(first.refusal);
+    const failed: LocalEvent = { type: "failed", warning: "Thiếu mã" };
+    expect(run([failed]).failures).not.toBe(run([failed, failed]).failures);
   });
 
   it("is not left hanging when the session ends", () => {

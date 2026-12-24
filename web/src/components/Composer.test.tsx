@@ -149,6 +149,25 @@ test("a draft that changed while an action ran is marked until it is emptied", (
   expect(marked()).toBe(true); // just before its result came
 });
 
+test("every action since the draft changed counts, not only the last", () => {
+  const update = show();
+  write("một");
+  update({
+    actions: [
+      action("type_text", 100_500),
+      { ...action("click", 100_600), result: { error: "blocked key combination" } },
+      action("move", 100_700),
+    ],
+  });
+  expect(screen.getByText(/thay đổi khi/)).toBeTruthy();
+});
+
+test("a draft is marked when an action other than the last one just ran", () => {
+  show({ actions: [action("click", 99_900), action("move", 99_950)] });
+  write("một");
+  expect(screen.getByText(/thay đổi khi/)).toBeTruthy();
+});
+
 test("an action that was refused before it ran marks nothing", () => {
   const update = show();
   write("một");
