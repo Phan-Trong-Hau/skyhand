@@ -1,10 +1,16 @@
 import clsx from "clsx";
-import { MousePointer2 } from "lucide-react";
+import { History, MousePointer2 } from "lucide-react";
 import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 import type { AppState } from "../lib/store";
 
-export function StatusBar({ state }: { state: AppState }) {
+interface Props {
+  state: AppState;
+  browsing: boolean;
+  browse: () => void;
+}
+
+export function StatusBar({ state, browsing, browse }: Props) {
   const [label, dot] = connection(state);
   return (
     <header className="relative z-41 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 px-5 pt-3 md:h-14 md:grid-cols-[1fr_auto_1fr] md:pt-0">
@@ -36,7 +42,25 @@ export function StatusBar({ state }: { state: AppState }) {
           </m.span>
         )}
       </div>
-      <div className="h-6 justify-self-end">{state.phase === "live" && <SessionTimer />}</div>
+      <div className="flex h-7 items-center gap-2.5 justify-self-end">
+        {state.phase === "live" && <SessionTimer />}
+        {/* This bar is above the approval sheet, so the button waits for its answer. */}
+        <button
+          type="button"
+          onClick={browse}
+          disabled={state.confirm !== null}
+          aria-label="Lịch sử"
+          aria-expanded={browsing}
+          aria-controls={browsing ? "history" : undefined}
+          className={clsx(
+            "press flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium disabled:text-ink-3",
+            browsing ? "bg-track text-ink" : "bg-well text-ink-2 hover:text-ink",
+          )}
+        >
+          <History className="size-3.5" aria-hidden />
+          <span className="max-sm:hidden">Lịch sử</span>
+        </button>
+      </div>
     </header>
   );
 }

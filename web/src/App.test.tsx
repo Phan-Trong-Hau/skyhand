@@ -541,3 +541,51 @@ test("bubbles keep their element when old lines are dropped", () => {
   view.update({ lines: [line("hai"), line("ba")], dropped: 1 });
   expect(screen.getByText("hai")).toBe(second);
 });
+
+const openHistory = async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response('{"sessions":[]}')));
+  fireEvent.click(button(/^Lịch sử/));
+  await act(async () => {});
+};
+const history = () => screen.queryByRole("dialog", { name: "Lịch sử" });
+
+test("history opens from the header over the page, never over STOP", async () => {
+  const view = show({});
+  await openHistory();
+  expect(history()).toBeTruthy();
+  expect(button(/^Lịch sử/).getAttribute("aria-expanded")).toBe("true");
+  expect(view.container.querySelector("main")!.hasAttribute("inert")).toBe(true);
+  expect(button(/^STOP/).closest("[inert]")).toBeNull();
+  fireEvent.click(button(/^STOP/));
+  expect(session.stop).toHaveBeenCalledOnce();
+  fireEvent.click(button(/^Lịch sử/));
+  expect(history()).toBeNull();
+  expect(view.container.querySelector("main")!.hasAttribute("inert")).toBe(false);
+});
+
+test("Esc stops from inside history, and closes it", async () => {
+  show({});
+  button(/^Lịch sử/).focus();
+  await openHistory();
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(session.stop).toHaveBeenCalledOnce();
+  expect(history()).toBeNull();
+  expect(document.activeElement).toBe(button(/^Lịch sử/));
+});
+
+test("a request takes over from history", async () => {
+  const view = show({ armed: true });
+  await openHistory();
+  view.update({ armed: true, confirm: request });
+  expect(document.activeElement).toBe(sheet());
+  expect(history()!.closest("[inert]")).toBeTruthy();
+  expect(sheet().closest("[inert]")).toBeNull();
+  expect(button(/^Lịch sử/).disabled).toBe(true);
+});
+
+test("starting a session closes history", async () => {
+  const view = show(initialState);
+  await openHistory();
+  view.update({ ...initialState, phase: "starting" });
+  expect(history()).toBeNull();
+});

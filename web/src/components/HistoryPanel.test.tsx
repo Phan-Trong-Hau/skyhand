@@ -1,0 +1,205 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { HistoryPanel } from "./HistoryPanel";
+
+const at = (day: number) => new Date(2026, 11, day, 9, 30).getTime() / 1000;
+const summary = (id: number, day: number, title: string) => ({
+  id,
+  started_at: at(day),
+  ended_at: null,
+  title,
+  count: 4,
+});
+const ENTRIES = [
+  { at: at(2), kind: "user", data: { text: "<img src=x onerror=alert(1)> gửi đi" } },
+  { at: at(2), kind: "confirm", data: { name: "press_keys", args: { keys: ["enter"] }, allowed: true } },
+  { at: at(2), kind: "action", data: { name: "type_text", args: { text: "ab\u202ecd" }, result: { error: "stopped" } } },
+  { at: at(2), kind: "confirm", data: { name: "press_keys", args: { keys: ["delete"] }, allowed: false } },
+  { at: at(2), kind: "model", data: { text: "<b>Đã gửi</b>" } },
+];
+
+let sessions = [summary(1, 1, "mở trình duyệt"), summary(2, 2, "")];
+let status = 200;
+let entriesStatus = 200;
+const calls: [method: string, path: string, token: string | null][] = [];
+const deletes = () => calls.filter(([method]) => method === "DELETE").map(([, path]) => path);
+
+const reply = (body: unknown, code: number) =>
+  new Response(JSON.stringify(code === 200 ? body : { ok: false }), { status: code });
+
+async function server(path: string, init: RequestInit = {}) {
+  const method = init.method ?? "GET";
+  calls.push([method, path, new Headers(init.headers).get("X-Skyhand-Token")]);
+  if (status !== 200) return reply(null, status);
+  const id = Number(path.split("/")[3]);
+  if (method === "DELETE") {
+    sessions = id ? sessions.filter((s) => s.id !== id) : [];
+    return reply({ ok: true }, 200);
+  }
+  if (path === "/api/sessions") return reply({ sessions }, 200);
+  return reply({ id, entries: ENTRIES }, entriesStatus);
+}
+
+const close = vi.fn();
+const flush = () => act(async () => {});
+
+async function show(props: { wide?: boolean; armed?: boolean; held?: boolean } = {}) {
+  const element = (next: typeof props) => (
+    <HistoryPanel wide armed={false} held={false} close={close} {...next} />
+  );
+  const view = render(element(props));
+  await flush();
+  return { ...view, update: (next: typeof props) => view.rerender(element(next)) };
+}
+
+const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
+const press = async (name: RegExp) => {
+  fireEvent.click(button(name));
+  await flush();
+};
+const items = () => within(screen.getByRole("list", { name: "Các phiên" })).getAllByRole("button");
+const open = async (index: number) => {
+  fireEvent.click(items()[index]!);
+  await flush();
+};
+const ask = () => screen.getByRole("alertdialog");
+const answer = async (name: RegExp) => {
+  fireEvent.click(within(ask()).getByRole("button", { name }));
+  await flush();
+};
+
+beforeEach(() => {
+  sessions = [summary(1, 1, "mở trình duyệt"), summary(2, 2, "")];
+  status = entriesStatus = 200;
+  calls.length = 0;
+  sessionStorage.setItem("skyhand-token", "t0k");
+  vi.stubGlobal("fetch", vi.fn(server));
+});
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+
+test("lists the sessions newest first, with date and title, using the token", async () => {
+  await show();
+  expect(calls).toEqual([["GET", "/api/sessions", "t0k"]]);
+  const [first, second] = items();
+  expect(first!.textContent).toMatch(/Không có lời của bạn/);
+  expect(first!.textContent).toMatch(/2 thg 12, 2026/);
+  expect(second!.textContent).toContain("mở trình duyệt");
+  expect(second!.textContent).toMatch(/1 thg 12, 2026/);
+});
+
+test("an opened session shows its lines, actions and answers, all as plain text", async () => {
+  const { container } = await show();
+  await open(0);
+  expect(calls.at(-1)).toEqual(["GET", "/api/sessions/2", "t0k"]);
+  const log = screen.getByRole("group", { name: "Nội dung phiên" });
+  expect(log.textContent).toMatch(
+    /Bạn: <img.*gửi đi.*Đã cho phép.*Gõ chữ.*U\+202E.*Đã dừng.*Không được cho phép.*skyhand: <b>Đã gửi<\/b>/s,
+  );
+  expect(container.querySelector("img, b")).toBeNull();
+  expect(log.textContent).toContain("Nhấn phímdelete"); // not as JSON
+  expect(log.textContent).not.toContain("\u202e");
+  expect(items()[0]!.getAttribute("aria-current")).toBe("true");
+});
+
+test("deleting one session asks first", async () => {
+  await show();
+  await open(0);
+  await press(/^Xoá phiên này/);
+  expect(deletes()).toEqual([]);
+  expect(document.activeElement!.textContent).toBe("Huỷ");
+  await answer(/^Huỷ/);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(document.activeElement).toBe(button(/^Xoá phiên này/));
+  await press(/^Xoá phiên này/);
+  await answer(/^Xoá/);
+  expect(deletes()).toEqual(["/api/sessions/2"]);
+  expect(items()).toHaveLength(1);
+  expect(screen.queryByRole("group", { name: "Nội dung phiên" })).toBeNull();
+});
+
+test("deleting everything asks first", async () => {
+  await show();
+  await press(/^Xoá tất cả/);
+  expect(ask().textContent).toMatch(/tất cả/);
+  expect(deletes()).toEqual([]);
+  await answer(/^Xoá/);
+  expect(deletes()).toEqual(["/api/sessions"]);
+  expect(screen.getByText(/Chưa có phiên nào/)).toBeTruthy();
+});
+
+test("nothing can be deleted while the model may click", async () => {
+  const view = await show();
+  await open(0);
+  await press(/^Xoá tất cả/);
+  view.update({ armed: true });
+  expect(within(ask()).getByRole<HTMLButtonElement>("button", { name: /^Xoá/ }).disabled).toBe(true);
+  expect(button(/^Xoá phiên này/).disabled).toBe(true);
+  expect(button(/^Xoá tất cả/).disabled).toBe(true);
+  expect(screen.getByText(/Tắt điều khiển để xoá/)).toBeTruthy();
+});
+
+test("no history yet", async () => {
+  sessions = [];
+  await show();
+  expect(screen.getByText(/Chưa có phiên nào/)).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Xoá tất cả/ })).toBeNull();
+});
+
+test.each([
+  [503, /Không đọc được lịch sử/],
+  [401, /Thiếu mã truy cập/],
+])("a %i says why and can be tried again", async (code, message) => {
+  status = code;
+  await show();
+  expect(screen.getByRole("status").textContent).toMatch(message);
+  status = 200;
+  await press(/^Thử lại/);
+  expect(items()).toHaveLength(2);
+});
+
+test("an unreachable server says so", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
+  await show();
+  expect(screen.getByRole("status").textContent).toMatch(/Không kết nối được/);
+});
+
+test("a session that is gone says so", async () => {
+  entriesStatus = 404;
+  await show();
+  await open(0);
+  expect(screen.getByText(/Phiên này không còn nữa/)).toBeTruthy();
+});
+
+test("a delete that fails says so and keeps the session", async () => {
+  await show();
+  status = 503;
+  await press(/^Xoá tất cả/);
+  await answer(/^Xoá/);
+  expect(screen.getByText(/Chưa xoá được/)).toBeTruthy();
+  expect(items()).toHaveLength(2);
+  expect(document.activeElement).toBe(screen.getByRole("dialog"));
+});
+
+test("a narrow window shows the list or one session, with a way back", async () => {
+  await show({ wide: false });
+  await open(1);
+  expect(screen.queryByRole("list", { name: "Các phiên" })).toBeNull();
+  expect(document.activeElement!.textContent).toMatch(/1 thg 12/);
+  await press(/^Danh sách/);
+  expect(document.activeElement).toBe(items()[1]);
+});
+
+test("it takes the focus, closes by its button, and is inert under a request", async () => {
+  const view = await show();
+  const panel = screen.getByRole("dialog", { name: "Lịch sử" });
+  expect(document.activeElement).toBe(panel);
+  fireEvent.click(button(/^Đóng lịch sử/));
+  expect(close).toHaveBeenCalledOnce();
+  view.update({ held: true });
+  expect(panel.closest("[inert]")).toBeTruthy();
+});

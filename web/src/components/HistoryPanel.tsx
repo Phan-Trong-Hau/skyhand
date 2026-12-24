@@ -1,0 +1,423 @@
+import clsx from "clsx";
+import { ChevronLeft, ShieldCheck, ShieldX, Trash2, X } from "lucide-react";
+import { useIsPresent } from "motion/react";
+import * as m from "motion/react-m";
+import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { actionLabel } from "../lib/describe";
+import { deleteSessions, type Entry, listSessions, readSession, type Summary } from "../lib/history";
+import { ActionItem } from "./ActionFeed";
+import { Bubble } from "./Transcript";
+import { Button } from "./ui/button";
+import { VisibleText } from "./VisibleText";
+
+interface Props {
+  wide: boolean;
+  /** The model may click, so nothing can be deleted. */
+  armed: boolean;
+  /** An approval request is open above; this is out of reach until it is answered. */
+  held: boolean;
+  close: () => void;
+}
+
+/** A question about deleting one session, or all of them. */
+interface Question {
+  id: number | null;
+  /** The button that asked, to go back to. */
+  from: HTMLElement;
+}
+
+const when = (time: number) =>
+  new Date(time).toLocaleString("vi", { dateStyle: "medium", timeStyle: "short" });
+
+/**
+ * The saved sessions, over the page but below the dock and the approval sheet:
+ * STOP stays in reach, and the window's Escape both stops and closes this.
+ */
+export function HistoryPanel({ wide, armed, held, close }: Props) {
+  const present = useIsPresent();
+  const panel = useRef<HTMLDivElement>(null);
+  // Read while rendering: the page behind goes inert, and loses focus, on commit.
+  const [opener] = useState(() => document.activeElement);
+  useEffect(() => panel.current?.focus({ preventScroll: true }), []);
+  useLayoutEffect(() => {
+    if (present) return;
+    const focused = document.activeElement;
+    const ours = focused === document.body || panel.current?.contains(focused);
+    if (ours && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
+  }, [present, opener]);
+
+  const sessions = useLoad(listSessions);
+  const [selected, setSelected] = useState<number | null>(null);
+  const [question, setQuestion] = useState<Question | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState("");
+  const list = useRef<HTMLUListElement>(null);
+  const last = useRef<number | null>(null); // the session last opened, to go back to
+
+  const current = sessions.data?.find(({ id }) => id === selected) ?? null;
+  const showList = wide || !current;
+  const any = !!sessions.data?.length;
+
+  const open = (id: number) => {
+    last.current = id;
+    setSelected(id);
+    setQuestion(null);
+    setFailure("");
+  };
+  const back = () => {
+    setSelected(null);
+    setQuestion(null);
+  };
+  // Only when coming back: the list is what has just appeared.
+  useEffect(() => {
+    if (selected === null) {
+      list.current?.querySelector<HTMLElement>(`[data-id="${last.current}"]`)?.focus();
+    }
+  }, [selected]);
+
+  const ask = (id: number | null, from: HTMLElement) => {
+    setFailure("");
+    setQuestion({ id, from });
+  };
+  const cancel = () => {
+    question?.from.focus();
+    setQuestion(null);
+  };
+  const remove = async () => {
+    if (!question || busy) return;
+    setBusy(true);
+    try {
+      await deleteSessions(question.id);
+      last.current = null;
+      setSelected(null);
+    } catch (error) {
+      setFailure(`Chưa xoá được. ${(error as Error).message}`);
+    }
+    panel.current?.focus({ preventScroll: true }); // the question is about to go
+    sessions.reload();
+    setQuestion(null);
+    setBusy(false);
+  };
+
+  return (
+    <div
+      inert={held || !present}
+      aria-hidden={!present}
+      className="absolute inset-0 z-20 flex justify-center px-3 pb-[92px] pt-2 md:pt-0"
+    >
+      <m.div
+        ref={panel}
+        id="history"
+        role="dialog"
+        aria-labelledby="history-title"
+        tabIndex={-1}
+        initial={{ opacity: 0, y: 16, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: 12, scale: 0.98 }}
+        className="sheet flex min-h-0 w-full max-w-[920px] flex-col overflow-hidden rounded-[20px] outline-none"
+      >
+        <div className="flex shrink-0 items-center gap-2 px-3 py-2.5">
+          {!showList && (
+            <Small onClick={back} className="-mr-1 pl-2">
+              <ChevronLeft className="size-4" aria-hidden />
+              Danh sách
+            </Small>
+          )}
+          <h2 id="history-title" className="title-2 pl-1 font-semibold text-ink">
+            Lịch sử
+          </h2>
+          <span className="flex-1" />
+          {showList && any && (
+            <Small
+              disabled={armed || busy}
+              onClick={(event) => ask(null, event.currentTarget)}
+              danger
+            >
+              Xoá tất cả
+            </Small>
+          )}
+          <Small onClick={close} aria-label="Đóng lịch sử" title="Đóng (Esc)" className="w-8 px-0!">
+            <X className="size-4" aria-hidden />
+          </Small>
+        </div>
+
+        {armed && any && (
+          <p className="mx-3 mb-2 shrink-0 rounded-[13px] bg-amber-soft px-3 py-2 text-[12px] text-amber-ink">
+            skyhand đang được phép điều khiển. Tắt điều khiển để xoá.
+          </p>
+        )}
+        {question && (
+          <Ask all={question.id === null} disabled={armed || busy} yes={remove} no={cancel} />
+        )}
+        <div role="status" className="shrink-0">
+          {failure && <p className="mx-4 mb-2 text-[13px] text-stop-ink">{failure}</p>}
+          {sessions.error && <Problem text={sessions.error} retry={sessions.retry} />}
+          {!sessions.data && !sessions.error && <Loading />}
+        </div>
+        {sessions.data?.length === 0 && (
+          <p className="m-auto max-w-[260px] px-4 pb-8 text-center text-[13px] text-ink-2">
+            Chưa có phiên nào được lưu. Lời nói, tin nhắn và thao tác của mỗi phiên sẽ được lưu trên
+            máy này.
+          </p>
+        )}
+
+        {any && (
+          <div className="border-t-hair flex min-h-0 flex-1 border-hairline">
+            {showList && (
+              <ul
+                ref={list}
+                aria-label="Các phiên"
+                className={clsx("scroller p-2", wide ? "w-[290px] shrink-0" : "flex-1")}
+              >
+                {sessions.data!.map((session) => (
+                  <Row
+                    key={session.id}
+                    session={session}
+                    current={session.id === selected}
+                    open={open}
+                  />
+                ))}
+              </ul>
+            )}
+            {current ? (
+              <Detail
+                key={current.id}
+                session={current}
+                alone={!wide}
+                disabled={armed || busy}
+                ask={(from) => ask(current.id, from)}
+              />
+            ) : (
+              wide && (
+                <p className="m-auto px-4 text-center text-[13px] text-ink-2">
+                  Chọn một phiên để xem lại.
+                </p>
+              )
+            )}
+          </div>
+        )}
+      </m.div>
+    </div>
+  );
+}
+
+interface RowProps {
+  session: Summary;
+  current: boolean;
+  open: (id: number) => void;
+}
+
+function Row({ session: { id, startedAt, title, count }, current, open }: RowProps) {
+  return (
+    <li>
+      <button
+        type="button"
+        data-id={id}
+        aria-current={current || undefined}
+        onClick={() => open(id)}
+        className={clsx(
+          "press block w-full rounded-xl px-3 py-2 text-left focus-visible:-outline-offset-3",
+          current ? "bg-accent-fill text-white" : "text-ink hover:bg-well",
+        )}
+      >
+        <span className="block truncate text-[13px] font-medium">
+          {title ? <VisibleText text={title} /> : "Không có lời của bạn"}
+        </span>
+        <span
+          className={clsx(
+            "block text-[12px] tabular-nums",
+            current ? "text-white/85" : "text-ink-2",
+          )}
+        >
+          {when(startedAt)} · {count} mục
+        </span>
+      </button>
+    </li>
+  );
+}
+
+interface DetailProps {
+  session: Summary;
+  /** Whether it has taken the place of the list, and so takes the focus. */
+  alone: boolean;
+  disabled: boolean;
+  ask: (from: HTMLElement) => void;
+}
+
+function Detail({ session: { id, startedAt }, alone, disabled, ask }: DetailProps) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => {
+    if (alone) heading.current?.focus({ preventScroll: true });
+  }, []);
+  const [load] = useState(() => () => readSession(id));
+  const entries = useLoad(load);
+  return (
+    <div
+      className={clsx("flex min-h-0 min-w-0 flex-1 flex-col", !alone && "border-l border-hairline")}
+    >
+      <div className="flex shrink-0 items-center gap-2 px-4 py-2">
+        <h3
+          ref={heading}
+          tabIndex={-1}
+          className="min-w-0 flex-1 text-[13px] font-semibold tabular-nums text-ink"
+        >
+          {when(startedAt)}
+        </h3>
+        <Small
+          disabled={disabled}
+          onClick={(event) => ask(event.currentTarget)}
+          danger
+        >
+          <Trash2 className="size-3.5" aria-hidden />
+          Xoá phiên này
+        </Small>
+      </div>
+      <div role="status">
+        {entries.error && <Problem text={entries.error} retry={entries.retry} />}
+        {!entries.data && !entries.error && <Loading />}
+      </div>
+      <div
+        role="group"
+        aria-label="Nội dung phiên"
+        tabIndex={0}
+        className="scroller flex flex-1 select-text flex-col gap-1.5 px-3 pb-3"
+      >
+        {entries.data?.map((entry, i) => (
+          <Line key={i} entry={entry} first={entries.data![i - 1]?.kind !== entry.kind} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Line({ entry, first }: { entry: Entry; first: boolean }) {
+  switch (entry.kind) {
+    case "user":
+    case "model":
+      return <Bubble line={{ who: entry.kind, text: entry.text, done: true }} first={first} />;
+    case "action":
+      return (
+        <ul className="shrink-0">
+          <ActionItem action={{ ...entry, id: "" }} full />
+        </ul>
+      );
+    case "confirm":
+      return <Answer entry={entry} />;
+  }
+}
+
+const argument = (value: unknown): string => {
+  if (typeof value === "string") return value;
+  return Array.isArray(value) ? value.join(" + ") : JSON.stringify(value);
+};
+
+/** How a request for approval ended; refusing, STOP and no answer look alike. */
+function Answer({ entry: { name, args, allowed } }: { entry: Entry & { kind: "confirm" } }) {
+  const Icon = allowed ? ShieldCheck : ShieldX;
+  return (
+    <p className="flex shrink-0 gap-2.5 rounded-xl bg-well px-3 py-2 text-[12px] text-ink-2">
+      <Icon
+        className={clsx("size-4 shrink-0", allowed ? "text-ok-ink" : "text-stop-ink")}
+        aria-hidden
+      />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <strong className="font-semibold text-ink">
+          {allowed ? "Đã cho phép" : "Không được cho phép"}
+        </strong>
+        {" · "}
+        {actionLabel(name, args)}
+        {Object.values(args).map((value, i) => (
+          <span key={i} className="block font-mono">
+            <VisibleText text={argument(value)} />
+          </span>
+        ))}
+      </span>
+    </p>
+  );
+}
+
+interface AskProps {
+  all: boolean;
+  disabled: boolean;
+  yes: () => void;
+  no: () => void;
+}
+
+function Ask({ all, disabled, yes, no }: AskProps) {
+  const safe = useRef<HTMLButtonElement>(null);
+  useEffect(() => safe.current?.focus(), [all]);
+  return (
+    <div
+      role="alertdialog"
+      aria-labelledby="history-ask"
+      className="mx-3 mb-2 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-2xl bg-stop-soft p-3"
+    >
+      <p id="history-ask" className="flex-[1_1_220px] text-[13px] font-medium text-stop-ink">
+        {all ? "Xoá tất cả các phiên đã lưu?" : "Xoá phiên này?"} Không lấy lại được.
+      </p>
+      <Button ref={safe} onClick={no}>
+        Huỷ
+      </Button>
+      <Button variant="danger" disabled={disabled} onClick={yes}>
+        {all ? "Xoá hết" : "Xoá"}
+      </Button>
+    </div>
+  );
+}
+
+interface SmallProps extends ComponentProps<"button"> {
+  danger?: boolean;
+}
+
+function Small({ danger, className, ...props }: SmallProps) {
+  return (
+    <button
+      type="button"
+      className={clsx(
+        "press inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-full px-3",
+        "text-[13px] font-medium hover:bg-well disabled:text-ink-3 disabled:hover:bg-transparent",
+        danger ? "text-stop-ink" : "text-ink",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+const Loading = () => <p className="px-4 py-2 text-[13px] text-ink-2">Đang tải…</p>;
+
+function Problem({ text, retry }: { text: string; retry: () => void }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px] text-stop-ink">
+      <p>{text}</p>
+      <Button onClick={retry}>Thử lại</Button>
+    </div>
+  );
+}
+
+interface Loaded<T> {
+  data?: T;
+  error?: string;
+}
+
+/** `load` must keep its identity; what it brought stays while it is reloaded. */
+function useLoad<T>(load: () => Promise<T>) {
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<Loaded<T>>({});
+  useEffect(() => {
+    let wanted = true;
+    load().then(
+      (data) => wanted && setLoaded({ data }),
+      (error: Error) => wanted && setLoaded(({ data }) => ({ data, error: error.message })),
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [load, attempt]);
+  const reload = () => setAttempt((n) => n + 1);
+  const retry = () => {
+    setLoaded(({ data }) => ({ data }));
+    reload();
+  };
+  return { ...loaded, reload, retry };
+}

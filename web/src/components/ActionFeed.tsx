@@ -44,7 +44,7 @@ export function ActionFeed({ actions }: { actions: Action[] }) {
       ) : (
         <ul aria-label="Hoạt động">
           {actions.map((action) => (
-            <Item key={`${action.id} ${action.at}`} action={action} />
+            <ActionItem key={`${action.id} ${action.at}`} action={action} />
           ))}
         </ul>
       )}
@@ -52,7 +52,13 @@ export function ActionFeed({ actions }: { actions: Action[] }) {
   );
 }
 
-const Item = memo(function Item({ action }: { action: Action }) {
+interface ItemProps {
+  action: Action;
+  /** All of the typed text, for reading back; the live list keeps it short. */
+  full?: boolean;
+}
+
+export const ActionItem = memo(function ActionItem({ action, full }: ItemProps) {
   const { name, args, result, at } = action;
   const Icon = ICONS.get(name) ?? CircleHelp;
   const failed = "error" in result;
@@ -75,7 +81,12 @@ const Item = memo(function Item({ action }: { action: Action }) {
         <span className="block truncate font-medium text-ink">{actionLabel(name, args)}</span>
         {where && <span className="block text-[12px] tabular-nums text-ink-2">{where}</span>}
         {typeof args.text === "string" && (
-          <span className="line-clamp-2 text-[12px] text-ink-2 [overflow-wrap:anywhere]">
+          <span
+            className={clsx(
+              "text-[12px] text-ink-2 [overflow-wrap:anywhere]",
+              full ? "block" : "line-clamp-2",
+            )}
+          >
             <VisibleText text={args.text} />
           </span>
         )}

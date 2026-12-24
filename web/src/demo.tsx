@@ -1,6 +1,7 @@
 /**
  * Dev builds only: the window fed with made-up events, for work on its looks.
  * `?demo` plays a session after Start; `?demo=<scene>` opens on one still scene.
+ * The history button reads made-up sessions; `&history=empty` or `=error` for the rest.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Window } from "./App";
@@ -82,6 +83,47 @@ const SCENES = {
   buttononly: [...ARMED, { type: "mic", on: false }, ask()],
   warning: [...LIVE, { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." }],
 } satisfies Record<string, Event[]>;
+
+/** Stands in for the history API, which a dev build has no server for. */
+function fakeHistory(mode: string | null) {
+  const hour = (day: number, h: number) => new Date(2026, 11, day, h, 12).getTime() / 1000;
+  const titles = [
+    "Mở trình soạn thảo và gõ xin chào giúp mình",
+    "Tìm công thức nấu phở bò",
+    "",
+    "Sắp xếp lại các tệp trong thư mục Ảnh du lịch theo ngày chụp giúp mình nhé",
+    "Đổi cỡ chữ của cửa sổ Terminal",
+  ];
+  let sessions = mode === "empty" ? [] : titles.map((title, i) => ({
+    id: titles.length - i,
+    started_at: hour(23 - i, 20 - i),
+    ended_at: null,
+    title,
+    count: 8 - i,
+  }));
+  const entries = [
+    ["user", { text: "Mở trình soạn thảo và gõ xin chào giúp mình." }],
+    ["model", { text: "Được, mình mở trình soạn thảo." }],
+    ["action", { name: "click", args: { x: 512, y: 978 }, result: { ok: true } }],
+    ["action", { name: "type_text", args: { text: "Xin chào! Hôm nay mình cùng viết ghi chú nhé." }, result: { ok: true } }],
+    ["confirm", { name: "press_keys", args: { keys: ["ctrl", "s"] }, allowed: true }],
+    ["action", { name: "press_keys", args: { keys: ["ctrl", "s"] }, result: { ok: true } }],
+    ["confirm", { name: "press_keys", args: { keys: ["delete"] }, allowed: false }],
+    ["model", { text: "Mình đã gõ lời chào và lưu ghi chú." }],
+  ].map(([kind, data], i) => ({ at: hour(23, 20) + i, kind, data }));
+  const real = window.fetch.bind(window);
+  window.fetch = async (input, init) => {
+    const path = String(input);
+    if (!path.startsWith("/api/sessions")) return real(input, init);
+    if (mode === "error") return new Response("{}", { status: 503 });
+    const id = Number(path.split("/")[3]);
+    if (init?.method === "DELETE") {
+      sessions = id ? sessions.filter((session) => session.id !== id) : [];
+      return Response.json({ ok: true });
+    }
+    return Response.json(id ? { id, entries } : { sessions });
+  };
+}
 
 class DemoSession {
   private snapshot: { state: AppState; screen: MediaStream | null } = {
@@ -179,9 +221,11 @@ class DemoSession {
 const wave = (period: number) => 0.09 * (1 + Math.sin(Date.now() / period)) * 0.8;
 
 export default function Demo() {
-  const [demo] = useState(
-    () => new DemoSession(new URLSearchParams(location.search).get("demo")),
-  );
+  const [demo] = useState(() => {
+    const query = new URLSearchParams(location.search);
+    fakeHistory(query.get("history"));
+    return new DemoSession(query.get("demo"));
+  });
   const { state, screen } = useSyncExternalStore(demo.subscribe, demo.getSnapshot);
   useEffect(() => {
     document.documentElement.dataset.ready = "skyhand-demo";

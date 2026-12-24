@@ -1,10 +1,12 @@
-import { domAnimation, LazyMotion, MotionConfig } from "motion/react";
+import { AnimatePresence, domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import * as m from "motion/react-m";
-import { type ReactNode, useEffect } from "react";
+import clsx from "clsx";
+import { type ReactNode, useEffect, useState } from "react";
 import { ActionFeed } from "./components/ActionFeed";
 import { Composer, ComposerStatus } from "./components/Composer";
 import { ConfirmSheet } from "./components/ConfirmSheet";
 import { ControlDock } from "./components/ControlDock";
+import { HistoryPanel } from "./components/HistoryPanel";
 import { ScreenPreview } from "./components/ScreenPreview";
 import { Stage } from "./components/Stage";
 import { StatusBar } from "./components/StatusBar";
@@ -23,9 +25,16 @@ export function Window({ session }: { session: Session }) {
   const { state, screen, stop, confirm } = session;
   const wide = useMediaQuery("(min-width: 1000px)");
   const draft = useDraft(state); // here, to outlive a change of layout
+  const [browsing, setBrowsing] = useState(false);
+  // A new session is to be watched, not covered by the old ones.
+  useEffect(() => {
+    if (state.phase === "starting") setBrowsing(false);
+  }, [state.phase]);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") stop();
+      if (event.key !== "Escape") return;
+      stop();
+      setBrowsing(false);
     };
     // Capturing, so that no widget can swallow it.
     addEventListener("keydown", onKey, true);
@@ -50,37 +59,53 @@ export function Window({ session }: { session: Session }) {
         transition={{ type: "spring", visualDuration: 0.35, bounce: 0.18 }}
       >
         <div className="relative flex h-dvh flex-col overflow-hidden">
-          <StatusBar state={state} />
-          {/* In a short window this scrolls; the dock stays where it is. */}
-          <main
-            inert={state.confirm !== null}
-            className="flex min-h-0 flex-1 max-[999px]:flex-col max-[999px]:overflow-y-auto"
-          >
-            {started && wide && (
-              <Panel title="Hoạt động" from={-24} className="ml-3">
-                {feed}
-              </Panel>
-            )}
-            <Stage session={session} compact={!wide} />
-            {started && wide && (
-              <Panel title="Hội thoại" from={24} className="mr-3">
-                {transcript}
-                {composer}
-              </Panel>
-            )}
-            {started && !wide && (
-              <section className="glass mx-3 mb-[92px] flex min-h-[340px] short:min-h-[260px] flex-1 flex-col overflow-hidden rounded-[20px]">
-                <Segmented
-                  label="Bảng"
-                  tabs={[
-                    { name: "Hội thoại", content: transcript },
-                    { name: "Hoạt động", content: feed },
-                  ]}
+          <StatusBar state={state} browsing={browsing} browse={() => setBrowsing(!browsing)} />
+          <div className="relative flex min-h-0 flex-1 flex-col">
+            {/* In a short window this scrolls; the dock stays where it is. */}
+            <main
+              inert={state.confirm !== null || browsing}
+              className={clsx(
+                "flex min-h-0 flex-1 transition-opacity duration-200 max-[999px]:flex-col max-[999px]:overflow-y-auto",
+                browsing && "opacity-0",
+              )}
+            >
+              {started && wide && (
+                <Panel title="Hoạt động" from={-24} className="ml-3">
+                  {feed}
+                </Panel>
+              )}
+              <Stage session={session} compact={!wide} />
+              {started && wide && (
+                <Panel title="Hội thoại" from={24} className="mr-3">
+                  {transcript}
+                  {composer}
+                </Panel>
+              )}
+              {started && !wide && (
+                <section className="glass mx-3 mb-[92px] flex min-h-[340px] short:min-h-[260px] flex-1 flex-col overflow-hidden rounded-[20px]">
+                  <Segmented
+                    label="Bảng"
+                    tabs={[
+                      { name: "Hội thoại", content: transcript },
+                      { name: "Hoạt động", content: feed },
+                    ]}
+                  />
+                  {composer}
+                </section>
+              )}
+            </main>
+            <AnimatePresence>
+              {browsing && (
+                <HistoryPanel
+                  key="history"
+                  wide={wide}
+                  armed={state.armed}
+                  held={state.confirm !== null}
+                  close={() => setBrowsing(false)}
                 />
-                {composer}
-              </section>
-            )}
-          </main>
+              )}
+            </AnimatePresence>
+          </div>
           <ConfirmSheet confirm={state.confirm} mic={state.mic} answer={confirm} />
           <ControlDock session={session} />
           <Toasts state={state} />

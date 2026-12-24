@@ -51,7 +51,7 @@ export function Transcript({ lines, dropped, spoken }: Props) {
   );
 }
 
-const Bubble = memo(function Bubble({ line, first }: { line: Line; first: boolean }) {
+export const Bubble = memo(function Bubble({ line, first }: { line: Line; first: boolean }) {
   const mine = line.who === "user";
   return (
     <m.div
