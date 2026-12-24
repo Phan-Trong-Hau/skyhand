@@ -403,6 +403,68 @@ async def test_first_frame_after_an_action_is_sent_at_once(bench):
     assert [v.data for v in session.video] == [b"before", b"after"]
 
 
+def pictures(session):
+    """What each tool response shows, as (mime type, data) pairs."""
+    return [
+        [(part.inline_data.mime_type, part.inline_data.data) for part in response.parts or []]
+        for response in session.responses
+    ]
+
+
+async def test_response_shows_the_screen_after_the_action(bench):
+    # Within a turn the model does not look at the video, only at this.
+    b, session = await moved(bench)
+    await show(b, b"maybe old", b"after")
+    await until(lambda: session.responses)
+    assert pictures(session) == [[("image/jpeg", b"after")]]
+
+
+async def test_each_response_shows_its_own_frame(bench):
+    b, session = await moved(bench)
+    await show(b, b"maybe old", b"after a")
+    await until(lambda: session.responses)
+    session.say(calls(move("b")))
+    await until(lambda: b.frame_waits == 2)
+    b.frame_timeout.set()  # no frame came for this one
+    await until(lambda: len(session.responses) == 2)
+    b.frame_timeout.clear()
+    await show(b, b"late")  # belongs to "b", which has been answered
+    session.say(calls(move("c")))
+    await until(lambda: b.frame_waits == 3)
+    await show(b, b"maybe old", b"after c")
+    await until(lambda: len(session.responses) == 3)
+    assert [[data for _, data in shown] for shown in pictures(session)] == [
+        [b"after a"],
+        [],
+        [b"after c"],
+    ]
+
+
+async def test_failed_action_shows_nothing(bench, monkeypatch):
+    async def broken(*_args):
+        return {"error": "failed"}
+
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await b.bridge.frame(b"before")
+    await until(lambda: session.video)
+    monkeypatch.setattr(live, "dispatch", broken)
+    session.say(calls(move("a")))
+    await until(lambda: session.responses)
+    assert pictures(session) == [[]]
+
+
+async def test_nothing_is_shown_after_stop(bench):
+    b, session = await moved(bench)
+    b.guard.stop()
+    b.guard.arm()  # even if armed again at once
+    await show(b, b"maybe old", b"after")
+    await until(lambda: session.responses)
+    assert session.responses[0].response == {"ok": True}  # it had already run
+    assert pictures(session) == [[]]
+
+
 async def test_response_waits_at_most_half_a_second_for_a_frame(bench):
     b, session = await moved(bench)
     await asyncio.sleep(0.01)
@@ -410,6 +472,7 @@ async def test_response_waits_at_most_half_a_second_for_a_frame(bench):
     b.frame_timeout.set()
     await until(lambda: session.responses)
     assert session.responses[0].response == {"ok": True}
+    assert pictures(session) == [[]]
 
 
 async def test_response_waits_until_the_new_frame_is_sent(bench):
@@ -573,6 +636,16 @@ async def test_reissue_while_waiting_for_a_frame_is_not_run_again(bench, rig):
     await until(lambda: session.responses)
     assert [(r.id, r.response) for r in session.responses] == [("b", {"ok": True})]
     assert rig.ptr.events == events
+
+
+async def test_reissued_call_is_answered_with_the_frame(bench):
+    b, session = await moved(bench)
+    session.say(cancellation("a"), calls(move("b")))
+    await until(lambda: session.received == 3)
+    await show(b, b"maybe old", b"after")
+    await until(lambda: session.responses)
+    assert [r.id for r in session.responses] == ["b"]
+    assert pictures(session) == [[("image/jpeg", b"after")]]
 
 
 async def test_model_audio_emitted_as_bytes(bench):

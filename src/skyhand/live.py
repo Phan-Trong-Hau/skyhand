@@ -209,9 +209,9 @@ class _Link:
         self.frame: bytes | None = None
         self.media_ready = asyncio.Event()
         # After an action, the next frame sent must be grabbed later than this,
-        # and `fresh` is set once that one has gone.
+        # and `fresh` gets that frame once it has gone.
         self.after: float | None = None
-        self.fresh: asyncio.Event | None = None
+        self.fresh: asyncio.Future[bytes] | None = None
         # (call, guard.generation when it arrived)
         self.calls: deque[tuple[types.FunctionCall, int]] = deque()
         self.calls_ready = asyncio.Event()
@@ -523,8 +523,8 @@ class LiveBridge:
                 except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
                     log.debug("media send failed: %s", type(exc).__name__)
                 else:
-                    if fresh:
-                        fresh.set()
+                    if fresh and not fresh.done():
+                        fresh.set_result(data)
 
     async def _handle_message(self, link: _Link, message: types.LiveServerMessage) -> None:
         update = message.session_resumption_update
@@ -727,12 +727,13 @@ class LiveBridge:
             else:  # cut during the settle, the action has still happened
                 result = {"ok": True} if link.acted else link.cancelled_result()
             # The model should see what the action did before it hears that it ran.
-            if "ok" in result:
-                await self._see_result(link)
+            picture = await self._see_result(link) if "ok" in result else None
+            if generation != self._guard.generation:  # stopped: nothing to act on
+                picture = None
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
-                await self._respond(link, [(awaited, result)])
+                await self._respond(link, [(awaited, result)], picture)
             # Withdrawn, but it ran: unreported, the model might do it again.
             elif (link.acted or not (child.cancelled() or link.unapproved)) and (
                 self._still_allowed(generation)
@@ -740,12 +741,13 @@ class LiveBridge:
                 risky = _is_risky(call.name, call.args, self._guard)
                 await self._tell(link, call, result, risky)
 
-    async def _see_result(self, link: _Link) -> None:
-        """Send the next frame at once and wait for it, but not for long."""
+    async def _see_result(self, link: _Link) -> bytes | None:
+        """Send the next frame at once and return it, or None if it takes too long."""
         link.frame = None  # taken too early
-        link.fresh = sent = asyncio.Event()
+        link.fresh = sent = asyncio.get_running_loop().create_future()
         link.after = self._clock() + _CAPTURE_LAG
-        await _first_of(sent.wait(), self._sleep(_FRAME_WAIT))
+        await _first_of(sent, self._sleep(_FRAME_WAIT))  # which cancels it if late
+        return None if sent.cancelled() else sent.result()
 
     def _still_allowed(self, generation: int) -> bool:
         return self._guard.armed and self._guard.generation == generation
@@ -839,11 +841,16 @@ class LiveBridge:
         log_event("action", **fields)
         await self._emit(protocol.action(call.id, call.name, dict(call.args or {}), result))
 
-    async def _respond(self, link: _Link, answers: list) -> None:
+    async def _respond(self, link: _Link, answers: list, picture: bytes | None = None) -> None:
+        # Within a turn the model does not look at the video, only at the response.
+        parts = None
+        if picture is not None:
+            blob = types.FunctionResponseBlob(data=picture, mime_type="image/jpeg")
+            parts = [types.FunctionResponsePart(inline_data=blob)]
         try:
             await link.session.send_tool_response(
                 function_responses=[
-                    types.FunctionResponse(id=call.id, name=call.name, response=result)
+                    types.FunctionResponse(id=call.id, name=call.name, response=result, parts=parts)
                     for call, result in answers
                 ]
             )
