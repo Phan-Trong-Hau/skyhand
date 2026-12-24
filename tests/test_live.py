@@ -608,6 +608,77 @@ async def test_action_withdrawn_while_settling_is_still_reported(bench, rig, how
     assert b.of("action")[0]["result"] == {"ok": True}
 
 
+@pytest.mark.parametrize("how", ["cancellation", "interrupted"])
+@pytest.mark.parametrize(
+    "call",
+    [("a", "type_text", {"text": "hello"}), ("a", "press_keys", {"keys": ["enter"]})],
+    ids=["unasked", "approved"],
+)
+async def test_reissue_of_an_action_cancelled_while_settling_is_not_run_again(
+    bench, rig, how, call
+):
+    session = FakeSession()
+    b = bench(session)
+    b.frame_timeout.clear()
+    settling, cleaned_up = asyncio.Event(), asyncio.Event()
+
+    async def sleep(seconds):
+        if seconds == SETTLE[call[1]]:
+            settling.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await cleaned_up.wait()  # still being cancelled when the call returns
+
+    rig.desktop.sleep = sleep
+    await b.start()
+    session.say(calls(call))
+    if call[1] == "press_keys":
+        await until(lambda: b.of("confirm_request"))
+        b.bridge.confirm("a", True)
+    await settling.wait()
+    events = list(rig.log)
+    await interrupt_or_cancel(b, session, how)
+    seen = session.received
+    session.say(calls(("b", *call[1:])))
+    await until(lambda: session.received > seen)
+    cleaned_up.set()
+    await until(lambda: b.frame_waits)
+    b.frame_timeout.set()
+    await until(lambda: session.responses)
+    await asyncio.sleep(0.01)
+    assert [(r.id, r.response) for r in session.responses] == [("b", {"ok": True})]
+    assert rig.log == events and not session.texts
+    assert len(b.of("confirm_request")) == (call[1] == "press_keys")
+
+
+async def test_reissue_of_an_action_cancelled_midway_runs_again(bench, rig):
+    # Not all of its input was sent, so the result cannot stand for it.
+    session = FakeSession()
+    b = bench(session)
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def sleep(_seconds):
+        if not entered.is_set():
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                await release.wait()
+
+    rig.desktop.sleep = sleep
+    await b.start()
+    session.say(calls(click("a")))
+    await entered.wait()
+    await interrupt_or_cancel(b, session, "cancellation")
+    session.say(calls(click("b")))
+    await until(lambda: session.received == 3)
+    release.set()
+    await until(lambda: session.responses)
+    assert [(r.id, r.response) for r in session.responses] == [("b", {"ok": True})]
+    assert rig.log.count((ecodes.EV_KEY, ecodes.BTN_LEFT, 1)) == 1
+
+
 async def test_stop_while_waiting_for_a_frame_still_answers(bench):
     b, session = await moved(bench)
     b.guard.stop()

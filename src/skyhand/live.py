@@ -259,7 +259,10 @@ class _Link:
 
     def adopt(self, call: types.FunctionCall) -> bool:
         """Let the withdrawn running call answer this one, if it is the same again."""
-        if not self.running or self.awaited or self.running[1].cancelling():
+        if not self.running or self.awaited:
+            return False
+        # Cancelled before all its input was sent, it has to run again.
+        if self.running[1].cancelling() and not self.acted:
             return False
         running = self.running[0]
         if (call.name, call.args) != (running.name, running.args):
