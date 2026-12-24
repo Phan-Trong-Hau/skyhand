@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'" />
+    <title>skyhand – Khoá API</title>
+    <style>
+      :root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+      body { margin: 0; padding: 28px; }
+      h1 { margin: 0 0 8px; font-size: 20px; }
+      p { margin: 0 0 16px; }
+      label { display: block; margin-bottom: 6px; font-weight: 600; }
+      input, button { box-sizing: border-box; width: 100%; padding: 10px 12px; border-radius: 10px; font: inherit; }
+      input { border: 1px solid GrayText; }
+      button { margin-top: 12px; border: 0; background: #0066d6; color: #fff; font-weight: 600; }
+      button:disabled { opacity: 0.6; }
+      #problem { min-height: 3em; margin: 12px 0 0; color: light-dark(#b3261e, #ffb4ab); }
+    </style>
+  </head>
+  <body>
+    <h1>Khoá API Gemini</h1>
+    <p>Tạo khoá tại aistudio.google.com/apikey rồi dán vào đây. Khoá chỉ được lưu trên máy này.</p>
+    <form>
+      <label for="key">Khoá API</label>
+      <input id="key" type="password" autocomplete="off" spellcheck="false" autofocus required aria-describedby="problem" />
+      <button>Lưu và bắt đầu</button>
+      <p id="problem" role="alert"></p>
+    </form>
+  </body>
+</html>

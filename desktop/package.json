@@ -1,0 +1,21 @@
+{
+  "name": "skyhand",
+  "productName": "skyhand",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Voice control of the Linux desktop",
+  "main": "dist/main.js",
+  "desktopName": "io.github.phan_trong_hau.skyhand.desktop",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "tsc --noEmit",
+    "start": "npm run build && electron .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "electron": "45.8.2",
+    "typescript": "7.1.2",
+    "vitest": "5.1.2"
+  }
+}
