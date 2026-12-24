@@ -18,6 +18,7 @@ from starlette.websockets import WebSocketDisconnect
 from test_live import FakeConnect, FakeSession
 
 from skyhand.config import Settings
+from skyhand.frames import SIZE
 from skyhand.input import Aborted, Desktop
 from skyhand.live import _count_stops
 from skyhand.safety import Guard
@@ -497,15 +498,17 @@ def test_the_socket_feeds_the_page_and_its_loss_stops(rig):
     rig.page.detach()
     rig.stop.reason = None
     frames = []
-    rig.page.on_frame = frames.append
+    rig.page.on_frame = lambda *frame: frames.append(frame)
     headers = {"origin": "http://127.0.0.1:8765"}
     with _client(rig).websocket_connect(f"{WS}?token=tok", headers=headers) as socket:
         socket.send_bytes(b"\xff\xd8\xffhidden")  # before the page says it is fullscreen
         socket.send_text("{")
         socket.send_text(json.dumps({"type": "status", "ok": True}))
+        socket.send_bytes(b"\x03small")
         socket.send_bytes(b"\xff\xd8\xffshown")
+        socket.send_bytes(b"\xff\xd8\xffalone")
         socket.send_text(json.dumps({"type": "ready"}))
-    assert frames == [b"\xff\xd8\xffshown"]
+    assert frames == [(b"\xff\xd8\xffshown", b"small"), (b"\xff\xd8\xffalone", None)]
     assert rig.stop.reason
 
 
@@ -521,6 +524,21 @@ def _turn_complete():
     return types.LiveServerMessage(server_content=types.LiveServerContent(turn_complete=True))
 
 
+@pytest.fixture
+async def pictures(rig):
+    """The page's frames, without which the bridge lets no click through."""
+
+    async def stream():
+        while True:
+            rig.page.overview = bytes(SIZE)
+            rig.page.frame(b"\xff\xd8\xff")
+            await asyncio.sleep(0.01)
+
+    task = asyncio.create_task(stream())
+    yield
+    task.cancel()
+
+
 class Model(FakeSession):
     """Plays its messages once it is given the command."""
 
@@ -534,7 +552,7 @@ class Model(FakeSession):
             self.say(*self.messages)
 
 
-async def test_a_task_passes_when_the_page_shows_the_outcome(rig):
+async def test_a_task_passes_when_the_page_shows_the_outcome(rig, pictures):
     model = Model(_call("click", x=200, y=250))
     rig.browser.on_input = lambda code: rig.browser.state(events=["click:save"])
     run = rig.evaluation(FakeConnect(model), [SAVE])
@@ -544,7 +562,7 @@ async def test_a_task_passes_when_the_page_shows_the_outcome(rig):
     assert model.texts == ["Bấm nút Lưu"] and not rig.guard.armed
 
 
-async def test_a_wrong_click_fails_the_task_but_not_the_run(rig):
+async def test_a_wrong_click_fails_the_task_but_not_the_run(rig, pictures):
     wrong = Model(_call("click", x=500, y=250), _turn_complete())
     right = Model(_call("click", x=200, y=250))
     outcomes = iter((["click:open"], ["click:save"]))

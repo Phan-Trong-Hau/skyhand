@@ -50,7 +50,9 @@ _FRAME_WAIT = 0.5  # at most, for a frame that shows what an action did
 # 10 fps, and ages up to 106 ms were measured.
 _CAPTURE_LAG = 0.15
 _THINKING = 1.0  # a turn's first output is based on frames at least this old
-_MAX_FRAME_AGE = 2.0  # of the latest one, to check a click against
+# Of the latest frame, to check a click against. While armed the page sends one every
+# 120 ms or so; just after arming it may still be older, and the model tries again.
+_MAX_FRAME_AGE = 0.5
 _SILENCE_MS = 500  # of silence ends the user's turn
 _BACKOFF = (1, 2, 4, 8)
 _MAX_UTTERANCE = 2000
@@ -343,6 +345,7 @@ class LiveBridge:
         self._frame_arrived = float("-inf")  # when the page's previous one came
         self._overview: bytes | None = None  # of the frame about to come
         self._newest: Shot | None = None  # the page's latest, sent on or not
+        self._newest_after = float("-inf")  # grabbed later than this, but for the lag
         self._utterance = ""
         self._stops_seen = 0
         # What the user is saying since their last pause, the request that was
@@ -381,6 +384,7 @@ class LiveBridge:
         now = self._clock()
         previous, self._frame_arrived = self._frame_arrived, now
         shot = self._newest = Shot(jpeg, self._overview)
+        self._newest_after = previous
         self._overview = None
         if not (link := self._link):
             return
@@ -810,17 +814,22 @@ class LiveBridge:
     def _refuse_blind_click(self, call: types.FunctionCall, seen: Shot | None) -> dict | None:
         """Why a button may not go down where the model aims, if what it saw has changed."""
         args, newest = call.args or {}, self._newest
-        x, y = {"click": ("x", "y"), "drag": ("x1", "y1")}.get(call.name, ("", ""))
-        point = args.get(x), args.get(y)
-        if (
-            not all(type(v) is int and 0 <= v <= 1000 for v in point)  # refused by dispatch
-            or newest is None
-            or newest.overview is None  # not our page, so there is nothing to compare
-        ):
+        ends = {"click": [("x", "y")], "drag": [("x1", "y1"), ("x2", "y2")]}.get(call.name)
+        if not ends:
             return None
-        if self._clock() - self._frame_arrived > _MAX_FRAME_AGE:
+        points = [(args.get(x), args.get(y)) for x, y in ends]
+        if not all(type(v) is int and 0 <= v <= 1000 for point in points for v in point):
+            return None  # dispatch refuses it, and says why
+        if (
+            newest is None
+            or newest.overview is None
+            or self._clock() - self._frame_arrived > _MAX_FRAME_AGE
+            or self._newest_after < self._acted_at + _CAPTURE_LAG  # it may not show the result
+        ):
             refusal = _NO_FRAME
-        elif not (seen and seen.overview) or changed_at(seen.overview, newest.overview, *point):
+        elif not (seen and seen.overview) or any(
+            changed_at(seen.overview, newest.overview, *point) for point in points
+        ):
             refusal = _CHANGED
         else:
             return None

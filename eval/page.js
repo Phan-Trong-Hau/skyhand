@@ -4,6 +4,8 @@
 
 const STATUS_MS = 200;
 const FRAME_MS = 120;
+const OVERVIEW = [384, 216]; // as in src/skyhand/frames.py
+const OVERVIEW_TAG = 3; // no JPEG begins with it
 const MAX_SIDE = 1536; // as the app sends
 const $ = (id) => document.getElementById(id);
 const stage = $("stage");
@@ -236,6 +238,21 @@ async function sharesThisPage() {
   }
 }
 
+/** The picture small and grey after a tag byte, as web/src/lib/jpeg.ts makes it. */
+function overview(canvas) {
+  const small = new OffscreenCanvas(...OVERVIEW).getContext("2d", { willReadFrequently: true });
+  small.imageSmoothingQuality = "medium";
+  small.drawImage(canvas, 0, 0, ...OVERVIEW);
+  const rgba = small.getImageData(0, 0, ...OVERVIEW).data;
+  const out = new Uint8Array(rgba.length / 4 + 1);
+  out[0] = OVERVIEW_TAG;
+  for (let i = 1; i < out.length; i++) {
+    const at = (i - 1) * 4;
+    out[i] = (rgba[at] * 77 + rgba[at + 1] * 150 + rgba[at + 2] * 29) >> 8;
+  }
+  return out;
+}
+
 async function streamFrames() {
   while (running) {
     const started = performance.now();
@@ -247,7 +264,10 @@ async function streamFrames() {
       );
       canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
       const blob = await canvas.convertToBlob({ type: "image/jpeg", quality: 0.7 });
-      if (running && covers() && socket.readyState === WebSocket.OPEN) socket.send(blob);
+      if (running && covers() && socket.readyState === WebSocket.OPEN) {
+        socket.send(overview(canvas));
+        socket.send(blob);
+      }
     }
     const wait = FRAME_MS - (performance.now() - started);
     await new Promise((done) => setTimeout(done, Math.max(0, wait)));

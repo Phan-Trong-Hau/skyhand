@@ -50,7 +50,7 @@ from skyhand.config import ConfigError, Settings, load_settings
 from skyhand.input import Aborted, Desktop, key_code, open_desktop
 from skyhand.live import LiveBridge, gemini_connect
 from skyhand.safety import Guard
-from skyhand.server import _Gate, _only
+from skyhand.server import OVERVIEW_TAG, _Gate, _only
 
 _ROOT = Path(__file__).resolve().parent.parent
 _FILES = _ROOT / "eval"
@@ -155,7 +155,8 @@ class Page:
         self._expected: Counter[str] = Counter()  # input sent, not yet reported
         self.watching = False  # from the user's start to the end
         self.ready = asyncio.Event()
-        self.on_frame: Callable[[bytes], None] | None = None
+        self.on_frame: Callable[[bytes, bytes | None], None] | None = None
+        self.overview: bytes | None = None  # the small copy of the frame about to come
         self.pointer: tuple[float, float] | None = None
         self.wheels = 0
         self.state: dict = {}
@@ -192,9 +193,10 @@ class Page:
         return not self._expected.total()
 
     def frame(self, jpeg: bytes) -> None:
+        overview, self.overview = self.overview, None
         # Anything but this page on the screen is not for the model to see.
         if self.on_frame and self.ok():
-            self.on_frame(jpeg)
+            self.on_frame(jpeg, overview)
 
     def receive(self, message: object) -> None:
         if not isinstance(message, dict):
@@ -464,8 +466,13 @@ class Evaluation:
         bridge = attempt.bridge
         frames: set[asyncio.Task] = set()
 
-        def on_frame(jpeg: bytes) -> None:
-            sending = asyncio.create_task(bridge.frame(jpeg))
+        async def pass_on(jpeg: bytes, overview: bytes | None) -> None:
+            if overview:
+                bridge.overview(overview)
+            await bridge.frame(jpeg)
+
+        def on_frame(jpeg: bytes, overview: bytes | None) -> None:
+            sending = asyncio.create_task(pass_on(jpeg, overview))
             frames.add(sending)
             sending.add_done_callback(frames.discard)
 
@@ -628,6 +635,8 @@ async def _receive_from(websocket: WebSocket, page: Page) -> None:
         if data := message.get("bytes"):
             if data.startswith(b"\xff\xd8\xff"):
                 page.frame(data)
+            elif data[0] == OVERVIEW_TAG:  # checked by the bridge
+                page.overview = data[1:]
         elif text := message.get("text"):
             with suppress(ValueError, RecursionError):
                 page.receive(json.loads(text))

@@ -128,7 +128,7 @@ async def until(predicate):
 
 
 class Bench:
-    def __init__(self, rig, *outcomes):
+    def __init__(self, rig, *outcomes, blind=True):
         self.rig = rig
         self.connect = FakeConnect(*outcomes)
         self.guard = Guard()
@@ -151,6 +151,8 @@ class Bench:
             clock=lambda: self.now,
             sleep=self.sleep,
         )
+        if blind:  # most tests send no pictures, without which no click is allowed
+            self.bridge._refuse_blind_click = lambda *_: None
         self.task = None
 
     async def emit(self, event):
@@ -196,8 +198,8 @@ class Bench:
 async def bench(rig):
     made = []
 
-    def make(*outcomes):
-        made.append(Bench(rig, *outcomes))
+    def make(*outcomes, **options):
+        made.append(Bench(rig, *outcomes, **options))
         return made[-1]
 
     yield make
@@ -1817,7 +1819,7 @@ async def show_screen(b, name, pixels):
 async def watching(bench):
     """The model has seen the screen "old" for 2 s; no frame after an action comes in time."""
     session = FakeSession()
-    b = bench(session)
+    b = bench(session, blind=False)
     await b.start()
     await show_screen(b, b"old", screen())
     await until(lambda: session.video)
@@ -1856,11 +1858,11 @@ async def test_click_is_refused_where_the_screen_has_changed(bench, rig):
     assert button_presses(rig) == 1
 
 
-async def test_drag_is_refused_where_its_start_has_changed(bench, rig):
-    # One that goes nowhere is a click.
+@pytest.mark.parametrize("ends", [(1, 2, 900, 900), (900, 900, 1, 2)], ids=["start", "drop"])
+async def test_drag_is_refused_where_either_end_has_changed(bench, rig, ends):
     b, session = await watching(bench)
     await show_screen(b, b"new", screen(255))
-    session.say(calls(("a", "drag", {"x1": 1, "y1": 2, "x2": 1, "y2": 2})))
+    session.say(calls(("a", "drag", dict(zip(("x1", "y1", "x2", "y2"), ends, strict=True)))))
     assert "screen changed" in (await answer(session)).response["error"]
     assert not rig.log
 
@@ -1908,12 +1910,57 @@ async def test_calls_made_together_were_all_aimed_at_the_first_picture(bench, ri
     assert button_presses(rig) == 1
 
 
+async def assert_no_current_picture(b, session, count=1):
+    refused = await answer(session, count)
+    assert "no current picture" in refused.response["error"]
+    assert pictures(session)[-1] == []
+
+
 async def test_click_needs_a_current_picture(bench, rig):
     b, session = await watching(bench)
-    b.now += 2.1
+    b.now += 0.6
     session.say(calls(click("a")))
-    assert "no current picture" in (await answer(session)).response["error"]
-    assert pictures(session) == [[]] and not rig.log
+    await assert_no_current_picture(b, session)
+    assert not rig.log
+
+
+@pytest.mark.parametrize("sends", ["nothing", "no overview", "a bad overview"])
+async def test_click_without_a_picture_to_compare_is_refused(bench, rig, sends):
+    session = FakeSession()
+    b = bench(session, blind=False)
+    await b.start()
+    for n in range(15):
+        if sends == "a bad overview":
+            b.bridge.overview(b"short")
+        if sends != "nothing":
+            await b.bridge.frame(b"jpeg")
+        session.say(calls(click(f"c{n}")))
+        await assert_no_current_picture(b, session, n + 1)
+    session.say(calls(click("last")))
+    assert "limit reached" in (await answer(session, 16)).response["error"]
+    assert not rig.log
+
+
+async def test_click_needs_a_picture_taken_after_the_last_action(bench, rig):
+    b, session = await watching(bench)
+    b.now += 0.1
+    session.say(calls(move("a")))
+    await answer(session)
+    session.say(calls(click("b")))  # the latest frame is 0.1 s old, from before the move
+    await assert_no_current_picture(b, session, 2)
+    b.now += 0.1
+    await show_screen(b, b"grabbed too early", screen())  # after a frame older than the move
+    session.say(calls(click("c")))
+    await assert_no_current_picture(b, session, 3)
+    b.now += 0.1
+    await show_screen(b, b"within the lag", screen())
+    session.say(calls(click("d")))
+    await assert_no_current_picture(b, session, 4)
+    b.now += 0.1
+    await show_screen(b, b"after", screen())
+    session.say(calls(click("e")))
+    assert (await answer(session, 5)).response == {"ok": True}
+    assert button_presses(rig) == 1
 
 
 async def test_refused_clicks_use_up_the_action_limit(bench, rig):
