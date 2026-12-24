@@ -193,3 +193,28 @@ describe("typed messages", () => {
     expect(run([send("a"), echoed("a"), { type: "ended", detail: "" }]).typed?.state).toBe("accepted");
   });
 });
+
+describe("the click mode", () => {
+  const live = reduce(reduce(initialState, { type: "starting" }), {
+    type: "status",
+    state: "connected",
+    detail: "",
+  });
+  const fast = reduce(live, { type: "click_mode", fast: true, accepted: true });
+
+  it("is safe until the server says otherwise, and again in the next session", () => {
+    expect(live.fast).toBe(false);
+    expect(fast).toMatchObject({ fast: true, modeProblem: null });
+    expect(reduce(fast, { type: "stop_clicked" }).fast).toBe(true);
+    expect(reduce(fast, { type: "ended", detail: "" }).fast).toBe(false);
+    expect(reduce(fast, { type: "starting" }).fast).toBe(false);
+  });
+
+  it("explains a refusal, until a change is accepted", () => {
+    const refused = reduce(live, { type: "click_mode", fast: false, accepted: false });
+    expect(refused.fast).toBe(false);
+    expect(refused.modeProblem?.text).toMatch(/Nhanh/);
+    const accepted = reduce(refused, { type: "click_mode", fast: true, accepted: true });
+    expect(accepted.modeProblem).toBeNull();
+  });
+});

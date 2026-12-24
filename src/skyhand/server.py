@@ -227,6 +227,10 @@ def _handle_control(
         client.push(protocol.armed(guard.armed))
     elif kind == "mic" and fields == {"type", "on"} and isinstance(message["on"], bool):
         client.push(protocol.mic_answer(message["on"], bridge.may_change_mic()))
+    elif kind == "click_mode" and fields == {"type", "fast"} and isinstance(message["fast"], bool):
+        ended = runner.done() or client.closed
+        accepted = not (message["fast"] and ended) and bridge.set_click_mode(message["fast"])
+        client.push(protocol.click_mode(guard.fast, accepted))
     elif (
         kind == "confirm"
         and fields == {"type", "id", "allow"}
@@ -288,6 +292,7 @@ async def _serve_client(
         # Disarm first: everything below may wait, or be cancelled.
         client.closed = True
         guard.stop()
+        guard.fast = False
         for task in tasks:
             task.cancel()
         try:

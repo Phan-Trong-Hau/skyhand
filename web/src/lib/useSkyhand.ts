@@ -14,7 +14,7 @@ export function useSkyhand() {
       client.end();
     };
   }, [client]);
-  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker } = client;
+  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, setFast } = client;
   const { micLevel, outLevel } = client;
   return {
     state,
@@ -27,6 +27,7 @@ export function useSkyhand() {
     sendText,
     setMic,
     setSpeaker,
+    setFast,
     micLevel,
     outLevel,
   };

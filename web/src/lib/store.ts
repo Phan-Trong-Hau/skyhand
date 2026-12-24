@@ -25,6 +25,8 @@ export interface Confirm {
   voice: boolean;
   /** What the model has typed since its last Enter, which a key may now send. */
   typed?: string[];
+  /** The screen with the target of a click or drag; null if it could not be kept. */
+  picture?: Blob | null;
   /** The phrase was said but ignored, and has to be said again. */
   repeat: boolean;
   /** "countdown" once the user clicked Allow: the server acts 3 s later. */
@@ -36,6 +38,8 @@ export interface AppState {
   status: ConnectionStatus | null;
   detail: string;
   armed: boolean;
+  /** Whether clicks, drags and Space go unasked. */
+  fast: boolean;
   lines: Line[];
   /** How many older lines have been let go; numbers the rest. */
   dropped: number;
@@ -54,6 +58,8 @@ export interface AppState {
   refusal: Notice | null;
   /** Why the microphone could not be opened, until it is. */
   micProblem: Notice | null;
+  /** Why the click mode was not changed, until it is. */
+  modeProblem: Notice | null;
   /** The server could not go on saving the session. */
   unsaved: boolean;
   confirm: Confirm | null;
@@ -71,6 +77,7 @@ export interface Typed {
 }
 
 export type LocalEvent =
+  | (Extract<ServerEvent, { type: "confirm_request" }> & { picture?: Blob | null })
   | { type: "starting"; mic?: boolean }
   | { type: "failed"; warning: string }
   | { type: "warning"; warning: string | null }
@@ -87,6 +94,9 @@ const REFUSED = {
   echo: "Chưa gửi: tin này trùng với chữ skyhand vừa gõ. Hãy nói câu đó hoặc viết khác đi.",
 };
 
+const FAST_REFUSED =
+  "Chưa chuyển sang chế độ Nhanh: điều khiển đang bật hoặc skyhand vừa thao tác. Đợi vài giây rồi thử lại.";
+
 const MAX_LINES = 200;
 const MAX_ACTIONS = 50;
 
@@ -95,6 +105,7 @@ export const initialState: AppState = {
   status: null,
   detail: "",
   armed: false,
+  fast: false,
   lines: [],
   dropped: 0,
   actions: [],
@@ -105,6 +116,7 @@ export const initialState: AppState = {
   failures: 0,
   refusal: null,
   micProblem: null,
+  modeProblem: null,
   unsaved: false,
   confirm: null,
 };
@@ -124,6 +136,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return { ...state, mic: ev.on, micProblem: ev.problem ? { text: ev.problem } : null };
     case "mic_answer":
       return state; // the session acts on it
+    case "click_mode":
+      return { ...state, fast: ev.fast, modeProblem: ev.accepted ? null : { text: FAST_REFUSED } };
     case "speaker":
       return { ...state, speaker: ev.on };
     case "sending":
@@ -140,6 +154,7 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
         phase: "ended",
         detail: ev.detail,
         armed: false,
+        fast: false,
         typed: settle(typed, "refused"),
         confirm: null,
       };
@@ -184,8 +199,10 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
     }
     case "confirm_request": {
       const { id, name, args, code, voice, typed } = ev;
-      const asked = { id, name, args, code, voice, repeat: false, decision: "pending" as const };
-      return { ...state, confirm: typed ? { ...asked, typed } : asked };
+      const confirm: Confirm = { id, name, args, code, voice, repeat: false, decision: "pending" };
+      if (typed) confirm.typed = typed;
+      if ("picture" in ev) confirm.picture = ev.picture;
+      return { ...state, confirm };
     }
     case "confirm_voice": {
       if (confirm?.id !== ev.id) return state;

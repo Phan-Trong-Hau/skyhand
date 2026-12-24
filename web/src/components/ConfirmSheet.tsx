@@ -1,11 +1,12 @@
 import clsx from "clsx";
 import { ArrowDown, Hand, Mic, MicOff } from "lucide-react";
-import { AnimatePresence, useIsPresent } from "motion/react";
 import * as m from "motion/react-m";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { actionLabel } from "../lib/describe";
+import { actionLabel, targets } from "../lib/describe";
 import type { Confirm } from "../lib/store";
+import { TargetPicture } from "./TargetPicture";
 import { Button } from "./ui/button";
+import { Sheet } from "./ui/sheet";
 import { VisibleText } from "./VisibleText";
 
 export const WAKE_MS = 1000; // a click meant for the previous request must not land here
@@ -18,79 +19,53 @@ interface Props {
   answer: (id: string, allow: boolean) => void;
 }
 
-type SheetProps = Props & { confirm: Confirm };
-
 export function ConfirmSheet({ confirm, ...props }: Props) {
+  const target = confirm && presses(confirm.name) ? "confirm-target " : "";
   return (
-    <AnimatePresence>
-      {confirm && <Sheet key="sheet" confirm={confirm} {...props} />}
-    </AnimatePresence>
+    <Sheet
+      open={confirm !== null}
+      labelledBy="confirm-title"
+      describedBy={`${target}confirm-args confirm-notice`}
+    >
+      {/* Keyed, so that nothing of one request carries over to the next. The code
+          differs even if an id comes back. */}
+      {(sheet) =>
+        confirm && (
+          <Request
+            key={`${confirm.id} ${confirm.code}`}
+            confirm={confirm}
+            {...props}
+            sheet={sheet}
+          />
+        )
+      }
+    </Sheet>
   );
 }
 
-function Sheet({ confirm, ...props }: SheetProps) {
-  const present = useIsPresent();
-  const sheet = useRef<HTMLDivElement>(null);
-  // Read while rendering: the page behind goes inert, and loses focus, on commit.
-  const [opener] = useState(() => document.activeElement);
-  useLayoutEffect(() => {
-    if (present) return;
-    const focused = document.activeElement;
-    const ours = focused === document.body || sheet.current?.contains(focused);
-    if (ours && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
-  }, [present, opener]);
-  return (
-    // The scrim is a sibling: a fading parent would cut off the sheet's own blur.
-    <div
-      inert={!present}
-      aria-hidden={!present}
-      className="absolute inset-0 z-40 flex justify-center px-3 pb-24 pt-14 max-md:pt-20"
-    >
-      <m.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="absolute inset-0 bg-scrim"
-      />
-      <m.div
-        ref={sheet}
-        role="alertdialog"
-        aria-labelledby="confirm-title"
-        aria-describedby="confirm-args confirm-notice"
-        tabIndex={-1}
-        initial={{ opacity: 0, y: -40, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -24, scale: 0.98 }}
-        className="sheet relative my-auto flex max-h-full w-full max-w-[460px] flex-col overflow-y-auto rounded-[26px] p-5 outline-none"
-      >
-        {/* Keyed, so that nothing of one request carries over to the next. The code
-            differs even if an id comes back. */}
-        <Request
-          key={`${confirm.id} ${confirm.code}`}
-          confirm={confirm}
-          {...props}
-          sheet={sheet}
-        />
-      </m.div>
-    </div>
-  );
-}
+/** Whether it presses a place on the screen, not a key. */
+const presses = (name: string) => name === "click" || name === "drag";
+
+type RequestProps = Props & { confirm: Confirm; sheet: RefObject<HTMLDivElement | null> };
 
 function Request({
-  confirm: { id, name, args, code, voice, typed, repeat, decision },
+  confirm: { id, name, args, code, voice, typed, picture, repeat, decision },
   mic,
   answer,
   sheet,
-}: SheetProps & { sheet: RefObject<HTMLDivElement | null> }) {
+}: RequestProps) {
   const [awake, setAwake] = useState(false);
   useEffect(() => {
-    // The sheet itself, never a button: a stray Space or Enter does nothing.
     sheet.current?.focus({ preventScroll: true });
     const timer = setTimeout(() => setAwake(true), WAKE_MS);
     return () => clearTimeout(timer);
   }, [sheet]);
   const { box, content, more, read, onScroll } = useReadToEnd();
   const label = actionLabel(name, args);
+  // A click is approved for what it will hit, so that has to be in view first.
+  const points = presses(name) ? targets(name, args) : null;
+  const [look, setLook] = useState<"wait" | "shown" | "failed">("wait");
+  const ready = read && (!points || look === "shown");
   return (
     <>
       <div className="flex shrink-0 items-center gap-3.5">
@@ -110,7 +85,11 @@ function Request({
         </div>
       </div>
 
-      <div className="relative mt-4 flex min-h-[96px] flex-col">
+      {points && (
+        <TargetPicture picture={picture ?? null} points={points} look={look} onLook={setLook} />
+      )}
+
+      <div className={clsx("relative mt-4 flex flex-col", points ? "min-h-[76px]" : "min-h-[96px]")}>
         <div
           ref={box}
           id="confirm-args"
@@ -120,7 +99,7 @@ function Request({
           onScroll={onScroll}
           className="min-h-0 select-text overflow-y-auto rounded-2xl bg-well px-4 py-3 text-[13px] focus-visible:-outline-offset-3"
         >
-          <dl ref={content}>
+          <dl ref={content} className={clsx(points && "flex flex-wrap gap-x-6")}>
             {Object.entries(args).map(([key, value]) => (
               <div key={key} className="py-1">
                 <dt className="flex justify-between gap-3 text-[12px] text-ink-2 [overflow-wrap:anywhere]">
@@ -168,13 +147,14 @@ function Request({
 
       <div id="confirm-notice" role="status" className="mt-4 shrink-0">
         {decision === "countdown" ? (
-          <Countdown />
+          <Countdown click={points !== null} />
         ) : (
           <HowToAnswer
             mic={mic}
             voice={voice && mic}
             repeat={repeat}
-            phrase={read ? `cho phép ${code}` : null}
+            phrase={ready ? `cho phép ${code}` : null}
+            missing={look === "failed"}
           />
         )}
       </div>
@@ -187,13 +167,15 @@ function Request({
         <>
           <div className="mt-4 grid shrink-0 grid-cols-2 gap-2.5">
             <Button onClick={() => answer(id, false)}>Từ chối</Button>
-            <Button variant="primary" disabled={!awake || !read} onClick={() => answer(id, true)}>
+            <Button variant="primary" disabled={!awake || !ready} onClick={() => answer(id, true)}>
               Cho phép
             </Button>
           </div>
           <p className="mt-3 shrink-0 text-balance text-center text-[12px] text-ink-2">
-            Bấm nút thì có {DELAY_S} giây để quay lại cửa sổ cần thao tác. Sau 30 giây không trả lời
-            là từ chối.
+            {points
+              ? `Bấm nút thì có ${DELAY_S} giây để đưa cửa sổ cần bấm ra trước, nếu nó đang bị che.`
+              : `Bấm nút thì có ${DELAY_S} giây để quay lại cửa sổ cần thao tác.`}{" "}
+            Sau 30 giây không trả lời là từ chối.
           </p>
         </>
       )}
@@ -229,9 +211,18 @@ interface HowToAnswerProps {
   voice: boolean;
   repeat: boolean;
   phrase: string | null;
+  /** The target cannot be shown, so nothing can approve. */
+  missing: boolean;
 }
 
-function HowToAnswer({ mic, voice, repeat, phrase }: HowToAnswerProps) {
+function HowToAnswer({ mic, voice, repeat, phrase, missing }: HowToAnswerProps) {
+  if (missing) {
+    return (
+      <p className="px-1 text-[13px] text-ink-2">
+        Chưa thấy chỗ sắp bấm thì không duyệt được. Hãy từ chối rồi bảo skyhand làm lại.
+      </p>
+    );
+  }
   const Icon = voice ? Mic : MicOff;
   return (
     <p className="flex items-center gap-3 px-1 text-[13px] text-ink-2">
@@ -272,7 +263,7 @@ function Value({ value }: { value: unknown }) {
   return <VisibleText text={JSON.stringify(value)} />;
 }
 
-function Countdown() {
+function Countdown({ click }: { click: boolean }) {
   const [left, setLeft] = useState(DELAY_S);
   useEffect(() => {
     const timer = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
@@ -290,8 +281,14 @@ function Countdown() {
         {left}
       </m.span>
       <p className="text-pretty text-[13px]">
-        <strong className="block text-[15px] font-semibold">Bấm vào cửa sổ cần thao tác</strong>
-        {left > 0 ? "Phím sẽ được gửi tới cửa sổ đang chọn khi đếm xong." : "Đang thực hiện…"}
+        <strong className="block text-[15px] font-semibold">
+          {click ? "Để lộ chỗ sắp bấm" : "Bấm vào cửa sổ cần thao tác"}
+        </strong>
+        {left === 0
+          ? "Đang thực hiện…"
+          : click
+            ? "Nếu bị che, hãy đưa cửa sổ đó ra trước. Không bị che thì cứ để yên. Chỗ đó khác trong hình thì skyhand sẽ không bấm."
+            : "Phím sẽ được gửi tới cửa sổ đang chọn khi đếm xong."}
       </p>
     </div>
   );

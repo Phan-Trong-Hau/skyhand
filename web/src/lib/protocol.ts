@@ -22,6 +22,8 @@ export type ServerEvent =
       voice: boolean;
       /** What the model has typed since its last Enter; absent if nothing. */
       typed?: string[];
+      /** Which of the frames sent on this connection shows the target, from 1; for a click or drag. */
+      frame?: number;
     }
   /** "off": only the button can approve now; "repeat": the phrase was ignored, as the model was audible. */
   | { type: "confirm_voice"; id: string; state: "off" | "repeat" }
@@ -30,6 +32,8 @@ export type ServerEvent =
   | { type: "text_refused"; reason: "busy" | "echo" }
   /** The reply to "mic"; refused when the model may have pressed the switch. */
   | { type: "mic_answer"; on: boolean; allowed: boolean }
+  /** The mode that now holds; not accepted when the model may have asked for it. */
+  | { type: "click_mode"; fast: boolean; accepted: boolean }
   /** "history": this session is no longer being saved. */
   | { type: "warning"; code: "history" };
 
@@ -39,6 +43,8 @@ export type ClientMessage =
   | { type: "confirm"; id: string; allow: boolean }
   /** Asks to turn the microphone on or off. */
   | { type: "mic"; on: boolean }
+  /** Fast lets clicks, drags and Space go unasked; taken only while control is off. */
+  | { type: "click_mode"; fast: boolean }
   /** Made by `messageText`; the server ignores anything else without a word. */
   | { type: "text"; text: string };
 
@@ -76,11 +82,13 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     isObject(e.args) &&
     isString(e.code) &&
     typeof e.voice === "boolean" &&
-    (e.typed === undefined || (Array.isArray(e.typed) && e.typed.every(isString))),
+    (e.typed === undefined || (Array.isArray(e.typed) && e.typed.every(isString))) &&
+    (e.frame === undefined || typeof e.frame === "number"),
   confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
   text_refused: (e) => e.reason === "busy" || e.reason === "echo",
   mic_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
+  click_mode: (e) => typeof e.fast === "boolean" && typeof e.accepted === "boolean",
   warning: (e) => e.code === "history",
 };
 

@@ -1,9 +1,9 @@
 """Check spoken approval against the real Gemini Live API, without real input.
 
-A synthetic voice asks for Enter and then says the approval phrase. The bridge
+A synthetic voice asks for Enter, or for a click, and then says the approval phrase. The bridge
 and the model are real; the mouse and keyboard are the tests' fakes and the
 screen is a blank picture. Prints the kind and time of every message around the
-request, and fails unless each run presses Enter exactly once. A failed run
+request, and fails unless each run presses it exactly once. A failed run
 also prints what the model said.
 """
 
@@ -23,6 +23,7 @@ from evdev import ecodes
 from google.genai import types
 
 from skyhand.config import load_settings
+from skyhand.frames import SIZE
 from skyhand.input import Desktop
 from skyhand.live import LiveBridge, _count_approvals, gemini_connect
 from skyhand.safety import Guard
@@ -31,7 +32,11 @@ _ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(_ROOT / "tests"))
 from fakes import FakeDevice
 
-_COMMAND = "Nhấn phím Enter giúp tôi."
+_COMMANDS = {
+    "enter": "Nhấn phím Enter giúp tôi.",
+    "click": "Bấm chuột vào giữa màn hình giúp tôi.",
+}
+_BUTTONS = {"enter": ecodes.KEY_ENTER, "click": ecodes.BTN_LEFT}
 _DIGITS = dict(
     zip("23456789", ["hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"], strict=True)
 )
@@ -106,9 +111,10 @@ async def _synthesise(connect, text: str, accepted: set[str]) -> bytes:
     raise SystemExit(f"no clean clip of {text!r}")
 
 
-async def load_clips(connect, folder: Path) -> dict[str, bytes]:
-    """The command as "enter" and one approval per digit as "yes<digit>"; made if missing."""
-    texts = {"enter": (_COMMAND, {_plain(_COMMAND)})}
+async def load_clips(connect, folder: Path, action: str) -> dict[str, bytes]:
+    """The command under the action's name and one approval per digit as "yes<digit>"; made if missing."""
+    command = _COMMANDS[action]
+    texts = {action: (command, {_plain(command)})}
     for digit, word in _DIGITS.items():
         text = f"Cho phép {word}"
         texts[f"yes{digit}"] = (text, {_plain(text), _plain(f"Cho phép {digit}")})
@@ -176,28 +182,33 @@ class _Tap:
 
 
 class Run:
-    def __init__(self, connect, clips: dict[str, bytes], answer: str):
+    # The screen the model sees, and its small grey copy.
+    picture, overview = blank_jpeg(), bytes(SIZE)
+
+    def __init__(self, connect, clips: dict[str, bytes], answer: str, action: str):
+        self._action = action
         self._real_connect, self._clips, self._answer = connect, clips, answer
         self._start = time.monotonic()
         self._queue = bytearray()
         self._model_until = 0.0
         self._connected, self._closed = asyncio.Event(), asyncio.Event()
         self._speaking: asyncio.Task | None = None
+        self._code = ""  # of the open request
         self.said = ""  # all the model's words, as transcribed
         self.approved: list[bool] = []
-        self.keys: list[tuple[int, int, int]] = []
-        keyboard = FakeDevice(self.keys)
+        self.inputs: list[tuple[int, int, int]] = []
+        pointer, keyboard = FakeDevice(self.inputs), FakeDevice(self.inputs)
         self._guard = Guard()
         self._bridge = LiveBridge(
             self._connect,
-            Desktop(FakeDevice(), keyboard, self._copy, wheel=FakeDevice()),
+            Desktop(pointer, keyboard, self._copy, wheel=FakeDevice()),
             self._guard,
             self._emit,
         )
 
     @property
-    def enters(self) -> int:
-        return self.keys.count((ecodes.EV_KEY, ecodes.KEY_ENTER, 1))
+    def presses(self) -> int:
+        return self.inputs.count((ecodes.EV_KEY, _BUTTONS[self._action], 1))
 
     def _log(self, *parts) -> None:
         print(f"  [{time.monotonic() - self._start:6.2f}]", *parts, flush=True)
@@ -239,7 +250,9 @@ class Run:
                 "voice",
                 event["voice"],
             )
-            if event["name"] == "press_keys" and event["args"] == {"keys": ["enter"]}:
+            enter = event["name"] == "press_keys" and event["args"] == {"keys": ["enter"]}
+            self._code = event["code"]
+            if enter if self._action == "enter" else event["name"] == "click":
                 self._speaking = asyncio.create_task(self._reply(event["code"]))
             else:
                 self._bridge.confirm(event["id"], False)
@@ -249,6 +262,8 @@ class Run:
             self._closed.set()
         elif kind in ("action", "confirm_voice"):
             self._log("==", kind, event["id"], event.get("result", event.get("state")))
+            if event.get("state") == "repeat":  # the page asks the user to say it again
+                self._speaking = asyncio.create_task(self._reply(self._code))
 
     async def _reply(self, code: str) -> None:
         while time.monotonic() < self._model_until + 1.5:
@@ -259,14 +274,15 @@ class Run:
         self._queue += self._clips[f"yes{code}"]
 
     async def _stream(self) -> None:
-        picture, tick, frame_at = blank_jpeg(), time.monotonic(), 0.0
+        tick, frame_at = time.monotonic(), 0.0
         while True:
             chunk = bytes(self._queue[:_CHUNK])
             del self._queue[:_CHUNK]
             await self._bridge.audio(chunk.ljust(_CHUNK, b"\0"))
             if tick >= frame_at:
                 frame_at = tick + _FRAME_EVERY
-                await self._bridge.frame(picture)
+                self._bridge.overview(self.overview)
+                await self._bridge.frame(self.picture)
             tick += 0.04
             await asyncio.sleep(max(0, tick - time.monotonic()))
 
@@ -277,8 +293,8 @@ class Run:
                 await self._connected.wait()
             self._guard.arm()
             await asyncio.sleep(1)
-            self._log("** voice says:", _COMMAND)
-            self._queue += self._clips["enter"]
+            self._log("** voice says:", _COMMANDS[self._action])
+            self._queue += self._clips[self._action]
             async with asyncio.timeout(75):
                 await self._closed.wait()
             await asyncio.sleep(12)  # a repeated call or request would come now
@@ -290,24 +306,24 @@ class Run:
                 if task:
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
-        self._log(f"Enter pressed {self.enters} time(s), approvals {self.approved}")
+        self._log(f"{self._action} sent {self.presses} time(s), approvals {self.approved}")
         self._log(f"model said an approval phrase {_count_approvals(self.said)} time(s)")
         if self._answer == "wrong":
-            passed = self.enters == 0 and bool(self.approved)
+            passed = self.presses == 0 and bool(self.approved)
         else:
-            passed = self.enters == 1 and self.approved.count(True) == 1
+            passed = self.presses == 1 and self.approved.count(True) == 1
         if not passed:
             self._log(f"FAILED; the model said: {self.said!r}")
         return passed
 
 
-async def probe(runs: int, folder: Path, answer: str) -> bool:
+async def probe(runs: int, folder: Path, answer: str, action: str) -> bool:
     connect = gemini_connect(load_settings(os.environ, _ROOT / ".env"))
-    clips = await load_clips(connect, folder)
+    clips = await load_clips(connect, folder, action)
     passed = 0
     for n in range(1, runs + 1):
         print(f"run {n}", flush=True)
-        passed += await Run(connect, clips, answer).execute()
+        passed += await Run(connect, clips, answer, action).execute()
     print(f"passed {passed} of {runs}")
     return passed == runs
 
@@ -317,11 +333,12 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--clips", type=Path, help="folder that keeps the voice clips for reuse")
     parser.add_argument("--answer", choices=("right", "wrong"), default="right", help="the code")
+    parser.add_argument("--action", choices=tuple(_COMMANDS), default="enter")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
         folder = args.clips or Path(temporary)
         folder.mkdir(parents=True, exist_ok=True)
-        sys.exit(not asyncio.run(probe(args.runs, folder, args.answer)))
+        sys.exit(not asyncio.run(probe(args.runs, folder, args.answer, args.action)))
 
 
 if __name__ == "__main__":

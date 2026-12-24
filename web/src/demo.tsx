@@ -16,6 +16,38 @@ const say = (who: Who, text: string): Event[] => [
   { type: "turn_complete" },
 ];
 let calls = 0;
+/** A made-up screen: a list of mails, folders and a message with its buttons. */
+const mail = await new Promise<Blob | null>((done) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1536, height: 864 });
+  const ctx = canvas.getContext("2d")!;
+  const box = (color: string, ...at: [number, number, number, number]) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(...at);
+  };
+  const write = (text: string, x: number, y: number, color = "#222", font = "20px sans-serif") => {
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.fillText(text, x, y);
+  };
+  box("#f3f4f7", 0, 0, 1536, 864);
+  box("#dfe5ee", 0, 0, 260, 864);
+  ["Hộp thư đến", "Đã gửi", "Thư nháp", "Lưu trữ", "Thùng rác"].forEach((name, i) =>
+    write(name, 60, 120 + i * 122),
+  );
+  ["Hoá đơn tháng 12", "Lịch họp tuần sau", "Ảnh chuyến đi Đà Lạt"].forEach((name, i) => {
+    box("#fff", 290, 190 + i * 74, 420, 62);
+    write(name, 310, 228 + i * 74);
+  });
+  box("#fff", 740, 60, 760, 700);
+  write("Gửi: Lan", 780, 120, "#222", "bold 24px sans-serif");
+  write("Chào Lan, mình gửi bạn hoá đơn tháng 12.", 780, 180);
+  box("#1a66d6", 950, 585, 140, 54);
+  write("Gửi", 1003, 619, "#fff", "bold 20px sans-serif");
+  box("#e4e7ec", 1110, 585, 140, 54);
+  write("Huỷ", 1163, 619);
+  write("×", 1500, 26, "#222", "26px sans-serif");
+  canvas.toBlob(done, "image/jpeg", 0.8);
+});
 const act = (name: string, args: Record<string, unknown>, error?: string): Event => ({
   type: "action",
   id: `demo-${calls++}`,
@@ -51,6 +83,15 @@ const ARMED: Event[] = [
   act("press_keys", { keys: ["ctrl", "alt", "delete"] }, "blocked key combination"),
   ...say("model", "Xong rồi, mình đã gõ lời chào vào ghi chú mới."),
 ];
+const press = (name: string, args: Record<string, unknown>): Event => ({
+  type: "confirm_request",
+  id: `ask-${calls++}`,
+  name,
+  args,
+  code: "7",
+  voice: true,
+  picture: mail,
+});
 const LIMIT = "action limit reached, ask the user";
 
 const SCENES = {
@@ -59,6 +100,13 @@ const SCENES = {
   armed: ARMED,
   confirm: [...ARMED, ask()],
   button: [...ARMED, ask(false)],
+  click: [...ARMED, press("click", { x: 662, y: 709 })],
+  corner: [...ARMED, press("click", { x: 990, y: 12, button: "right", count: 2 })],
+  drag: [...ARMED, press("drag", { x1: 250, y1: 262, x2: 105, y2: 690 })],
+  unseen: [...ARMED, { ...press("click", { x: 662, y: 709 }), picture: null } as Event],
+  space: [...ARMED, { ...press("press_keys", { keys: ["space"] }), picture: undefined } as Event],
+  fast: [...LIVE, { type: "click_mode", fast: true, accepted: true }, { type: "armed", value: true }],
+  notfast: [...ARMED, { type: "click_mode", fast: false, accepted: false }],
   repeat: [...ARMED, ask(true, "git status\n", "again"), { type: "confirm_voice", id: "again", state: "repeat" }],
   reconnecting: [...ARMED, { type: "status", state: "reconnecting", detail: "" }],
   long: [...ARMED, ask(true, `echo xong${"\n".repeat(60)}rm -rf ~\n`)],
@@ -184,6 +232,10 @@ class DemoSession {
   };
   setMic = (on: boolean) => this.apply({ type: "mic", on });
   setSpeaker = (on: boolean) => this.apply({ type: "speaker", on });
+  setFast = (fast: boolean) => {
+    const accepted = !fast || !this.snapshot.state.armed;
+    this.apply({ type: "click_mode", fast: fast && accepted, accepted });
+  };
 
   micLevel = () => Math.max(0, Math.sin(Date.now() / 900)) * wave(130);
   outLevel = () => (Date.now() % 9000 > 6000 ? 0.02 + wave(170) : 0);
@@ -231,7 +283,7 @@ export default function Demo() {
     document.documentElement.dataset.ready = "skyhand-demo";
     Object.assign(window, { demo }); // for `demo.apply(event)` from the console
   }, []);
-  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, micLevel, outLevel } = demo;
+  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, setFast, micLevel, outLevel } = demo;
   const session: Session = {
     state,
     screen,
@@ -243,6 +295,7 @@ export default function Demo() {
     sendText,
     setMic,
     setSpeaker,
+    setFast,
     micLevel,
     outLevel,
   };

@@ -26,6 +26,8 @@ describe("parseEvent", () => {
     { type: "text_refused", reason: "busy" },
     { type: "mic_answer", on: true, allowed: false },
     { type: "text_refused", reason: "echo" },
+    { type: "confirm_request", id: "1", name: "click", args: { x: 1 }, code: "5", voice: true, frame: 3 },
+    { type: "click_mode", fast: true, accepted: true },
     { type: "warning", code: "history" },
   ];
   it.each(valid)("accepts $type", (event) => {
@@ -59,6 +61,9 @@ describe("parseEvent", () => {
     '{"type":"mic_answer","on":true}',
     '{"type":"mic_answer","on":1,"allowed":true}',
     '{"type":"text_refused"}',
+    '{"type":"confirm_request","id":"1","name":"a","args":{},"code":"5","voice":true,"frame":"3"}',
+    '{"type":"click_mode","fast":true}',
+    '{"type":"click_mode","fast":"true","accepted":true}',
     '{"type":"text_refused","reason":"other"}',
     '{"type":"warning"}',
     '{"type":"warning","code":"other"}',

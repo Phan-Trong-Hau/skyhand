@@ -48,6 +48,14 @@ export function actionLabel(name: string, args: Args): string {
   return LABELS.get(name) ?? name;
 }
 
+/** The points of the screen that a click or drag presses, in the order it does. */
+export function targets(name: string, { x, y, x1, y1, x2, y2 }: Args): [number, number][] {
+  const points = name === "click" ? [[x, y]] : name === "drag" ? [[x1, y1], [x2, y2]] : [];
+  return points.filter((point): point is [number, number] =>
+    point.every((value) => typeof value === "number"),
+  );
+}
+
 export function coordinates({ x, y, x1, y1, x2, y2 }: Args): string | null {
   const numbers = (...values: unknown[]) => values.every((value) => typeof value === "number");
   if (numbers(x, y)) return `${x}, ${y}`;

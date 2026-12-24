@@ -93,6 +93,17 @@ describe.each(langs)("the %s page", (lang) => {
     expect(html).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
   });
 
+  it("says when clicks are asked for, as the code does", () => {
+    const { asked, open, points } = COPY[lang].safety;
+    const fast = lang === "vi" ? /chế độ Nhanh/i : /Fast mode/;
+    for (const items of [asked.items, open.items]) {
+      expect(items.filter((item) => fast.test(item) && /Space/.test(item))).toHaveLength(1);
+    }
+    expect(points.flat().join(" ")).toMatch(fast);
+    expect(read("src/skyhand/safety.py")).toContain("self.fast = False");
+    expect(read("src/skyhand/live.py")).toContain("if not guard.fast and ecodes.KEY_SPACE in codes:");
+  });
+
   it("gives each command box and copy button its own name", () => {
     const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
     const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);

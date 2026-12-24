@@ -35,7 +35,8 @@ class FakeBridge:
     def __init__(self, emit):
         self.emit = emit
         self.chunks, self.frames, self.confirms, self.texts = [], [], [], []
-        self.mic_allowed = True
+        self.mic_allowed = self.fast_allowed = True
+        self.guard: Guard | None = None  # set by Rig
         self.overviews = []  # with the number of frames before each
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
@@ -53,6 +54,12 @@ class FakeBridge:
 
     def may_change_mic(self):
         return self.mic_allowed
+
+    def set_click_mode(self, fast):
+        if fast and not self.fast_allowed:
+            return False
+        self.guard.fast = fast
+        return True
 
     def overview(self, pixels):
         self.overviews.append((pixels, len(self.frames)))
@@ -81,7 +88,8 @@ class Rig:
 
     def factory(self, emit):
         self.bridges.append(self.make(emit))
-        return self.bridges[-1]
+        self.bridge.guard = self.guard
+        return self.bridge
 
     @property
     def bridge(self):
@@ -309,6 +317,50 @@ def test_the_bridge_judges_the_microphone_switch(app_rig, client, on, allowed):
         assert answer == {"type": "mic_answer", "on": on, "allowed": allowed}
 
 
+def set_fast(sock, fast):
+    sock.send_json({"type": "click_mode", "fast": fast})
+    return sock.receive_json()
+
+
+def test_the_bridge_judges_the_click_mode(app_rig, client):
+    with ws(client) as sock:
+        sync(sock)
+        app_rig.bridge.fast_allowed = False
+        refused = {"type": "click_mode", "fast": False, "accepted": False}
+        assert set_fast(sock, True) == protocol.click_mode(False, False) == refused
+        app_rig.bridge.fast_allowed = True
+        assert set_fast(sock, True) == protocol.click_mode(True, True)
+        assert app_rig.guard.fast
+        assert set_fast(sock, False) == protocol.click_mode(False, True)
+        assert not app_rig.guard.fast
+
+
+def test_fast_mode_ends_with_the_connection(app_rig, client):
+    with ws(client) as sock:
+        assert set_fast(sock, True)["fast"]
+    assert not app_rig.guard.fast
+    with ws(client) as sock:
+        sync(sock)
+        assert not app_rig.guard.fast
+
+
+def test_a_second_page_cannot_change_the_click_mode(app_rig, client):
+    with ws(client) as sock:
+        sync(sock)
+        with ws(client) as second, pytest.raises(WebSocketDisconnect):
+            set_fast(second, True)
+        sync(sock)
+        assert not app_rig.guard.fast
+
+
+def test_fast_mode_is_refused_once_the_bridge_has_ended(app_rig, client):
+    with ws(client) as sock:
+        sync(sock)
+        client.portal.call(app_rig.bridge.done.set)
+        assert sock.receive_json() == protocol.armed(False)
+        assert set_fast(sock, True) == protocol.click_mode(False, False)
+
+
 def test_confirm_routed(app_rig, client):
     with ws(client) as sock:
         sock.send_text('{"type":"confirm","id":"c1","allow":true}')
@@ -352,6 +404,10 @@ def test_typed_message_routed(app_rig, client, value, ascii):
         '{"type":"mic"}',
         '{"type":"mic","on":1}',
         '{"type":"mic","on":true,"x":1}',
+        '{"type":"click_mode"}',
+        '{"type":"click_mode","fast":1}',
+        '{"type":"click_mode","fast":"true"}',
+        '{"type":"click_mode","fast":true,"x":1}',
         '{"type":"text"}',
         '{"type":"text","text":""}',
         '{"type":"text","text":" \\n"}',

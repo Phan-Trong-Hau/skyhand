@@ -1,7 +1,7 @@
 /** One browser session: capture, the socket to skyhand, and playback. */
 
 import { checkSurface, frameSize } from "./capture";
-import { createEncoder, type FrameEncoder } from "./jpeg";
+import { createEncoder, type EncodedFrame, type FrameEncoder } from "./jpeg";
 import { floatTo16k, rms } from "./pcm";
 import { PcmPlayer } from "./playback";
 import {
@@ -30,6 +30,8 @@ const TOKEN_KEY = "skyhand-token";
 // Sent after the microphone goes off: the model takes speech to be over only
 // when it hears silence.
 const SILENT_CHUNKS = 25; // 1 s
+// The server asks about its newest frame, which is at most a few behind ours.
+const KEPT_FRAMES = 8;
 const FRAME_FAILURE_MS = 2000; // of nothing but failures before saying so
 
 // The app has no link to open, only its window; from source there is only the link.
@@ -72,6 +74,8 @@ class Run {
   level = 0; // of the microphone
   lastFrame = -Infinity;
   encoding = false;
+  sent = 0; // frames, on the current connection
+  readonly frames = new Map<number, ArrayBuffer>(); // the last of them, by number
   failingSince: number | null = null; // the first of the frame failures in a row
   private readonly cleanups: (() => void)[] = [];
 
@@ -100,6 +104,13 @@ class Run {
     if (this.socket?.readyState !== WebSocket.OPEN) return false;
     this.socket.send(JSON.stringify(message));
     return true;
+  }
+
+  sendFrame({ jpeg, overview }: EncodedFrame): void {
+    this.socket!.send(frame(OVERVIEW_TAG, overview));
+    this.socket!.send(frame(FRAME_TAG, jpeg));
+    this.frames.set(++this.sent, jpeg);
+    this.frames.delete(this.sent - KEPT_FRAMES);
   }
 
   /** Whether media may be sent: accepted, open and not backed up. */
@@ -199,6 +210,11 @@ export class SkyhandClient {
   /** The model can press the switch too, so the server is asked who did. */
   setMic = (on: boolean): void => {
     if (this.run?.worklet) this.run.send({ type: "mic", on });
+  };
+
+  /** Whether clicks go unasked. The model must not decide that, so the server judges this too. */
+  setFast = (fast: boolean): void => {
+    this.run?.send({ type: "click_mode", fast });
   };
 
   private changeMic(run: Run, on: boolean, allowed: boolean): void {
@@ -332,11 +348,8 @@ export class SkyhandClient {
     createImageBitmap(video, { resizeWidth, resizeHeight })
       .then(async (bitmap) => {
         if (run.dead) return bitmap.close();
-        const { jpeg, overview } = await encoder.encode(bitmap);
-        if (run.writable && jpeg.byteLength < MAX_MESSAGE) {
-          run.socket!.send(frame(OVERVIEW_TAG, overview));
-          run.socket!.send(frame(FRAME_TAG, jpeg));
-        }
+        const encoded = await encoder.encode(bitmap);
+        if (run.writable && encoded.jpeg.byteLength < MAX_MESSAGE) run.sendFrame(encoded);
         this.countFrame(run, true);
       })
       .catch(() => this.countFrame(run, false)) // there will be another frame
@@ -359,6 +372,8 @@ export class SkyhandClient {
     const socket = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
     socket.binaryType = "arraybuffer";
     run.socket = socket;
+    run.sent = 0;
+    run.frames.clear();
     run.accepted = false; // the server also accepts a socket it is about to refuse
     socket.onmessage = ({ data }: MessageEvent<string | ArrayBuffer>) => {
       run.accepted = true;
@@ -383,6 +398,10 @@ export class SkyhandClient {
 
   private receive(run: Run, event: ServerEvent): void {
     if (event.type === "mic_answer") return this.changeMic(run, event.on, event.allowed);
+    if (event.type === "confirm_request" && event.frame !== undefined) {
+      const jpeg = run.frames.get(event.frame);
+      return this.apply({ ...event, picture: jpeg ? new Blob([jpeg], { type: "image/jpeg" }) : null });
+    }
     if (event.type === "interrupted") run.player?.flush();
     this.apply(event);
     // The server has given up on the model, so stop capturing for it.

@@ -23,13 +23,22 @@ def action(call_id: str, name: str, args: dict, result: dict) -> dict:
 
 
 def confirm_request(
-    call_id: str, name: str, args: dict, code: str, voice: bool, typed: list[str] | None = None
+    call_id: str,
+    name: str,
+    args: dict,
+    code: str,
+    voice: bool,
+    typed: list[str] | None = None,
+    frame: int | None = None,
 ) -> dict:
     """Ask the user to approve a risky call, showing exactly what it would do.
 
     code is the digit a spoken approval must end with ("cho phép 5"); voice is
     False once only the button can approve; see also confirm_voice. typed, left
-    out if empty, is what the model has typed and not yet sent with Enter.
+    out if empty, is what the model has typed and not yet sent with Enter. frame,
+    for a click or drag, is the number of the page's frame that shows the target,
+    counted from 1 on each connection. The click goes ahead only if the screen
+    still looks the same there.
     """
     event = {
         "type": "confirm_request",
@@ -39,7 +48,11 @@ def confirm_request(
         "code": code,
         "voice": voice,
     }
-    return {**event, "typed": typed} if typed else event
+    if typed:
+        event["typed"] = typed
+    if frame:
+        event["frame"] = frame
+    return event
 
 
 def confirm_voice(call_id: str, state: str) -> dict:
@@ -70,6 +83,15 @@ def mic_answer(on: bool, allowed: bool) -> dict:
     Not during an action or just after: the model may have pressed the switch.
     """
     return {"type": "mic_answer", "on": on, "allowed": allowed}
+
+
+def click_mode(fast: bool, accepted: bool) -> dict:
+    """The mode that now holds, and whether the page got what it asked for.
+
+    Fast is refused while control is on and just after an action, when the model
+    may have pressed the switch. Safe never is.
+    """
+    return {"type": "click_mode", "fast": fast, "accepted": accepted}
 
 
 def text_refused(reason: str) -> dict:

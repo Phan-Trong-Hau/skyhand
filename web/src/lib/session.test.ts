@@ -764,3 +764,56 @@ describe("typed messages", () => {
     expect(client.sendText("dừng")).toBe(true);
   });
 });
+
+describe("click mode and targets", () => {
+  it("asks the server for the mode and shows only its answer", async () => {
+    const client = await live();
+    client.setFast(true);
+    expect(socket().texts).toEqual([{ type: "click_mode", fast: true }]);
+    expect(state(client).fast).toBe(false);
+    socket().receive({ type: "click_mode", fast: true, accepted: true });
+    expect(state(client).fast).toBe(true);
+  });
+
+  const ask = (frame?: number) => ({
+    type: "confirm_request",
+    id: `r${frame}`,
+    name: "click",
+    args: { x: 1, y: 2 },
+    code: "2",
+    voice: true,
+    frame,
+  });
+
+  it("shows the very frame the server names, or says that it has gone", async () => {
+    let n = 0;
+    encoder.encode.mockImplementation(async () => ({
+      jpeg: new Uint8Array([++n]).buffer,
+      overview: new Uint8Array(1).buffer,
+    }));
+    const client = await live();
+    socket().receive({ type: "armed", value: true });
+    for (let i = 0; i < 30; i++) await chunk();
+    const picture = async () => {
+      const blob = state(client).confirm!.picture;
+      return blob && [...new Uint8Array(await blob.arrayBuffer())];
+    };
+    socket().receive(ask(9));
+    expect(await picture()).toEqual([9]);
+    socket().receive(ask(1));
+    expect(await picture()).toBeNull();
+    socket().receive(ask());
+    expect(state(client).confirm).not.toHaveProperty("picture");
+  });
+
+  it("counts only the frames that were sent, from 1 on each connection", async () => {
+    const client = make();
+    await client.start();
+    socket().receive({ type: "status", state: "connecting", detail: "" });
+    encoder.encode.mockRejectedValueOnce(new Error("boom"));
+    await chunk(1100);
+    await chunk(1100);
+    socket().receive(ask(1));
+    expect(state(client).confirm!.picture).toBeInstanceOf(Blob);
+  });
+});

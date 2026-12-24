@@ -21,7 +21,7 @@ const STEPS: { icon: typeof Mic; title: string; text: ReactNode }[] = [
   {
     icon: MousePointer2,
     title: "Bật điều khiển",
-    text: "Khi công tắc tắt, skyhand chỉ xem và trả lời.",
+    text: "Tắt thì skyhand chỉ xem và trả lời. Bật thì skyhand hỏi bạn trước mỗi cú bấm.",
   },
 ];
 

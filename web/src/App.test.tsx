@@ -25,6 +25,7 @@ const session = vi.hoisted(() => ({
   sendText: vi.fn(() => true),
   setMic: vi.fn(),
   setSpeaker: vi.fn(),
+  setFast: vi.fn(),
   micLevel: () => 0,
   outLevel: () => 0,
 }));
@@ -672,4 +673,159 @@ test("the feed shows a key that is no string as it is", () => {
   show({ actions: [{ id: "1", name: "press_keys", args: { keys: ["ctrl", odd] }, result: { ok: true }, at: 0 }] });
   const list = screen.getByRole("list", { name: "Hoạt động" });
   expect(list.textContent).toContain('ctrl + {"toString":null,"valueOf":null}');
+});
+
+// --- what a click will hit
+
+const picture = new Blob(["jpeg"]);
+const clickRequest: Confirm = { ...request, name: "click", args: { x: 500, y: 250 }, picture };
+
+/** Decode pictures of 1536x864, and record what is drawn. */
+function drawing(decode: () => Promise<unknown> = async () => ({ width: 1536, height: 864, close() {} })) {
+  const drawImage = vi.fn();
+  vi.stubGlobal("createImageBitmap", vi.fn(decode));
+  HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement) {
+    return this.closest("[role=img]") ? { drawImage } : null; // not the orb's
+  } as never;
+  return drawImage;
+}
+const settled = () => act(async () => {});
+const allow = () => within(sheet()).getByRole<HTMLButtonElement>("button", { name: /^Cho phép/ });
+const marks = () => [...sheet().querySelectorAll<HTMLElement>("[data-mark]")].map((e) => [e.style.left, e.style.top]);
+
+test("a request for a click shows the place, marked at the exact point", async () => {
+  const drawImage = drawing();
+  show({ armed: true, confirm: clickRequest });
+  expect(allow().disabled).toBe(true);
+  expect(sheet().textContent).not.toContain("cho phép 7"); // not before it can be seen
+  await settled();
+  const [, left, top, width, height] = drawImage.mock.lastCall!;
+  expect(left + width / 2).toBeCloseTo(768);
+  expect(top + height / 2).toBeCloseTo(216);
+  expect(marks()).toEqual([["50%", "50%"]]);
+  expect(within(sheet()).getByRole("img").getAttribute("aria-label")).toMatch(/500, 250/);
+  expect(sheet().textContent).toContain("cho phép 7");
+  act(() => void vi.advanceTimersByTime(1000));
+  fireEvent.click(allow());
+  expect(session.confirm).toHaveBeenCalledWith("c1", true);
+});
+
+test("at the edge of the screen the picture stays on it and the mark moves", async () => {
+  const drawImage = drawing();
+  show({ armed: true, confirm: { ...clickRequest, args: { x: 0, y: 1000 } } });
+  await settled();
+  const [, left, top, , height] = drawImage.mock.lastCall!;
+  expect([left, top + height]).toEqual([0, 864]);
+  expect(marks()).toEqual([["0%", "100%"]]);
+});
+
+test("a request for a drag shows both of its ends", async () => {
+  drawing();
+  const args = { x1: 200, y1: 300, x2: 800, y2: 700 };
+  show({ armed: true, confirm: { ...clickRequest, name: "drag", args } });
+  await settled();
+  const names = within(sheet()).getAllByRole("img").map((img) => img.getAttribute("aria-label"));
+  expect(names).toHaveLength(2);
+  expect(names[0]).toMatch(/200, 300/);
+  expect(names[1]).toMatch(/800, 700/);
+  expect(marks()).toHaveLength(2);
+});
+
+test.each<[string, Partial<Confirm>, (() => Promise<unknown>)?]>([
+  ["there is none", { picture: null }],
+  ["it cannot be decoded", {}, async () => Promise.reject(new Error("bad"))],
+  ["the place is unknown", { args: { x: odd } }],
+])("a click cannot be allowed unseen: %s", async (_, change, decode) => {
+  drawing(decode);
+  show({ armed: true, confirm: { ...clickRequest, ...change } });
+  await settled();
+  act(() => void vi.advanceTimersByTime(1000));
+  expect(allow().disabled).toBe(true);
+  expect(sheet().textContent).toMatch(/Không có hình/);
+  expect(sheet().textContent).not.toContain("cho phép 7");
+  fireEvent.click(within(sheet()).getByRole("button", { name: /^Từ chối/ }));
+  expect(session.confirm).toHaveBeenCalledWith("c1", false);
+});
+
+test("the wait after Allow says what to do for a click, and for a key", async () => {
+  drawing();
+  const view = show({ armed: true, confirm: clickRequest });
+  await settled();
+  expect(sheet().textContent).toMatch(/3 giây.*đưa.*ra trước/);
+  view.update({ armed: true, confirm: { ...clickRequest, decision: "countdown" } });
+  await settled();
+  expect(sheet().textContent).toMatch(/bị che.*ra trước/);
+  expect(sheet().textContent).toMatch(/khác trong hình.*không bấm/);
+  expect(sheet().textContent).not.toMatch(/Phím sẽ/);
+  expect(marks()).toHaveLength(1); // still there to compare with
+});
+
+// --- the click mode
+
+const modeButton = () => button(/^Chế độ bấm/);
+const warning = () => screen.queryByRole("alertdialog", { name: /Nhanh/ });
+
+test("the mode shows in a live session, and Fast needs a second click on a warning", () => {
+  const view = show(initialState);
+  expect(screen.queryByRole("button", { name: /^Chế độ bấm/ })).toBeNull();
+  view.update({});
+  expect(modeButton().textContent).toContain("An toàn");
+  fireEvent.click(modeButton());
+  expect(session.setFast).not.toHaveBeenCalled();
+  expect(session.stop).not.toHaveBeenCalled(); // control is off already
+  expect(warning()!.textContent).toMatch(/không hỏi/);
+  expect(document.activeElement).toBe(warning()); // no button: a stray key does nothing
+  expect(view.container.querySelector("main")!.hasAttribute("inert")).toBe(true);
+  expect(button(/^STOP/).closest("[inert]")).toBeNull();
+  fireEvent.click(within(warning()!).getByRole("button", { name: /^Giữ/ }));
+  expect(warning()).toBeNull();
+  expect(session.setFast).not.toHaveBeenCalled();
+  fireEvent.click(modeButton());
+  fireEvent.click(within(warning()!).getByRole("button", { name: /^Chuyển/ }));
+  expect(session.setFast).toHaveBeenCalledExactlyOnceWith(true);
+  expect(warning()).toBeNull();
+});
+
+test("asking for Fast turns control off first, as the server demands", () => {
+  show({ armed: true });
+  fireEvent.click(modeButton());
+  expect(session.stop).toHaveBeenCalledOnce();
+  expect(warning()!.textContent).toMatch(/Điều khiển đã tắt/);
+});
+
+test("Fast is said in words while control is on, and one click ends it, also during a request", () => {
+  const view = show({ fast: true, armed: true });
+  expect(modeButton().textContent).toContain("Nhanh");
+  expect(screen.getByText(/bấm không hỏi/)).toBeTruthy();
+  view.update({ fast: true, armed: true, confirm: request });
+  fireEvent.click(modeButton());
+  expect(session.setFast).toHaveBeenCalledExactlyOnceWith(false);
+  expect(session.stop).not.toHaveBeenCalled();
+  expect(warning()).toBeNull();
+});
+
+test("the warning goes with Esc, with a request and with the session", () => {
+  const view = show({});
+  modeButton().focus();
+  fireEvent.click(modeButton());
+  fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+  expect(session.stop).toHaveBeenCalledOnce();
+  expect(warning()).toBeNull();
+  expect(document.activeElement).toBe(modeButton());
+
+  fireEvent.click(modeButton());
+  view.update({ armed: true, confirm: request });
+  expect(warning()).toBeNull();
+  expect(modeButton().disabled).toBe(true);
+  view.update({});
+  expect(warning()).toBeNull();
+
+  fireEvent.click(modeButton());
+  view.update({ phase: "ended" });
+  expect(warning()).toBeNull();
+});
+
+test("a refused change of mode is said", () => {
+  show({ modeProblem: { text: "Chưa chuyển được" } });
+  expect(screen.getByRole("alert").textContent).toContain("Chưa chuyển được");
 });

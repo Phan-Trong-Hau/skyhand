@@ -155,6 +155,14 @@ _TOOLS = {
 }
 
 
+def checked(name: str, args: Mapping | None) -> dict | None:
+    """The arguments as dispatch would use them, or None if it would refuse them."""
+    try:
+        return _TOOLS[name][0]({} if args is None else args)
+    except Exception:  # noqa: BLE001 - as in dispatch
+        return None
+
+
 async def dispatch(
     name: str,
     args: Mapping | None,
