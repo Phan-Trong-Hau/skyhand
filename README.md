@@ -1,7 +1,7 @@
 # skyhand
 
 Trợ lý điều khiển máy tính bằng giọng nói, cho Pop!_OS COSMIC (Wayland), một màn hình.
-Trang web cục bộ gửi tiếng micro và hình màn hình (tối đa 1 khung/giây) tới Gemini Live;
+Trang web cục bộ gửi tiếng micro và hình màn hình (tối đa 1 khung/giây, thêm một khung ngay sau mỗi thao tác) tới Gemini Live;
 chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 
 > **Dữ liệu rời khỏi máy.** Giọng nói và toàn bộ hình màn hình được gửi tới Google. Với gói

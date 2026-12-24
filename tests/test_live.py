@@ -362,10 +362,19 @@ async def moved(bench, *messages, now=100.0):
     return b, session
 
 
+async def show(b, *frames, gap=0.12):
+    """Frames from the page: the first 0.2 s from now, then one every gap."""
+    b.now += 0.2
+    for data in frames:
+        await b.bridge.frame(data)
+        await asyncio.sleep(0.001)
+        b.now += gap
+
+
 async def test_first_frame_after_an_action_is_sent_at_once(bench):
     b, session = await moved(bench)
     assert session.responses == []
-    await b.bridge.frame(b"after")  # no time has passed since "before"
+    await show(b, b"maybe old", b"after")  # well under 1 s since "before"
     await until(lambda: session.responses)
     assert [v.data for v in session.video] == [b"before", b"after"]
     assert session.responses[0].response == {"ok": True}
@@ -386,7 +395,7 @@ async def test_response_waits_at_most_half_a_second_for_a_frame(bench):
 async def test_response_waits_until_the_new_frame_is_sent(bench):
     b, session = await moved(bench)
     session.send_gate = asyncio.Event()
-    await b.bridge.frame(b"after")
+    await show(b, b"maybe old", b"after")
     await asyncio.sleep(0.01)
     assert session.responses == []
     session.send_gate.set()
@@ -412,9 +421,39 @@ async def test_frame_from_before_the_action_ended_does_not_count(bench):
     session.send_gate.set()
     await asyncio.sleep(0.01)
     assert session.responses == []
-    await b.bridge.frame(b"after")
+    await show(b, b"maybe old", b"after")
     await until(lambda: session.responses)
     assert [v.data for v in session.video] == [b"sending", b"after"]
+
+
+async def test_frame_that_may_have_been_grabbed_before_the_action_ended_does_not_count(bench):
+    # The page grabs a frame after sending the previous one, so only the
+    # previous one's arrival says how old a frame can be.
+    b, session = await moved(bench)
+    b.now += 5  # a slow encode: the usual limit has long passed
+    await b.bridge.frame(b"old")  # the previous one arrived before the action
+    b.now += 0.1
+    await b.bridge.frame(b"older than the lag")  # previous: 5 s after it
+    await until(lambda: session.responses)
+    assert [v.data for v in session.video] == [b"before", b"older than the lag"]
+
+
+@pytest.mark.parametrize("gap,sent", [(0.1, b"fourth"), (0.2, b"third")])
+async def test_frame_allows_for_the_age_of_the_captured_picture(bench, gap, sent):
+    b, session = await moved(bench)
+    for data in (b"first", b"second", b"third", b"fourth"):
+        await b.bridge.frame(data)
+        await asyncio.sleep(0.001)
+        b.now += gap  # "first" comes the moment the action ends
+    assert [v.data for v in session.video] == [b"before", sent]
+
+
+async def test_frame_after_the_wait_has_timed_out_is_still_sent_at_once(bench):
+    b, session = await moved(bench)
+    b.frame_timeout.set()
+    await until(lambda: session.responses)
+    await show(b, b"maybe old", b"late")
+    assert [v.data for v in session.video] == [b"before", b"late"]
 
 
 async def test_refused_action_does_not_wait_for_a_frame(bench):

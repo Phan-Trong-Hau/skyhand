@@ -288,6 +288,37 @@ describe("media", () => {
     expect(encoder.encode).toHaveBeenCalledTimes(4);
   });
 
+  it("offers several frames a second while armed, so one follows each action soon", async () => {
+    await live();
+    socket().receive({ type: "armed", value: true });
+    for (let i = 0; i < 75; i++) await chunk(); // 3 s
+    expect(socket().tagged(2)).toHaveLength(25);
+    socket().receive({ type: "armed", value: false });
+    for (let i = 0; i < 75; i++) await chunk();
+    expect(socket().tagged(2).length).toBeLessThanOrEqual(25 + 3);
+  });
+
+  it("captures the screen often enough for that", async () => {
+    await live();
+    expect(devices.getDisplayMedia.mock.calls[0]![0].video.frameRate).toBe(10);
+  });
+
+  // The server counts on this to know a frame was grabbed after an action.
+  it("grabs no frame until the previous one has been sent", async () => {
+    let encoded!: (jpeg: ArrayBuffer) => void;
+    encoder.encode.mockImplementationOnce(() => new Promise((resolve) => (encoded = resolve)));
+    await live();
+    socket().receive({ type: "armed", value: true });
+    await chunk();
+    await chunk(500);
+    expect(encoder.encode).toHaveBeenCalledTimes(1);
+    encoded(new Uint8Array([255, 216, 255]).buffer);
+    await flush();
+    expect(socket().tagged(2)).toHaveLength(1);
+    await chunk(500);
+    expect(encoder.encode).toHaveBeenCalledTimes(2);
+  });
+
   it("skips media while the socket is backed up", async () => {
     await live();
     socket().bufferedAmount = 256 * 1024 + 1;

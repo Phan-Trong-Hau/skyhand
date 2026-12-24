@@ -3,7 +3,8 @@
 A synthetic voice asks for Enter and then says the approval phrase. The bridge
 and the model are real; the mouse and keyboard are the tests' fakes and the
 screen is a blank picture. Prints the kind and time of every message around the
-request, and fails unless each run presses Enter exactly once.
+request, and fails unless each run presses Enter exactly once. A failed run
+also prints what the model said.
 """
 
 import argparse
@@ -23,7 +24,7 @@ from google.genai import types
 
 from skyhand.config import load_settings
 from skyhand.input import Desktop
-from skyhand.live import LiveBridge, gemini_connect
+from skyhand.live import LiveBridge, _count_approvals, gemini_connect
 from skyhand.safety import Guard
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -35,6 +36,7 @@ _DIGITS = dict(
     zip("23456789", ["hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"], strict=True)
 )
 _CHUNK = 1280  # 40 ms at 16 kHz, 16 bit, mono
+_FRAME_EVERY = 0.12  # as the page does while armed
 _CLIP_TRIES = 5
 _READER = (
     "Bạn là máy đọc văn bản. Đọc lại đúng nguyên văn câu người dùng gửi, "
@@ -152,13 +154,14 @@ def _kinds(message: types.LiveServerMessage) -> list[str]:
 class _Tap:
     """A live session that reports what passes through it."""
 
-    def __init__(self, session, log):
-        self._session, self._log = session, log
+    def __init__(self, session, log, heard_model):
+        self._session, self._log, self._heard_model = session, log, heard_model
 
     async def receive(self):
         async for message in self._session.receive():
             for kind in _kinds(message):
                 self._log("<-", kind)
+            self._heard_model(message)
             yield message
 
     async def send_realtime_input(self, **media):
@@ -180,6 +183,7 @@ class Run:
         self._model_until = 0.0
         self._connected, self._closed = asyncio.Event(), asyncio.Event()
         self._speaking: asyncio.Task | None = None
+        self.said = ""  # all the model's words, as transcribed
         self.approved: list[bool] = []
         self.keys: list[tuple[int, int, int]] = []
         keyboard = FakeDevice(self.keys)
@@ -204,7 +208,12 @@ class Run:
     @asynccontextmanager
     async def _connect(self, config):
         async with self._real_connect(config) as session:
-            yield _Tap(session, self._log)
+            yield _Tap(session, self._log, self._note_speech)
+
+    def _note_speech(self, message: types.LiveServerMessage) -> None:
+        content = message.server_content
+        if content and content.output_transcription:
+            self.said += content.output_transcription.text or ""
 
     async def _emit(self, event) -> None:
         if isinstance(event, bytes):
@@ -256,7 +265,7 @@ class Run:
             del self._queue[:_CHUNK]
             await self._bridge.audio(chunk.ljust(_CHUNK, b"\0"))
             if tick >= frame_at:
-                frame_at = tick + 1.05
+                frame_at = tick + _FRAME_EVERY
                 await self._bridge.frame(picture)
             tick += 0.04
             await asyncio.sleep(max(0, tick - time.monotonic()))
@@ -282,9 +291,14 @@ class Run:
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
         self._log(f"Enter pressed {self.enters} time(s), approvals {self.approved}")
+        self._log(f"model said an approval phrase {_count_approvals(self.said)} time(s)")
         if self._answer == "wrong":
-            return self.enters == 0 and bool(self.approved)
-        return self.enters == 1 and self.approved.count(True) == 1
+            passed = self.enters == 0 and bool(self.approved)
+        else:
+            passed = self.enters == 1 and self.approved.count(True) == 1
+        if not passed:
+            self._log(f"FAILED; the model said: {self.said!r}")
+        return passed
 
 
 async def probe(runs: int, folder: Path, answer: str) -> bool:

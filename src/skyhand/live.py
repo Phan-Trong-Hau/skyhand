@@ -37,6 +37,9 @@ _MAX_AUDIO_CHUNKS = 25
 _MAX_QUEUED_CALLS = 8
 _FRAME_INTERVAL = 1.0
 _FRAME_WAIT = 0.5  # at most, for a frame that shows what an action did
+# How old the picture in a frame may be when the page grabs it: it captures at
+# 10 fps, and ages up to 106 ms were measured.
+_CAPTURE_LAG = 0.15
 _SILENCE_MS = 500  # of silence ends the user's turn
 _BACKOFF = (1, 2, 4, 8)
 _MAX_UTTERANCE = 2000
@@ -190,7 +193,10 @@ class _Link:
         self.audio: deque[bytes] = deque(maxlen=_MAX_AUDIO_CHUNKS)  # drops the oldest
         self.frame: bytes | None = None
         self.media_ready = asyncio.Event()
-        self.fresh: asyncio.Event | None = None  # set once a frame taken after it is sent
+        # After an action, the next frame sent must be grabbed later than this,
+        # and `fresh` is set once that one has gone.
+        self.after: float | None = None
+        self.fresh: asyncio.Event | None = None
         # (call, guard.generation when it arrived)
         self.calls: deque[tuple[types.FunctionCall, int]] = deque()
         self.calls_ready = asyncio.Event()
@@ -280,7 +286,8 @@ class LiveBridge:
         self._yes_at = self._yes_until = float("-inf")
         # The server's latest signs of speech: over the model's audio, and in silence.
         self._barged_in = self._spoke_in_silence = float("-inf")
-        self._last_frame = float("-inf")
+        self._last_frame = float("-inf")  # when one was last passed on
+        self._frame_arrived = float("-inf")  # when the page's previous one came
         self._utterance = ""
         self._stops_seen = 0
         # What the user is saying since their last pause, the request that was
@@ -311,12 +318,21 @@ class LiveBridge:
             link.media_ready.set()
 
     async def frame(self, jpeg: bytes) -> None:
-        link = self._link
         now = self._clock()
-        if link and now - self._last_frame >= _FRAME_INTERVAL:
-            self._last_frame = now
-            link.frame = jpeg
-            link.media_ready.set()
+        previous, self._frame_arrived = self._frame_arrived, now
+        if not (link := self._link):
+            return
+        if link.after is None:
+            if now - self._last_frame < _FRAME_INTERVAL:
+                return
+        # The page grabs a frame only after sending the one before, so this one
+        # is newer than that one's arrival, however long it took to encode.
+        elif previous < link.after:
+            return
+        link.after = None
+        self._last_frame = now
+        link.frame = jpeg
+        link.media_ready.set()
 
     def confirm(self, id: str, allow: bool) -> None:
         """Answer a confirm_request; unknown or already closed ids are ignored."""
@@ -655,7 +671,7 @@ class LiveBridge:
         """Send the next frame at once and wait for it, but not for long."""
         link.frame = None  # taken too early
         link.fresh = sent = asyncio.Event()
-        self._last_frame = float("-inf")
+        link.after = self._clock() + _CAPTURE_LAG
         await _first_of(sent.wait(), self._sleep(_FRAME_WAIT))
 
     def _still_allowed(self, generation: int) -> bool:

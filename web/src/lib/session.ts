@@ -15,6 +15,11 @@ import {
 import { type AppState, initialState, type LocalEvent, reduce } from "./store";
 
 const FRAME_MS = 1050; // the server drops frames less than 1 s apart
+// While armed the server takes the first frame after an action at once, so offer
+// them often: with 40 ms audio chunks this is one every 120 ms. It still sends
+// the model only 1 a second besides those.
+const ARMED_FRAME_MS = 100;
+const CAPTURE_FPS = 10; // how old the grabbed picture may be
 const MAX_BUFFERED = 256 * 1024;
 const MAX_MESSAGE = 1 << 20;
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // past the server's 15 s teardown
@@ -174,7 +179,7 @@ export class SkyhandClient {
 
     // Before the microphone: the screen picker needs the gesture too.
     const screen = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: 1, displaySurface: "monitor" },
+      video: { frameRate: CAPTURE_FPS, displaySurface: "monitor" },
     });
     if (!run.own(screen)) return;
     const track = screen.getVideoTracks()[0]!;
@@ -222,9 +227,12 @@ export class SkyhandClient {
     this.connect(run, token, 0);
   }
 
+  // One at a time, and that matters: the server knows a frame was grabbed after
+  // an action only because the one before it arrived after that action.
   private sendFrame(run: Run, video: HTMLVideoElement, encoder: FrameEncoder): void {
     const now = performance.now();
-    if (run.encoding || now - run.lastFrame < FRAME_MS || !video.videoWidth) return;
+    const interval = this.snapshot.state.armed ? ARMED_FRAME_MS : FRAME_MS;
+    if (run.encoding || now - run.lastFrame < interval || !video.videoWidth) return;
     run.encoding = true;
     run.lastFrame = now;
     const [resizeWidth, resizeHeight] = frameSize(video.videoWidth, video.videoHeight);
@@ -237,7 +245,7 @@ export class SkyhandClient {
         }
         this.countFrame(run, true);
       })
-      .catch(() => this.countFrame(run, false)) // the next frame is a second away
+      .catch(() => this.countFrame(run, false)) // there will be another frame
       .finally(() => (run.encoding = false));
   }
 
