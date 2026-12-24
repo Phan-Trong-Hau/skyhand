@@ -3327,7 +3327,7 @@ async def test_click_reissued_a_hair_off_is_the_same_click(bench, rig, name, arg
     await say_and_pause(b, session, "cho phép {c}")
     if same:
         response = await answer(session)
-        assert (response.id, response.response) == ("r2", {"ok": True})
+        assert (response.id, response.response) == ("r2", {"ok": True, "used": args})
     await until(lambda: b.of("action"))
     await asyncio.sleep(0.01)
     assert b.of("action")[0]["args"] == args  # what the user approved, to the point
@@ -3625,3 +3625,24 @@ async def test_echo_of_text_typed_with_named_keys_is_refused(bench):
     b, _ = await after_actions(bench, *keys)
     await b.bridge.text("go-+toit")
     assert b.of("text_refused") == [{"type": "text_refused", "reason": "echo"}]
+
+
+@pytest.mark.parametrize(
+    "name,args,again,used",
+    [
+        ("click", {"x": 325, "y": 500}, {"x": 327, "y": 497}, {"x": 325, "y": 500}),
+        ("drag", DRAG, {**DRAG, "x2": DRAG["x2"] - 1}, DRAG),
+        ("click", {"x": 325, "y": 500}, {"x": 325, "y": 500, "count": 1}, None),  # as it asked
+    ],
+)
+async def test_model_is_told_where_the_approved_call_pressed(bench, rig, name, args, again, used):
+    session = FakeSession()
+    b = bench(session, fast=False)
+    await b.start()
+    session.say(calls(("r", name, args)))
+    await until(lambda: b.of("confirm_request"))
+    await withdraw(b, session, "r")
+    session.say(calls(("r2", name, again)))
+    await say_and_pause(b, session, "cho phép {c}")
+    response = (await answer(session)).response
+    assert response == {"ok": True} | ({"used": used} if used else {})

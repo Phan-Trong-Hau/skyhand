@@ -879,7 +879,11 @@ class LiveBridge:
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
-                await self._respond(link, [(awaited, result)], picture)
+                told = result
+                used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
+                if "ok" in result and used != asked:  # a repeat, aimed a hair off
+                    told = {**result, "used": dict(call.args)}
+                await self._respond(link, [(awaited, told)], picture)
                 if picture:
                     link.answered = self._clock(), picture
             # Withdrawn, but it ran: unreported, the model might do it again.
