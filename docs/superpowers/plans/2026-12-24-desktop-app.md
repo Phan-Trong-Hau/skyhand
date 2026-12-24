@@ -143,7 +143,9 @@ after-install.sh}`, `Makefile` (`app`, `package`), `.github/workflows/ci.yml`, `
   spring motion. It should look like the same product as the app, at Apple-like quality.
 - [ ] Style reference chosen by the user: https://superwhisper.com. Study its layout, section
   order, spacing, type scale and motion before designing, and follow that structure. Learn
-  from it only: no copied text, images, icons, code or brand.
+  from it only the UI style: no copied text, images, icons, code or brand. Headlines,
+  wording, feature list, illustrations and demo content are skyhand's own, written from
+  what skyhand does; nobody should mistake one product for the other.
 - [ ] Light and dark, responsive, keyboard accessible, reduced motion respected; initial JS
   under 60 KB gzipped, no third-party requests.
 - [ ] Not deployed: publishing is the user's decision. Commit `feat(site): landing page`.
