@@ -227,6 +227,8 @@ def _handle_control(
         client.push(protocol.armed(guard.armed))
     elif kind == "mic" and fields == {"type", "on"} and isinstance(message["on"], bool):
         client.push(protocol.mic_answer(message["on"], bridge.may_change_mic()))
+    elif kind == "speaker" and fields == {"type", "on"} and isinstance(message["on"], bool):
+        client.push(protocol.speaker_answer(message["on"], bridge.may_change_mic()))
     elif kind == "click_mode" and fields == {"type", "fast"} and isinstance(message["fast"], bool):
         ended = runner.done() or client.closed
         accepted = not (message["fast"] and ended) and bridge.set_click_mode(message["fast"])

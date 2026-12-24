@@ -133,7 +133,7 @@ phiên không dùng micro; máy không có micro hoặc bạn không cho phép m
 - Gõ "dừng" hoặc "stop" cũng tắt điều khiển.
 - Tin bị từ chối nếu gửi trong lúc skyhand đang thao tác (và 2 giây sau đó), hoặc nếu trùng với chữ
   skyhand vừa gõ: như vậy model không tự gửi tin thay bạn được.
-- Nút **Micro** cũng bị khóa trong lúc đó, để model không tự bật hay tắt micro. Muốn tắt micro ngay thì bấm **Kết thúc**.
+- Nút **Micro** và **Loa** cũng bị khóa trong lúc đó, để model không tự bật hay tắt chúng. Muốn tắt micro ngay thì bấm **Kết thúc**.
 
 ### Chạy như dịch vụ (tùy chọn)
 

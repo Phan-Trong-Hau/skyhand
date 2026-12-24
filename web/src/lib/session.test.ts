@@ -701,14 +701,40 @@ describe("microphone and speaker", () => {
   it("mutes the model, in the next session too", async () => {
     const client = await live();
     const gain = () => FakeAudioContext.all.at(-1)!.gains[0]!.gain.value; // the player's context
-    client.setSpeaker(false);
+    const setSpeaker = (on: boolean) => {
+      client.setSpeaker(on);
+      socket().receive({ type: "speaker_answer", on, allowed: true });
+    };
+    setSpeaker(false);
     expect(gain()).toBe(0);
     client.end();
     await client.start();
     expect(gain()).toBe(0);
-    client.setSpeaker(true);
+    setSpeaker(true);
     expect(gain()).toBe(1);
     expect(state(client).speaker).toBe(true);
+  });
+
+  it("does not change the speaker in a session unless the server allows it", async () => {
+    const client = await live();
+    const gain = () => FakeAudioContext.all.at(-1)!.gains[0]!.gain.value;
+    client.setSpeaker(false);
+    expect(socket().texts).toEqual([{ type: "speaker", on: false }]);
+    expect([gain(), state(client).speaker]).toEqual([1, true]);
+    socket().receive({ type: "speaker_answer", on: false, allowed: false });
+    expect([gain(), state(client).speaker]).toEqual([1, true]);
+    expect(state(client).speakerProblem?.text).toMatch(/loa.*đang thao tác/);
+    client.setSpeaker(false);
+    socket().receive({ type: "speaker_answer", on: false, allowed: true });
+    expect([gain(), state(client).speaker]).toEqual([0, false]);
+    expect(state(client).speakerProblem).toBeNull();
+  });
+
+  it("changes the speaker at once without a session, when no model is acting", async () => {
+    const client = await live();
+    client.end();
+    client.setSpeaker(false);
+    expect(state(client).speaker).toBe(false);
   });
 });
 

@@ -60,6 +60,7 @@ export interface AppState {
   refusal: Notice | null;
   /** Why the microphone could not be opened, until it is. */
   micProblem: Notice | null;
+  speakerProblem: Notice | null;
   /** Why the click mode was not changed, until it is. */
   modeProblem: Notice | null;
   /** The server could not go on saving the session. */
@@ -87,7 +88,7 @@ export type LocalEvent =
   | { type: "allow_clicked"; id: string }
   | { type: "stop_clicked" }
   | { type: "mic"; on: boolean; problem?: string }
-  | { type: "speaker"; on: boolean }
+  | { type: "speaker"; on: boolean; problem?: string }
   | { type: "sending"; text: string }
   | { type: "not_sent"; reason: string };
 
@@ -118,6 +119,7 @@ export const initialState: AppState = {
   failures: 0,
   refusal: null,
   micProblem: null,
+  speakerProblem: null,
   modeProblem: null,
   unsaved: false,
   confirm: null,
@@ -137,11 +139,12 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
     case "mic":
       return { ...state, mic: ev.on, micProblem: ev.problem ? { text: ev.problem } : null };
     case "mic_answer":
+    case "speaker_answer":
       return state; // the session acts on it
     case "click_mode":
       return { ...state, fast: ev.fast, modeProblem: ev.accepted ? null : { text: FAST_REFUSED } };
     case "speaker":
-      return { ...state, speaker: ev.on };
+      return { ...state, speaker: ev.on, speakerProblem: ev.problem ? { text: ev.problem } : null };
     case "sending":
       return { ...state, typed: { text: ev.text, state: "sending" }, refusal: null };
     case "text_refused":

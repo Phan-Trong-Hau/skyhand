@@ -476,7 +476,7 @@ class LiveBridge:
         await self._emit(protocol.turn_complete())
 
     def may_change_mic(self) -> bool:
-        """Whether the page's microphone switch was surely pressed by the user."""
+        """Whether the page's microphone or speaker switch was surely pressed by the user."""
         return not self._may_be_the_model()
 
     def set_click_mode(self, fast: bool) -> bool:

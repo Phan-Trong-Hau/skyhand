@@ -39,6 +39,7 @@ const REOPEN = "Hãy đóng rồi mở lại cửa sổ ứng dụng, hoặc m�
 export const NO_TOKEN = `Thiếu mã truy cập. ${REOPEN}`;
 const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.";
 const NO_FRAMES = "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.";
+const SPEAKER_REFUSED = "Chưa đổi được loa: skyhand đang thao tác. Đợi vài giây rồi bấm lại.";
 const MIC_REFUSED = "Chưa đổi được micro: skyhand đang thao tác. Đợi vài giây rồi bấm lại.";
 const NO_SESSION = "Chưa gửi: chưa có phiên nào đang chạy.";
 const CHECK_MONITOR =
@@ -228,10 +229,20 @@ export class SkyhandClient {
     }
   }
 
+  /** As for the microphone, but without a session no model can press it. */
   setSpeaker = (on: boolean): void => {
+    if (this.snapshot.state.phase === "live") this.run?.send({ type: "speaker", on });
+    else this.changeSpeaker(on, true);
+  };
+
+  private changeSpeaker(on: boolean, allowed: boolean): void {
+    if (!allowed) {
+      this.apply({ type: "speaker", on: this.snapshot.state.speaker, problem: SPEAKER_REFUSED });
+      return;
+    }
     this.run?.player?.mute(!on);
     this.apply({ type: "speaker", on });
-  };
+  }
 
   micLevel = (): number => this.run?.level ?? 0;
 
@@ -398,6 +409,7 @@ export class SkyhandClient {
 
   private receive(run: Run, event: ServerEvent): void {
     if (event.type === "mic_answer") return this.changeMic(run, event.on, event.allowed);
+    if (event.type === "speaker_answer") return this.changeSpeaker(event.on, event.allowed);
     if (event.type === "confirm_request" && event.frame !== undefined) {
       const jpeg = run.frames.get(event.frame);
       return this.apply({ ...event, picture: jpeg ? new Blob([jpeg], { type: "image/jpeg" }) : null });

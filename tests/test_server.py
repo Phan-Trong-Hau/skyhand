@@ -317,6 +317,15 @@ def test_the_bridge_judges_the_microphone_switch(app_rig, client, on, allowed):
         assert answer == {"type": "mic_answer", "on": on, "allowed": allowed}
 
 
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("allowed", [True, False])
+def test_the_bridge_judges_the_speaker_switch(app_rig, client, on, allowed):
+    with ws(client) as sock:
+        app_rig.bridge.mic_allowed = allowed  # the same rule
+        sock.send_json({"type": "speaker", "on": on})
+        assert sock.receive_json() == {"type": "speaker_answer", "on": on, "allowed": allowed}
+
+
 def set_fast(sock, fast):
     sock.send_json({"type": "click_mode", "fast": fast})
     return sock.receive_json()

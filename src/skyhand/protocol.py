@@ -89,6 +89,11 @@ def mic_answer(on: bool, allowed: bool) -> dict:
     return {"type": "mic_answer", "on": on, "allowed": allowed}
 
 
+def speaker_answer(on: bool, allowed: bool) -> dict:
+    """The same for the page's speaker: muted by the model, the user would not hear it."""
+    return {"type": "speaker_answer", "on": on, "allowed": allowed}
+
+
 def click_mode(fast: bool, accepted: bool) -> dict:
     """The mode that now holds, and whether the page got what it asked for.
 
