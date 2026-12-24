@@ -6,6 +6,7 @@ import { ActionFeed } from "./components/ActionFeed";
 import { Composer, ComposerStatus } from "./components/Composer";
 import { ConfirmSheet } from "./components/ConfirmSheet";
 import { ControlDock } from "./components/ControlDock";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { ScreenPreview } from "./components/ScreenPreview";
 import { Stage } from "./components/Stage";
@@ -18,7 +19,18 @@ import { useMediaQuery } from "./lib/hooks";
 import { type Session, useSkyhand } from "./lib/useSkyhand";
 
 export default function App() {
-  return <Window session={useSkyhand()} />;
+  // Starting over needs a new client too: the old one's state may be what broke.
+  const [attempt, setAttempt] = useState(0);
+  return <Page key={attempt} restart={() => setAttempt(attempt + 1)} />;
+}
+
+function Page({ restart }: { restart: () => void }) {
+  const session = useSkyhand();
+  return (
+    <ErrorBoundary onError={session.end} restart={restart}>
+      <Window session={session} />
+    </ErrorBoundary>
+  );
 }
 
 export function Window({ session }: { session: Session }) {

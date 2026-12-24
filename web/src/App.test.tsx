@@ -4,6 +4,16 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import App from "./App";
 import { type AppState, type Confirm, initialState } from "./lib/store";
 
+const broken = vi.hoisted(() => ({ transcript: false }));
+vi.mock("./components/Transcript", async (original) => {
+  const { Transcript } = await original<typeof import("./components/Transcript")>();
+  return {
+    Transcript(props: Parameters<typeof Transcript>[0]) {
+      if (broken.transcript) throw new Error("render failed");
+      return <Transcript {...props} />;
+    },
+  };
+});
 const session = vi.hoisted(() => ({
   state: null as unknown as AppState,
   screen: null as MediaStream | null,
@@ -88,6 +98,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  broken.transcript = false;
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.clearAllMocks();
 });
@@ -119,6 +131,37 @@ test.each<Partial<AppState>>([initialState, {}, { armed: true }, { armed: true, 
     expect(session.stop).toHaveBeenCalledTimes(2);
   },
 );
+
+test.each<[string, Partial<AppState>]>([
+  ["live and armed", { armed: true }],
+  ["asking", { armed: true, confirm: request }],
+])("a render error ends the session and keeps STOP and Esc: %s", async (_, state) => {
+  const fetch = vi.fn(async () => ({ ok: true }));
+  vi.stubGlobal("fetch", fetch);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const view = show(state);
+  expect(session.end).not.toHaveBeenCalled();
+  broken.transcript = true;
+  view.update(state);
+  expect(screen.getByRole("alert").textContent).toContain("Giao diện gặp lỗi");
+  expect(session.end).toHaveBeenCalledOnce(); // which also turns control off
+
+  // The socket is gone by now, so STOP takes the way of the keyboard shortcut.
+  fireEvent.click(button(/^STOP/));
+  expect(fetch).toHaveBeenLastCalledWith("/api/stop", { method: "POST" });
+  await act(async () => {});
+  expect(screen.getByRole("status").textContent).toContain("Đã dừng");
+  fetch.mockRejectedValueOnce(new Error("no server"));
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(fetch).toHaveBeenCalledTimes(2);
+  await act(async () => {});
+  expect(screen.getByRole("status").textContent).toContain("Không gọi được");
+
+  broken.transcript = false;
+  fireEvent.click(button(/^Mở lại/));
+  expect(screen.queryByText(/Giao diện gặp lỗi/)).toBeNull();
+  expect(screen.getByRole("toolbar")).toBeTruthy();
+});
 
 test("the switch arms and stops, and only works in a live session", () => {
   const view = show({});
