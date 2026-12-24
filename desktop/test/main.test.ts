@@ -46,9 +46,12 @@ let save: (event: any, key: string) => Promise<string | null>;
 let dialog: any;
 let sidecar: { startSidecar: any; postStop: any; PORT: number };
 let stop: any;
+let missing: string[]; // one for each look
+let nativeTheme: any;
+let trayImages: string[];
 const argv = process.argv;
 
-async function boot({ key = true as boolean | "unreadable", packaged = false, lock = true, args = [] as string[], switches = [] as string[] } = {}) {
+async function boot({ key = true as boolean | "unreadable", packaged = false, lock = true, response = 1, args = [] as string[], switches = [] as string[] } = {}) {
   vi.resetModules();
   FakeWindow.all = [];
   const config = mkdtempSync(join(tmpdir(), "skyhand-"));
@@ -69,7 +72,9 @@ async function boot({ key = true as boolean | "unreadable", packaged = false, lo
     exit: vi.fn(),
     quit: vi.fn(() => app.emit("before-quit", { preventDefault: vi.fn() })),
   });
-  dialog = { showMessageBox: vi.fn(async () => ({ response: 1 })) };
+  dialog = { showMessageBox: vi.fn(async () => ({ response })), showErrorBox: vi.fn() };
+  nativeTheme = Object.assign(new EventEmitter(), { shouldUseDarkColors: true });
+  trayImages = [];
   const session = () => ({
     setPermissionRequestHandler: vi.fn(),
     setPermissionCheckHandler: vi.fn(),
@@ -83,8 +88,13 @@ async function boot({ key = true as boolean | "unreadable", packaged = false, lo
     desktopCapturer: {},
     ipcMain: { handle: (_: string, handler: any) => (save = handler) },
     Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: (items: any[]) => (menu = items) },
+    nativeTheme,
     session: { defaultSession: session(), fromPartition: vi.fn(session) },
     Tray: class {
+      constructor(image: string) {
+        trayImages.push(image);
+      }
+      setImage = (image: string) => trayImages.push(image);
       setToolTip = vi.fn();
       destroy = vi.fn();
       setContextMenu = vi.fn();
@@ -92,6 +102,7 @@ async function boot({ key = true as boolean | "unreadable", packaged = false, lo
     },
   }));
   vi.doMock("../src/sidecar", () => sidecar);
+  vi.doMock("../src/requirements", () => ({ missingSetup: () => missing.shift() ?? null }));
   await import("../src/main");
   await tick();
 }
@@ -99,6 +110,7 @@ async function boot({ key = true as boolean | "unreadable", packaged = false, lo
 const item = (label: RegExp) => menu.find((entry) => label.test(entry.label ?? "")).click();
 
 beforeEach(() => {
+  missing = [];
   stop = vi.fn(async () => {});
   sidecar = { startSidecar: vi.fn(async () => ({ url: URL_, stop })), postStop: vi.fn(async () => true), PORT: 8765 };
 });
@@ -137,6 +149,37 @@ test.each(["remote-debugging-port", "remote-debugging-pipe"])("the packaged app 
   await boot({ packaged: true, switches: [name] });
   expect(app.exit).toHaveBeenCalledWith(1);
   expect(sidecar.startSidecar).not.toHaveBeenCalled();
+});
+
+test("the packaged app does not run without the sandbox", async () => {
+  const print = vi.spyOn(console, "error").mockImplementation(() => {});
+  await boot({ packaged: true, switches: ["no-sandbox"] });
+  expect(print.mock.calls[0]![0]).toContain(".deb");
+  expect(dialog.showErrorBox).toHaveBeenCalledOnce();
+  expect(app.exit).toHaveBeenCalledWith(1);
+  expect(sidecar.startSidecar).not.toHaveBeenCalled();
+});
+
+test("prints and shows what to install, and looks again on a retry", async () => {
+  const print = vi.spyOn(console, "error").mockImplementation(() => {});
+  missing = ["sudo apt install something"];
+  await boot();
+  expect(print).toHaveBeenCalledWith("sudo apt install something");
+  expect(dialog.showMessageBox.mock.calls[0][0].message).toBe("sudo apt install something");
+  expect(sidecar.startSidecar).not.toHaveBeenCalled();
+
+  missing = ["sudo apt install something"];
+  await boot({ response: 0 });
+  expect(dialog.showMessageBox).toHaveBeenCalledOnce();
+  expect(FakeWindow.all[0]!.loaded).toEqual([PAGE]);
+});
+
+test("the logo is the window's icon, and the tray's follows the theme", async () => {
+  await boot({ packaged: true });
+  expect(FakeWindow.all[0]!.options.icon).toBe("/app/logo/skyhand-512.png");
+  nativeTheme.shouldUseDarkColors = false;
+  nativeTheme.emit("updated");
+  expect(trayImages).toEqual(["/app/logo/skyhand-mono-white-64.png", "/app/logo/skyhand-mono-black-64.png"]);
 });
 
 test("--stop only takes control away", async () => {
@@ -183,6 +226,11 @@ test("without a key it asks for one, then starts", async () => {
   await tick();
   expect(setup!.gone).toBe(true);
   expect(FakeWindow.all[1]!.loaded).toEqual([PAGE]);
+});
+
+test("the packaged app has the key form outside app.asar, which file: URLs cannot read", async () => {
+  await boot({ packaged: true, key: false });
+  expect(FakeWindow.all[0]!.loaded).toEqual(["/opt/skyhand/resources/setup.html"]);
 });
 
 test("closing the setup window without a key quits", async () => {

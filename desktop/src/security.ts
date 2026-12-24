@@ -14,7 +14,7 @@ function sameOrigin(url: string | undefined, origin: string | null): boolean {
 export function hardenSession(session: Session, origin: string | null, capturer: DesktopCapturer): void {
   session.setPermissionRequestHandler((_contents, permission, done, details) => {
     if (!details.isMainFrame || !sameOrigin(details.requestingUrl, origin)) return done(false);
-    if (permission === "display-capture") return done(true); // the picker comes next
+    if (permission === "display-capture") return done(true); // the display media handler decides
     const types = "mediaTypes" in details ? details.mediaTypes : undefined;
     done(permission === "media" && types?.length === 1 && types[0] === "audio");
   });

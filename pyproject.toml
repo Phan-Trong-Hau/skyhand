@@ -21,6 +21,9 @@ dev = [
     "httpx>=0.29",
     "ruff>=0.17.8",
 ]
+package = [
+    "pyinstaller>=6.22.3",
+]
 
 [build-system]
 requires = ["hatchling"]

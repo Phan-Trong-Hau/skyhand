@@ -2,7 +2,8 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, session, type Tray } from "electron";
+import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, session, type Tray } from "electron";
+import { missingSetup } from "./requirements";
 import { hardenContents, hardenSession } from "./security";
 import { configDir, readKey, saveKey, sidecarEnv } from "./settings";
 import { PORT, postStop, type Sidecar, startSidecar } from "./sidecar";
@@ -10,6 +11,7 @@ import { createTray } from "./tray";
 
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const CONFIG = configDir(process.env);
+const LOGO = join(app.getAppPath(), app.isPackaged ? "logo" : "../assets/logo");
 
 interface Server {
   abort: AbortController;
@@ -29,7 +31,7 @@ function openWindow(options: Electron.BrowserWindowConstructorOptions): BrowserW
   const { webPreferences, ...rest } = options;
   return new BrowserWindow({
     title: "skyhand",
-    icon: join(app.getAppPath(), "assets/icon.png"),
+    icon: join(LOGO, "skyhand-512.png"),
     ...rest,
     webPreferences: {
       contextIsolation: true,
@@ -108,7 +110,11 @@ function openSetup(): void {
     if (given) void launch();
     else app.quit();
   });
-  window.loadFile(join(app.getAppPath(), "src/setup.html")).catch(() => window.destroy());
+  window.loadFile(setupPage()).catch(() => window.destroy());
+}
+
+function setupPage(): string {
+  return app.isPackaged ? join(process.resourcesPath, "setup.html") : join(app.getAppPath(), "src/setup.html");
 }
 
 function command(): string {
@@ -121,6 +127,11 @@ async function launch(): Promise<void> {
   await stopped;
   // Never beside the key form, where the model could type.
   if (quitting || server || changingKey || setupWindow) return;
+  const missing = missingSetup(process.env);
+  if (missing) {
+    console.error(missing); // easier to copy from a terminal than from the dialog
+    return report(missing);
+  }
   let key: string;
   try {
     key = readKey(CONFIG, process.env);
@@ -204,6 +215,9 @@ async function changeKey(): Promise<void> {
   if (!quitting) openSetup();
 }
 
+/** The mono logo in the colour that shows on the desktop's panel. */
+const trayIcon = () => join(LOGO, `skyhand-mono-${nativeTheme.shouldUseDarkColors ? "white" : "black"}-64.png`);
+
 function main(): void {
   app.enableSandbox();
   if (!app.requestSingleInstanceLock()) return app.exit(0);
@@ -236,11 +250,14 @@ function main(): void {
     hardenSession(session.defaultSession, null, desktopCapturer);
     hardenSession(session.fromPartition("setup"), null, desktopCapturer);
     hardenSession(session.fromPartition("skyhand"), ORIGIN, desktopCapturer);
-    tray = createTray(join(app.getAppPath(), "assets/tray.png"), {
+    tray = createTray(trayIcon(), {
       open: show,
       stop: () => void stopControl(),
       changeKey: () => void changeKey(),
       quit: () => app.quit(),
+    });
+    nativeTheme.on("updated", () => {
+      if (!quitting) tray?.setImage(trayIcon());
     });
     void launch();
   });
@@ -260,6 +277,16 @@ if (process.argv.includes("--stop")) {
   });
 } else if (app.isPackaged && debugging.some((name) => app.commandLine.hasSwitch(name))) {
   app.exit(1);
+} else if (app.isPackaged && app.commandLine.hasSwitch("no-sandbox")) {
+  // The AppImage's launcher adds it where user namespaces are not allowed.
+  const message =
+    "Hệ thống này không cho AppImage dùng sandbox của Chromium, nên skyhand không chạy để giữ an toàn. " +
+    "Hãy cài bản .deb.";
+  console.error(message);
+  void app.whenReady().then(() => {
+    dialog.showErrorBox("skyhand", message);
+    app.exit(1);
+  });
 } else {
   main();
 }

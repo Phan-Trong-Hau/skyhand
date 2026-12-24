@@ -1,14 +1,54 @@
 # skyhand
 
 Trợ lý điều khiển máy tính bằng giọng nói, cho Pop!_OS COSMIC (Wayland), một màn hình.
-Trang web cục bộ gửi tiếng micro và hình màn hình (tối đa 1 khung/giây, thêm một khung ngay sau mỗi thao tác) tới Gemini Live;
+Có thể cài như một ứng dụng (`.deb`, AppImage) hoặc chạy từ mã nguồn trong trình duyệt.
+skyhand gửi tiếng micro và hình màn hình (tối đa 1 khung/giây, thêm một khung ngay sau mỗi thao tác) tới Gemini Live;
 chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 
 > **Dữ liệu rời khỏi máy.** Giọng nói và toàn bộ hình màn hình được gửi tới Google. Với gói
 > miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi chia sẻ màn hình, hãy
 > đóng trình quản lý mật khẩu, file `.env` và các cuộc trò chuyện riêng tư.
 
-## Cài đặt
+> **Chỉ hỗ trợ Wayland.** Trên X11 không có hộp thoại chọn màn hình: ứng dụng có thể chia sẻ màn
+> hình mà không hỏi bạn. Đừng dùng skyhand trong phiên X11; hiện chương trình chưa tự chặn việc này.
+
+## Cài ứng dụng
+
+Chưa có bản phát hành để tải: hãy tự dựng gói bằng `make package` (xem [Phát triển](#phát-triển)). Gói chỉ
+dành cho máy x86-64 và mới thử trên Pop!_OS 24.04. Máy cài gói không cần Python hay Node.js.
+
+### `.deb` (nên dùng)
+
+```sh
+sudo apt install ./dist/packages/skyhand_0.1.0_amd64.deb
+```
+
+Gói tự cài `wl-clipboard` và luật udev cho uinput. **Lưu ý:** từ đó *mọi* chương trình trong phiên
+đăng nhập của bạn đều giả lập được chuột và bàn phím, không riêng skyhand. Gỡ bằng
+`sudo apt remove skyhand`; API key và lịch sử của bạn vẫn còn.
+
+### AppImage
+
+```sh
+chmod +x skyhand-0.1.0.AppImage
+./skyhand-0.1.0.AppImage
+```
+
+AppImage không tự cài gì. Nếu thiếu `wl-clipboard` hoặc [quyền dùng uinput](#quyền-dùng-uinput), nó hiện
+và in ra terminal các lệnh cần chạy. Trên hệ thống chặn user namespace (như Ubuntu 24.04 mặc
+định), nó không chạy, vì khi đó Chromium mất sandbox: hãy dùng `.deb`. Với xdg-desktop-portal từ 1.21, chia sẻ màn hình có thể bị từ chối vì
+AppImage không cài file `.desktop`; việc này chưa được thử.
+
+### Dùng ứng dụng
+
+- Lần đầu mở, ứng dụng hỏi [API key](#api-key) và lưu vào `~/.config/skyhand/.env` (chỉ bạn đọc
+  được). Đổi key bằng mục **Đổi khoá API…** ở biểu tượng trên khay.
+- Đóng cửa sổ là kết thúc phiên và tắt điều khiển, nhưng ứng dụng còn ở khay. Chọn **Thoát** để tắt hẳn.
+- Nếu đang chạy skyhand như dịch vụ, hãy tắt dịch vụ trước vì cả hai dùng chung cổng 8765:
+  `systemctl --user stop skyhand`.
+- Gán [phím tắt dừng khẩn cấp](#phím-tắt-dừng-khẩn-cấp) trước khi bật điều khiển.
+
+## Chạy từ mã nguồn
 
 Cần [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ hoặc 24.15+ và npm.
 
@@ -31,18 +71,26 @@ nhập của bạn đều giả lập được chuột và bàn phím, không ri
 
 ### API key
 
-Lấy key tại <https://aistudio.google.com/apikey>, chép `.env.example` thành `.env` rồi điền
-`GEMINI_API_KEY=...`. Model mặc định là `gemini-4-live`; đổi bằng biến `GEMINI_MODEL`.
+Lấy key tại <https://aistudio.google.com/apikey>. Ứng dụng sẽ hỏi key; khi chạy từ mã nguồn thì
+chép `.env.example` thành `.env` rồi điền `GEMINI_API_KEY=...`. Model mặc định là `gemini-4-live`; đổi bằng biến `GEMINI_MODEL`.
 
 ### Phím tắt dừng khẩn cấp
 
-Trong cài đặt phím tắt của COSMIC, thêm phím tắt tùy chỉnh chạy:
+Trong cài đặt phím tắt của COSMIC, thêm phím tắt tùy chỉnh chạy lệnh sau (nếu cài bằng `.deb`):
+
+```sh
+skyhand --stop
+```
+
+Với AppImage hoặc khi chạy từ mã nguồn, dùng lệnh này (cần `curl`):
 
 ```sh
 curl -X POST http://127.0.0.1:8765/api/stop
 ```
 
-## Chạy
+Hãy bấm thử phím tắt khi điều khiển đang bật: công tắc **Cho phép điều khiển** phải tắt.
+
+### Chạy
 
 Chạy từ thư mục gốc của repo (để đọc được `.env`):
 
@@ -50,8 +98,11 @@ Chạy từ thư mục gốc của repo (để đọc được `.env`):
 make run      # hoặc: uv run skyhand
 ```
 
-Mở đúng link được in ra (có mã truy cập sau dấu `#`; đừng gửi link này cho ai), bấm
-**Bắt đầu**, cho phép micro và chia sẻ **toàn màn hình** (không chọn cửa sổ hay tab, vì
+Mở đúng link được in ra (có mã truy cập sau dấu `#`; đừng gửi link này cho ai).
+
+## Bắt đầu một phiên
+
+Bấm **Bắt đầu**, cho phép micro và chia sẻ **toàn màn hình** (không chọn cửa sổ hay tab, vì
 tọa độ bấm sẽ sai; nếu trình duyệt không cho biết bạn chọn gì, trang sẽ cảnh báo và bạn tự
 kiểm tra). Khi công tắc **Cho phép điều khiển** tắt, skyhand chỉ xem và trả lời.
 
@@ -79,8 +130,8 @@ tiếng, hình hay chữ đã gõ. `GET /healthz` trả `{"ok":true}`.
 skyhand lưu chữ của mỗi phiên vào `$XDG_DATA_HOME/skyhand/history.db` (mặc định
 `~/.local/share/skyhand/history.db`, chỉ bạn đọc được): lời bạn nói, lời model, thao tác và
 kết quả duyệt. Tiếng, hình, API key và mã truy cập không được lưu. **Chữ mà model đã gõ vào
-ứng dụng khác cũng nằm trong đó**, và file không được mã hóa. Đọc và xóa qua
-`/api/sessions` (cần header `X-Skyhand-Token`).
+ứng dụng khác cũng nằm trong đó**, và file không được mã hóa. Đọc và xóa
+bằng nút **Lịch sử**; chỉ xóa được khi điều khiển đang tắt.
 
 ## Duyệt thao tác rủi ro
 
@@ -186,12 +237,17 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
 ```sh
 make dev      # dựng lại trang khi sửa (tải lại tab); sửa Python thì chạy lại
 make lint test build
+make app      # chạy ứng dụng desktop từ mã nguồn
+make package  # dựng .deb và AppImage vào dist/packages, rồi kiểm tra chúng
 ```
+
+`make package` cần `make setup` trước. Bước kiểm tra chạy máy chủ trong gói vài giây (không bật điều
+khiển) và tìm `.env`, API key, lịch sử lọt vào gói.
 
 Kiểm tra lỗ hổng trong thư viện:
 
 ```sh
-cd web && npm audit --audit-level=high && cd ..
+for dir in web desktop site; do (cd $dir && npm audit --audit-level=high); done
 uv export --no-hashes --no-emit-project --all-groups -q > requirements.audit.txt
 uvx pip-audit -r requirements.audit.txt; rm requirements.audit.txt
 ```

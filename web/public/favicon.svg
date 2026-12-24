@@ -1,10 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <radialGradient id="a" cx=".35" cy=".28" r=".85">
-      <stop stop-color="#9ad6ff" />
-      <stop offset=".5" stop-color="#0a84ff" />
-      <stop offset="1" stop-color="#0a4fc4" />
-    </radialGradient>
-  </defs>
-  <circle cx="16" cy="16" r="14" fill="url(#a)" />
-</svg>
+../../assets/logo/skyhand.svg

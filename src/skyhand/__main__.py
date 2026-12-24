@@ -6,6 +6,7 @@ import os
 import secrets
 import signal
 import sys
+from collections.abc import MutableMapping
 from contextlib import suppress
 from pathlib import Path
 from typing import NoReturn
@@ -21,8 +22,6 @@ from .logging import show_events
 from .safety import Guard
 from .server import MAX_MESSAGE, create_app
 
-_STATIC_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
-
 _UINPUT_HELP = """\
 skyhand cannot open /dev/uinput. Allow your login session to use it:
 
@@ -31,6 +30,24 @@ skyhand cannot open /dev/uinput. Allow your login session to use it:
   sudo udevadm control --reload && sudo udevadm trigger
 
 (or reboot). After this, any program in your session can synthesise input."""
+
+
+def _frozen() -> bool:
+    """Whether this is the packaged server, made by PyInstaller."""
+    return getattr(sys, "frozen", False)
+
+
+def static_dir() -> Path:
+    root = Path(sys._MEIPASS) if _frozen() else Path(__file__).resolve().parents[2]
+    return root / "web" / "dist"
+
+
+def restore_library_path(env: MutableMapping[str, str]) -> None:
+    """Undo PyInstaller's LD_LIBRARY_PATH, so that wl-copy gets the system's libraries."""
+    env.pop("LD_LIBRARY_PATH", None)
+    original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is not None:
+        env["LD_LIBRARY_PATH"] = original
 
 
 def configure_logging() -> None:
@@ -92,6 +109,8 @@ def write_url_files(runtime_dir: Path, url: str) -> None:
 
 
 def main() -> None:
+    if _frozen():
+        restore_library_path(os.environ)
     configure_logging()
     try:
         settings = load_settings(os.environ, Path(".env"))
@@ -119,7 +138,7 @@ def main() -> None:
             guard,
             lambda emit: LiveBridge(connect, desktop, guard, emit),
             token,
-            _STATIC_DIR,
+            static_dir(),
             history,
         )
         # In the fragment, which the browser never sends to any server.
