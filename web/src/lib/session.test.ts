@@ -590,6 +590,34 @@ describe("controls", () => {
 describe("microphone and speaker", () => {
   const silent = (message: unknown) => new Uint8Array(message as ArrayBuffer).slice(1).every((b) => b === 0);
 
+  /** Press the switch, which the server lets through. */
+  const setMic = (client: SkyhandClient, on: boolean) => {
+    client.setMic(on);
+    socket().receive({ type: "mic_answer", on, allowed: true });
+  };
+
+  it("does not change the microphone before the server allows it, or if it does not", async () => {
+    for (const on of [true, false]) {
+      const client = await live({ mic: !on });
+      const asked = devices.getUserMedia.mock.calls.length;
+      const { stops } = mic;
+      client.setMic(on);
+      await flush();
+      expect(socket().texts).toEqual([{ type: "mic", on }]);
+      expect(state(client).mic).toBe(!on);
+      socket().receive({ type: "mic_answer", on, allowed: false });
+      await flush();
+      expect(state(client).mic).toBe(!on);
+      expect(state(client).micProblem?.text).toMatch(/đang thao tác/);
+      expect(devices.getUserMedia).toHaveBeenCalledTimes(asked);
+      expect(mic.stops).toBe(stops);
+      setMic(client, on);
+      await flush();
+      expect(state(client)).toMatchObject({ mic: on, micProblem: null });
+      client.end();
+    }
+  });
+
   it("starts without asking for the microphone, still sending frames", async () => {
     const client = await live({ mic: false });
     expect(devices.getUserMedia).not.toHaveBeenCalled();
@@ -603,7 +631,7 @@ describe("microphone and speaker", () => {
   it("lets go of the microphone when turned off, after a second of silence", async () => {
     const client = await live();
     await chunk();
-    client.setMic(false);
+    setMic(client, false);
     expect(mic.stops).toBe(1);
     expect(state(client).mic).toBe(false);
     for (let i = 0; i < 60; i++) await chunk();
@@ -618,15 +646,15 @@ describe("microphone and speaker", () => {
 
   it("does not end when a microphone it let go of ends", async () => {
     const client = await live();
-    client.setMic(false);
+    setMic(client, false);
     mic.lose();
     expect(state(client).phase).toBe("live");
   });
 
   it("asks for it when turned on, once", async () => {
     const client = await live({ mic: false });
-    client.setMic(true);
-    client.setMic(true);
+    setMic(client, true);
+    setMic(client, true);
     expect(state(client).mic).toBe(false); // not before it is there
     await flush();
     expect(devices.getUserMedia).toHaveBeenCalledTimes(1);
@@ -640,11 +668,11 @@ describe("microphone and speaker", () => {
   it("stays off when it is refused, and can be asked for again", async () => {
     const client = await live({ mic: false });
     devices.getUserMedia.mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
-    client.setMic(true);
+    setMic(client, true);
     await flush();
     expect(state(client)).toMatchObject({ phase: "live", mic: false });
     expect(state(client).micProblem).toBeTruthy();
-    client.setMic(true);
+    setMic(client, true);
     await flush();
     expect(state(client)).toMatchObject({ mic: true, micProblem: null });
   });
@@ -653,8 +681,9 @@ describe("microphone and speaker", () => {
     const client = await live({ mic: false });
     let grant!: (s: unknown) => void;
     devices.getUserMedia.mockReturnValue(new Promise((resolve) => (grant = resolve)));
-    client.setMic(true);
-    client[how](false as never);
+    setMic(client, true);
+    if (how === "end") client.end();
+    else setMic(client, false);
     grant(stream(mic));
     await flush();
     expect(mic.stops).toBe(1);

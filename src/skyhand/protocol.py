@@ -60,6 +60,14 @@ def armed(value: bool) -> dict:
     return {"type": "armed", "value": value}
 
 
+def mic_answer(on: bool, allowed: bool) -> dict:
+    """Whether the page may turn the microphone on or off, as it asked.
+
+    Not during an action or just after: the model may have pressed the switch.
+    """
+    return {"type": "mic_answer", "on": on, "allowed": allowed}
+
+
 def text_refused(reason: str) -> dict:
     """A typed message was not taken as the user's.
 

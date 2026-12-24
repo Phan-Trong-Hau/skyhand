@@ -225,6 +225,8 @@ def _handle_control(
         if not (runner.done() or client.closed):  # nothing is left to control then
             guard.arm()
         client.push(protocol.armed(guard.armed))
+    elif kind == "mic" and fields == {"type", "on"} and isinstance(message["on"], bool):
+        client.push(protocol.mic_answer(message["on"], bridge.may_change_mic()))
     elif (
         kind == "confirm"
         and fields == {"type", "id", "allow"}

@@ -23,6 +23,7 @@ describe("parseEvent", () => {
     { type: "confirm_voice", id: "1", state: "repeat" },
     { type: "confirm_closed", id: "1", allowed: false },
     { type: "text_refused", reason: "busy" },
+    { type: "mic_answer", on: true, allowed: false },
     { type: "text_refused", reason: "echo" },
     { type: "warning", code: "history" },
   ];
@@ -52,6 +53,8 @@ describe("parseEvent", () => {
     '{"type":"confirm_voice","id":"1","state":"on"}',
     '{"type":"confirm_voice","state":"off"}',
     '{"type":"confirm_closed","id":"1"}',
+    '{"type":"mic_answer","on":true}',
+    '{"type":"mic_answer","on":1,"allowed":true}',
     '{"type":"text_refused"}',
     '{"type":"text_refused","reason":"other"}',
     '{"type":"warning"}',

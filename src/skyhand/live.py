@@ -57,9 +57,9 @@ _SILENCE_MS = 500  # of silence ends the user's turn
 _BACKOFF = (1, 2, 4, 8)
 _MAX_UTTERANCE = 2000
 _STOP_WORDS = {"dừng", "stop"}
-# The model can reach the page's own message box, so a typed message is refused
-# this long after an action, which may have sent it, and when it shares this many
-# characters with what the model has typed.
+# The model can reach the page's own message box and microphone switch, so both are
+# refused this long after an action, which may have used them. A message is also
+# refused when it shares this many characters with what the model has typed.
 _TYPING_BLOCK = 2.0
 _MIN_ECHO = 8
 _MAX_TYPED = 200_000  # characters remembered, the latest
@@ -419,7 +419,7 @@ class LiveBridge:
         if _is_refusal(value):  # also always safe
             self._refuse_request()
         link = self._link
-        if link is None or self._acting or self._clock() < self._acted_at + _TYPING_BLOCK:
+        if link is None or self._may_be_the_model():
             await self._emit(protocol.text_refused("busy"))
             return
         if _poses_as_note(value) or _echoes(value, self._typed):
@@ -433,6 +433,14 @@ class LiveBridge:
         await self._emit(protocol.turn_complete())
         await self._emit(protocol.transcript("user", value, typed=True))
         await self._emit(protocol.turn_complete())
+
+    def may_change_mic(self) -> bool:
+        """Whether the page's microphone switch was surely pressed by the user."""
+        return not self._may_be_the_model()
+
+    def _may_be_the_model(self) -> bool:
+        """Whether what reaches the page now may come from an action, not the user."""
+        return self._acting or self._clock() < self._acted_at + _TYPING_BLOCK
 
     def _refuse_request(self) -> None:
         """Refuse the open request, or the one the button has just approved."""

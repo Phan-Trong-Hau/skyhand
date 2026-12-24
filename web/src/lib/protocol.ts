@@ -26,6 +26,8 @@ export type ServerEvent =
   | { type: "confirm_closed"; id: string; allowed: boolean }
   /** "busy": the model is or was just acting, or is not connected; "echo": it repeats what the model typed. */
   | { type: "text_refused"; reason: "busy" | "echo" }
+  /** The reply to "mic"; refused when the model may have pressed the switch. */
+  | { type: "mic_answer"; on: boolean; allowed: boolean }
   /** "history": this session is no longer being saved. */
   | { type: "warning"; code: "history" };
 
@@ -33,6 +35,8 @@ export type ClientMessage =
   | { type: "arm" }
   | { type: "stop" }
   | { type: "confirm"; id: string; allow: boolean }
+  /** Asks to turn the microphone on or off. */
+  | { type: "mic"; on: boolean }
   /** Made by `messageText`; the server ignores anything else without a word. */
   | { type: "text"; text: string };
 
@@ -73,6 +77,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
   confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
   text_refused: (e) => e.reason === "busy" || e.reason === "echo",
+  mic_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
   warning: (e) => e.code === "history",
 };
 

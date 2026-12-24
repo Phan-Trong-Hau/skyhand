@@ -37,6 +37,7 @@ const REOPEN = "Hãy đóng rồi mở lại cửa sổ ứng dụng, hoặc m�
 export const NO_TOKEN = `Thiếu mã truy cập. ${REOPEN}`;
 const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.";
 const NO_FRAMES = "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.";
+const MIC_REFUSED = "Chưa đổi được micro: skyhand đang thao tác. Đợi vài giây rồi bấm lại.";
 const NO_SESSION = "Chưa gửi: chưa có phiên nào đang chạy.";
 const CHECK_MONITOR =
   "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.";
@@ -195,16 +196,21 @@ export class SkyhandClient {
     return true;
   };
 
+  /** The model can press the switch too, so the server is asked who did. */
   setMic = (on: boolean): void => {
-    const run = this.run;
-    if (!run?.worklet) return;
-    if (on) {
+    if (this.run?.worklet) this.run.send({ type: "mic", on });
+  };
+
+  private changeMic(run: Run, on: boolean, allowed: boolean): void {
+    if (!allowed) {
+      this.apply({ type: "mic", on: this.snapshot.state.mic, problem: MIC_REFUSED });
+    } else if (on) {
       if (!run.mic && !run.asking) void this.openMic(run);
     } else {
       run.closeMic();
       this.apply({ type: "mic", on: false });
     }
-  };
+  }
 
   setSpeaker = (on: boolean): void => {
     this.run?.player?.mute(!on);
@@ -376,6 +382,7 @@ export class SkyhandClient {
   }
 
   private receive(run: Run, event: ServerEvent): void {
+    if (event.type === "mic_answer") return this.changeMic(run, event.on, event.allowed);
     if (event.type === "interrupted") run.player?.flush();
     this.apply(event);
     // The server has given up on the model, so stop capturing for it.

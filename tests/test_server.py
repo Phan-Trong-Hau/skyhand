@@ -35,6 +35,7 @@ class FakeBridge:
     def __init__(self, emit):
         self.emit = emit
         self.chunks, self.frames, self.confirms, self.texts = [], [], [], []
+        self.mic_allowed = True
         self.overviews = []  # with the number of frames before each
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
@@ -49,6 +50,9 @@ class FakeBridge:
         if chunk == b"go":
             for item in self.outbound:
                 await self.emit(item)
+
+    def may_change_mic(self):
+        return self.mic_allowed
 
     def overview(self, pixels):
         self.overviews.append((pixels, len(self.frames)))
@@ -294,6 +298,17 @@ def test_bad_binary_ignored(app_rig, client, message):
         assert app_rig.bridge.overviews == []
 
 
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("allowed", [True, False])
+def test_the_bridge_judges_the_microphone_switch(app_rig, client, on, allowed):
+    with ws(client) as sock:
+        app_rig.bridge.mic_allowed = allowed
+        sock.send_json({"type": "mic", "on": on})
+        answer = protocol.mic_answer(on, allowed)
+        assert sock.receive_json() == answer
+        assert answer == {"type": "mic_answer", "on": on, "allowed": allowed}
+
+
 def test_confirm_routed(app_rig, client):
     with ws(client) as sock:
         sock.send_text('{"type":"confirm","id":"c1","allow":true}')
@@ -334,6 +349,9 @@ def test_typed_message_routed(app_rig, client, value, ascii):
         '{"type":"confirm","id":"c","allow":"true"}',
         '{"type":"confirm","id":"c","allow":1}',
         '{"type":"confirm","id":"c","allow":true,"x":1}',
+        '{"type":"mic"}',
+        '{"type":"mic","on":1}',
+        '{"type":"mic","on":true,"x":1}',
         '{"type":"text"}',
         '{"type":"text","text":""}',
         '{"type":"text","text":" \\n"}',

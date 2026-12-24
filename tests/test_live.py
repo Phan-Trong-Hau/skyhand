@@ -2704,6 +2704,26 @@ async def test_typed_message_is_refused_for_2s_after_an_action(bench, later, exp
     assert len(b.of("transcript")) == (not expected)
 
 
+@pytest.mark.parametrize("later,allowed", [(0, False), (1.9, False), (2.0, True)])
+async def test_microphone_cannot_change_just_after_an_action(bench, later, allowed):
+    b, _ = await after_actions(bench, ("click", {"x": 1, "y": 2}), later=later)
+    assert b.bridge.may_change_mic() is allowed
+
+
+async def test_microphone_cannot_change_during_an_action(bench):
+    session = FakeSession()
+    b = bench(session)
+    entered, release = b.block_desktop()
+    await b.start()
+    assert b.bridge.may_change_mic()
+    session.say(calls(click("a")))
+    await entered.wait()
+    b.now += 60
+    assert not b.bridge.may_change_mic()
+    release.set()
+    await until(lambda: session.responses)
+
+
 async def test_the_2s_count_from_the_end_of_the_settle(bench, rig):
     session = FakeSession()
     b = bench(session)
