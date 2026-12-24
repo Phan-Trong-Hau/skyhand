@@ -111,6 +111,7 @@ const SCENES = {
       picture: undefined,
       typed: ["thời tiết"],
       typed_before: ["xin chào"],
+      typed_edited: true,
     } as Event,
   ],
   fast: [...LIVE, { type: "click_mode", fast: true, accepted: true }, { type: "armed", value: true }],

@@ -49,7 +49,7 @@ const presses = (name: string) => name === "click" || name === "drag";
 type RequestProps = Props & { confirm: Confirm; sheet: RefObject<HTMLDivElement | null> };
 
 function Request({
-  confirm: { id, name, args, code, voice, typed, typedBefore, picture, repeat, decision },
+  confirm: { id, name, args, code, voice, typed, typedBefore, typedEdited, picture, repeat, decision },
   mic,
   answer,
   sheet,
@@ -120,6 +120,11 @@ function Request({
                 title="Đã gõ trước lần Enter đó, có thể vẫn chưa gửi ở cửa sổ khác"
                 pieces={typedBefore}
               />
+            )}
+            {typedEdited && (
+              <div className="w-full py-1 text-[12px] font-medium text-amber-ink">
+                Chữ trên có thể không đúng hẳn: skyhand còn nhấn phím sửa hoặc di chuyển con trỏ.
+              </div>
             )}
             {Object.keys(args).length === 0 && <div className="text-ink-2">Không có tham số.</div>}
           </dl>

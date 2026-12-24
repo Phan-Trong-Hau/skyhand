@@ -196,7 +196,7 @@ hình thì không duyệt được. Ngay trước khi bấm, skyhand so cả ph�
 Vì vậy cửa sổ skyhand, đồng hồ hay hoạt hình nằm trong phần hình đó cũng làm nó không bấm.
 
 Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Trang hiện cả chữ mà skyhand đã gõ từ lần
-Enter trước, và riêng phần gõ trước lần đó (tối đa 2.000 ký tự cuối, vì Enter có thể đã vào một cửa sổ khác), để bạn biết thao tác sẽ gửi gì (skyhand không biết bạn tự gõ thêm gì hay con trỏ đang ở cửa sổ nào). Không trả lời trong 30
+Enter trước, và riêng phần gõ trước lần đó (tối đa 2.000 ký tự cuối, vì Enter có thể đã vào một cửa sổ khác), để bạn biết thao tác sẽ gửi gì (chữ nhấn từng phím được ghi theo bàn phím kiểu Mỹ, và trang báo khi các phím sửa chữ có thể đã làm nó khác đi; skyhand không biết bạn tự gõ thêm gì hay con trỏ đang ở cửa sổ nào). Không trả lời trong 30
 giây là từ chối. Có hai cách duyệt:
 
 1. **Bằng giọng nói** (nên dùng, vì không làm mất focus của cửa sổ đích): nói đúng

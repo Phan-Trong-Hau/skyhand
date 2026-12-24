@@ -3564,3 +3564,64 @@ async def ask_safe(bench, name, args):
     await until(lambda: b.of("confirm_request") or session.responses)
     assert b.of("confirm_request") and not session.responses
     return b
+
+
+async def press_all(b, session, *chords):
+    for keys in chords:
+        count = len(session.responses)
+        session.say(calls((f"p{count}", "press_keys", {"keys": keys})))
+        assert (await answer(session, count + 1)).response == {"ok": True}
+
+
+@pytest.mark.parametrize(
+    "chords,typed",
+    [
+        ([["r"], ["m"], ["space"], ["minus"], ["r"], ["f"]], "rm -rf"),
+        ([["shift", "a"], ["B"], ["shift", "equal"], ["equal"], ["Shift", "1"]], "Ab+=!"),
+        ([["rightshift", "\\"], ["shift", "."], ["shift", "-"], ["shift", ";"]], "|>_:"),
+        ([["a", "b"], ["alt", "tab"], ["shift"], ["ctrl", "c"]], "ab"),
+    ],
+)
+async def test_text_pressed_key_by_key_is_shown_as_it_comes_out(bench, chords, typed):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await press_all(b, session, *chords)
+    request = await request_keys(b, session, "enter")
+    assert request["typed"] == [typed]
+    assert "typed_edited" not in request
+
+
+@pytest.mark.parametrize(
+    "keys", [["backspace"], ["left"], ["shift", "home"], ["capslock"], ["insert"], ["ctrl", "z"]]
+)
+async def test_text_is_marked_once_editing_keys_may_have_changed_it(bench, keys):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    if keys != ["capslock"]:
+        await press_all(b, session, keys)  # nothing to edit yet
+    await press_all(b, session, ["l"], ["s"])
+    assert "typed_edited" not in await request_keys(b, session, "enter")
+    await settle_request(b, session, False)
+    await press_all(b, session, keys)
+    request = await request_keys(b, session, "enter")
+    assert (request["typed"], request["typed_edited"]) == (["ls"], True)
+    await settle_request(b, session, True)
+    request = await request_keys(b, session, "enter")
+    assert (request["typed_before"], request["typed_edited"]) == (["ls"], True)
+
+
+async def test_typed_text_after_caps_lock_is_marked(bench):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await press_all(b, session, ["capslock"], ["l"])
+    assert (await request_keys(b, session, "enter"))["typed_edited"] is True
+
+
+async def test_echo_of_text_typed_with_named_keys_is_refused(bench):
+    keys = [key(*k) for k in (["g", "o"], ["minus"], ["shift", "equal"], ["t", "o"], ["i", "t"])]
+    b, _ = await after_actions(bench, *keys)
+    await b.bridge.text("go-+toit")
+    assert b.of("text_refused") == [{"type": "text_refused", "reason": "echo"}]

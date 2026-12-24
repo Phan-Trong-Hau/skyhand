@@ -27,6 +27,8 @@ export interface Confirm {
   typed?: string[];
   /** And before that Enter, which may have gone to another window. */
   typedBefore?: string[];
+  /** Whether editing keys pressed since may have changed either. */
+  typedEdited?: boolean;
   /** The screen with the target of a click or drag; null if it could not be kept. */
   picture?: Blob | null;
   /** The phrase was said but ignored, and has to be said again. */
@@ -209,10 +211,11 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       };
     }
     case "confirm_request": {
-      const { id, name, args, code, voice, typed, typed_before } = ev;
+      const { id, name, args, code, voice, typed, typed_before, typed_edited } = ev;
       const confirm: Confirm = { id, name, args, code, voice, repeat: false, decision: "pending" };
       if (typed) confirm.typed = typed;
       if (typed_before) confirm.typedBefore = typed_before;
+      if (typed_edited) confirm.typedEdited = true;
       if ("picture" in ev) confirm.picture = ev.picture;
       return { ...state, confirm };
     }

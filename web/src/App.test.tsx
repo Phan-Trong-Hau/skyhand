@@ -527,6 +527,14 @@ test("a request for a key shows what was typed before it", () => {
   expect(sheet().textContent).not.toMatch(/đã gõ/);
 });
 
+test("typed text that was edited since is said to be approximate", () => {
+  const confirm: Confirm = { ...request, name: "press_keys", args: { keys: ["enter"] }, typed: ["ls"] };
+  const view = show({ armed: true, confirm });
+  expect(sheet().textContent).not.toMatch(/không đúng hẳn/);
+  view.update({ armed: true, confirm: { ...confirm, id: "c2", typedEdited: true } });
+  expect(within(sheet()).getByRole("group", { name: "Tham số" }).textContent).toMatch(/không đúng hẳn/);
+});
+
 test("text from before the last Enter is shown apart, for a click as well", () => {
   show({
     armed: true,
