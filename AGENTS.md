@@ -8,7 +8,7 @@ Vietnamese; code, comments and commits are in English.
 
 | Path | What it is |
 | --- | --- |
-| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the capture client, `screen.py` its pictures for the bridge; `server.py` HTTP and WebSocket; `history.py`, `config.py` files on disk |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `history.py`, `config.py` files on disk |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process |
 | `site/` | the landing page, in Vietnamese and English |
@@ -38,7 +38,7 @@ cd web && npm test                            # also in desktop/ and site/
 
 ## Safety rules the code must keep
 
-- STOP always wins: button, `Esc`, "dừng"/"stop", the tray, `skyhand --stop`, `POST /api/stop`. Nothing turns control
+- STOP always wins: button, `Esc`, "dừng"/"stop", the button on the screen, the tray, `skyhand --stop`, `POST /api/stop`. Nothing turns control
   back on after it but the user; in `full` the server refuses the automatic start if STOP came since Start was pressed. A pause for the level sheet comes back only if nothing else stopped it meanwhile.
 - The approval gate is in `live.py` (`_is_risky`), not in the prompt. It names what is asked for: a new tool runs unasked until
   it is added there.
@@ -50,6 +50,12 @@ cd web && npm test                            # also in desktop/ and site/
   own window, so every new control there needs the same thought. Typed text never approves anything.
 - What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in
   `frames.py`, `SHARE` in `TargetPicture.tsx`).
+- Keys never go to skyhand's own window: `Desktop` asks `windows.py` right before each chord, in every level. Our window goes
+  away before an action; after that a click needs a frame from since then (`_refuse_click_behind`). Without COSMIC's protocols
+  nothing is known, so do not rely on it elsewhere.
+- The model is told that input was sent, never that it worked. Window titles are chosen by web pages: only as
+  `untrusted_title`, and not at all if they pose as a `[skyhand]` note.
+- The page hears of an action (`acting`) before its input, and its message box takes nothing until 2 s after it.
 - The screen is captured in one of two ways. In the app the server does it (`GET /api/screen` says whether it can), without any
   dialog: only while a session runs, only when the page asks for a picture (so a hung page blinds the model), and the page says
   "Đang xem màn hình". Then the page must never call `getDisplayMedia`, not even when the server fails. In a browser, or without

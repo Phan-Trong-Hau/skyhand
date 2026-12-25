@@ -5,7 +5,7 @@ Có thể cài như một ứng dụng (`.deb`, AppImage) hoặc chạy từ mã
 skyhand gửi tiếng micro và hình màn hình (tối đa 1 khung/giây, thêm một khung ngay sau mỗi thao tác) tới Gemini Live;
 chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 
-> **Dữ liệu rời khỏi máy.** Giọng nói, tin nhắn bạn gõ và toàn bộ hình màn hình được gửi tới Google. Với gói
+> **Dữ liệu rời khỏi máy.** Giọng nói, tin nhắn bạn gõ, tên và tiêu đề cửa sổ đang dùng (sau mỗi thao tác, trên COSMIC) và toàn bộ hình màn hình được gửi tới Google. Với gói
 > miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi bắt đầu một phiên, hãy
 > đóng trình quản lý mật khẩu, file `.env` và các cuộc trò chuyện riêng tư.
 
@@ -60,6 +60,8 @@ AppImage không cài file `.desktop`; việc này chưa được thử.
 - Trên hệ khác (compositor không có `ext-image-copy-capture-v1`), mỗi lần mở ứng dụng bạn phải chọn màn hình một lần. Khi đó màn hình **vẫn được chia sẻ giữa các phiên**, kể cả khi cửa sổ đã đóng;
   khi không có phiên thì không hình nào được gửi đi. Muốn ngừng thì bấm **Ngừng chia sẻ** trong cửa sổ hoặc
   **Ngừng chia sẻ màn hình** ở biểu tượng trên khay. Đổi khoá API hoặc mở lại ứng dụng thì phải chọn lại.
+- Trên COSMIC, khi model sắp thao tác, **cửa sổ skyhand tự thu nhỏ** để không che màn hình, rồi trả bàn phím về cửa sổ bạn dùng trước đó. Nó chỉ tự
+  hiện lại khi cần bạn duyệt. Muốn mở lại, bấm biểu tượng ở khay hoặc trên dock. Trong lúc bật điều khiển, một nút **STOP** đỏ nằm ở góc dưới bên phải màn hình.
 - Nếu đang chạy skyhand như dịch vụ, hãy tắt dịch vụ trước vì cả hai dùng chung cổng 8765:
   `systemctl --user stop skyhand`.
 - Gán [phím tắt dừng khẩn cấp](#phím-tắt-dừng-khẩn-cấp) trước khi bật điều khiển.
@@ -123,13 +125,15 @@ tọa độ bấm sẽ sai; nếu trình duyệt không cho biết bạn chọn 
 kiểm tra). Khi công tắc **Cho phép điều khiển** tắt, skyhand chỉ xem và trả lời. Khi bật, nó hỏi bạn
 nhiều hay ít là tùy [mức quyền](#mức-quyền).
 
-Dừng bằng một trong các cách: nút **STOP**, phím `Esc` (khi trang skyhand đang được chọn),
+Dừng bằng một trong các cách: nút **STOP** (trong trang, và trên COSMIC cả ở góc dưới bên phải màn hình), phím `Esc` (khi trang skyhand đang được chọn),
 nói "dừng" hoặc "stop", hoặc phím tắt ở trên. **Khi trang báo "Đang kết nối lại", nói "dừng"
 không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc phím tắt.
 
 - Với cú bấm bạn duyệt, nếu phần hình bạn đã xem thay đổi thì skyhand không bấm và cho model xem lại hình mới. Vì
   vậy nó khó bấm vào chỗ có video hay hoạt hình đang chạy: hãy tạm dừng video, hoặc tự bấm.
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
+- skyhand không gửi phím vào chính cửa sổ của nó (nhận ra được trên COSMIC): nó chuyển sang cửa sổ bạn dùng trước đó, không được thì báo lỗi và không gõ gì.
+- Trong lúc model thao tác và 2 giây sau đó, ô nhắn tin bị khoá, để chữ model gõ nhầm vào đó không bị gửi như lời bạn.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
 - Sau 15 thao tác mà bạn không nói, không nhắn và không bấm **Cho phép**, skyhand bị chặn cho tới khi bạn nói hoặc nhắn tiếp. Ở mức Toàn quyền, giới hạn là 100 thao tác.
 
@@ -195,7 +199,7 @@ Nút ở góc trên bên phải cho biết mức đang dùng và để đổi m�
 
 Ở Cần thiết và Toàn quyền, model có thể bấm nhầm, hoặc bị chữ trên màn hình lừa bấm "Gửi", "Xóa", "Thanh toán" mà bạn không kịp ngăn.
 Các cú bấm không hỏi cũng ít được kiểm tra hơn: ở Cần thiết, skyhand chỉ dừng lại một lần nếu chỗ sắp bấm đã bị một thứ khác hẳn che mất;
-nút đổi chữ mà vẫn ở chỗ cũ thì nó không nhận ra. Ở Toàn quyền không có kiểm tra này.
+nút đổi chữ mà vẫn ở chỗ cũ thì nó không nhận ra. Ở Toàn quyền chỉ kiểm tra chỗ vừa bị cửa sổ skyhand che.
 
 Chỉ bạn nâng mức được, do máy chủ kiểm tra: điều khiển phải đang tắt (lúc đó model không bấm được gì) và đã qua 2 giây từ thao tác cuối.
 Vì vậy bảng chọn mức tạm dừng điều khiển khi mở, và bật lại khi bạn chọn xong. Hạ mức thì lúc nào cũng được.
@@ -233,7 +237,9 @@ giây là từ chối. Có hai cách duyệt:
    bạn có **3 giây để bấm lại vào cửa sổ cần thao tác**. Với bấm chuột và kéo thả, 3 giây đó là để đưa cửa sổ cần bấm ra trước
    nếu nó bị che; không bị che thì cứ để yên. Giữ im lặng trong lúc đếm ngược: nói chen vào có thể hủy thao tác.
 
-Hãy đặt cửa sổ skyhand cạnh chỗ làm việc, đừng để nó che. COSMIC không giữ cửa sổ skyhand luôn ở trên, nên cũng đừng để nó bị che
+Trên COSMIC, skyhand tự hiện lên khi cần duyệt và tự thu nhỏ trước khi thao tác, nên bạn không phải làm gì thêm với cửa sổ.
+
+Trên hệ khác, hoặc khi mở trang trong trình duyệt, hãy đặt cửa sổ skyhand cạnh chỗ làm việc, đừng để nó che. Nhiều hệ không giữ cửa sổ skyhand luôn ở trên, nên cũng đừng để nó bị che
 kín: yêu cầu duyệt chỉ hiện trong cửa sổ đó. Nếu lúc bạn duyệt bằng giọng nói mà skyhand đang che chỗ sắp bấm thì nó sẽ không bấm.
 
 ## Kiểm tra lần đầu
@@ -309,6 +315,8 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
 - **Tiếng vọng từ loa.** Micro có thể thu lại giọng model. Ngoài việc ảnh hưởng tới duyệt
   bằng giọng nói, tiếng vọng được tính là lời bạn nói nên đặt lại giới hạn số thao tác. Hãy
   đeo tai nghe.
+- **Model vẫn có thể nói sai là đã xong.** Sau mỗi thao tác, model chỉ được báo là phím hay cú bấm đã gửi đi, kèm hình mới, và được dặn
+  phải thấy kết quả rồi mới nói. Đó là lời dặn, không phải khoá: hãy tự nhìn lại những việc quan trọng.
 - **Prompt injection chỉ được giảm bớt, không bị loại trừ.** Chữ trên màn hình (trang web,
   email, tài liệu) có thể xúi model làm việc bạn không yêu cầu.
 - **Không có hộp thoại nào chặn việc xem màn hình.** Trong ứng dụng trên COSMIC, bấm **Bắt đầu** là đủ để hình màn hình được gửi đi.

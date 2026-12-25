@@ -67,7 +67,7 @@ const vi = {
       ["Đồng ý bằng giọng nói hoặc nút bấm", "Nói “cho phép” kèm mã số đang hiện, hoặc bấm nút. Gõ chữ thì không duyệt được. Sau 30 giây không trả lời, thao tác bị từ chối."],
       ["Thấy chỗ sắp bấm trước khi duyệt", "Hộp hỏi hiện hình cắt từ màn hình, đánh dấu đúng điểm sẽ bấm. Nếu phần hình đó đổi khác trước khi bấm, skyhand không bấm."],
       ["Ba mức quyền", "Hỏi tất cả: hỏi trước cả mỗi cú bấm. Cần thiết, mức mặc định: tự bấm chuột, vẫn hỏi trước Enter và phần lớn phím tắt. Toàn quyền: không hỏi gì và tự bật điều khiển. Mức được nhớ cho lần sau, và chỉ bạn nâng được, AI thì không."],
-      ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ skyhand, hoặc nói “dừng” khi micro đang bật. Bạn cũng có thể gán một phím tắt của hệ thống, xem phần cài đặt."],
+      ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ skyhand, hoặc nói “dừng” khi micro đang bật. Trên COSMIC, nút STOP nằm ngay ở góc màn hình. Bạn cũng có thể gán một phím tắt của hệ thống, xem phần cài đặt."],
       ["Không tự làm mãi", "Sau 15 thao tác mà bạn không nói, không nhắn và không bấm nút Cho phép, skyhand phải chờ bạn. Ở mức Toàn quyền là 100 thao tác. Hãy đeo tai nghe: tiếng loa lọt vào micro có thể bị tính là lời bạn và đếm lại từ đầu."],
     ],
     asked: {
@@ -100,7 +100,7 @@ const vi = {
     text: "Gemini Live chạy trên máy chủ của Google, nên skyhand không hoạt động ngoại tuyến. Với gói miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm.",
     out: {
       title: "Rời khỏi máy",
-      items: ["Giọng nói khi micro bật", "Hình toàn màn hình, trong lúc có phiên", "Tin nhắn bạn gõ"],
+      items: ["Giọng nói khi micro bật", "Hình toàn màn hình, trong lúc có phiên", "Tin nhắn bạn gõ", "Trên COSMIC: tên và tiêu đề cửa sổ đang dùng, sau mỗi thao tác"],
       note: "Trước khi bắt đầu, hãy đóng trình quản lý mật khẩu, tệp bí mật và các cuộc trò chuyện riêng. Trong ứng dụng trên COSMIC, bấm “Bắt đầu” là skyhand xem màn hình ngay, không có hộp thoại hỏi lại, và ngừng khi phiên kết thúc.",
     },
     kept: {
@@ -220,7 +220,7 @@ const en: Copy = {
       ["Approve by voice or button", "Say “<span lang='vi'>cho phép</span>” (“allow”) and the number on screen, or press the button. Typing does not approve. No answer within 30 seconds means no."],
       ["See the target before you approve", "The dialog shows that part of your screen with the exact point marked. If that part changes before the click, skyhand does not click."],
       ["Three permission levels", "Ask for everything: asks before each click too. When needed, the default: clicks by itself, still asks before Enter and most shortcuts. Full: asks for nothing and turns control on by itself. Your choice is remembered, and only you can raise it, not the AI."],
-      ["Stop at once", "Press STOP, hit Esc in the skyhand window, or say “stop” while the microphone is on. You can also bind a system shortcut; see the install steps."],
+      ["Stop at once", "Press STOP, hit Esc in the skyhand window, or say “stop” while the microphone is on. On COSMIC, a STOP button sits in the corner of the screen. You can also bind a system shortcut; see the install steps."],
       ["No endless runs", "After 15 actions without you speaking, sending a message or pressing the approve button, skyhand has to wait for you. At the Full level it is 100 actions. Wear headphones: speaker sound reaching the microphone can count as you speaking and restart the count."],
     ],
     asked: {
@@ -253,7 +253,7 @@ const en: Copy = {
     text: "Gemini Live runs on Google's servers, so skyhand does not work offline. On the free tier, Google uses that data to improve its products.",
     out: {
       title: "Leaves your computer",
-      items: ["Your voice, while the microphone is on", "Pictures of the whole screen, during a session", "Messages you type"],
+      items: ["Your voice, while the microphone is on", "Pictures of the whole screen, during a session", "Messages you type", "On COSMIC: the name and title of the active window, after each action"],
       note: "Before you start, close your password manager, secret files and private conversations. In the app on COSMIC, skyhand sees the screen as soon as you press “<span lang='vi'>Bắt đầu</span>” (Start), with no dialog, and stops when the session ends.",
     },
     kept: {

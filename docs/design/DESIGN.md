@@ -103,6 +103,8 @@ the server compares the screen after that (`_SHEET_FADE` in `live.py`).
 ## Components
 
 - **STOP**: `stop` with `stop-on` while a session runs, `stop-soft` with `stop-ink` at rest. Reachable above every sheet.
+  On COSMIC also a pill of 104×40 px in the bottom right corner of the screen while control is on (`src/skyhand/stop_button.py`), in the
+  dark theme's `stop` in both themes; it never takes the keyboard.
 - **Control on**: an amber frame around the whole window, the pill "Đang cho phép điều khiển" and the amber switch. In every level.
 - **Watching**: the neutral pill "Đang xem màn hình" with an eye, while the server captures the screen. Never hidden: the desktop
   itself shows nothing.
@@ -110,6 +112,7 @@ the server compares the screen after that (`_SHEET_FADE` in `live.py`).
   warns only when "Toàn quyền" is being chosen.
 - **Approval sheet**: amber icon, then exactly what will be done (the picture shows only what is compared before the click),
   then how to answer. "Cho phép" wakes up after a moment and never has the focus, so that a stray key cannot allow.
+- **Message box**: read-only while the model acts, with a lock and one `amber-soft` line that says so.
 - **Toasts and warnings**: `amber-soft` with `amber-ink`. **Errors**: `stop-ink`, on `stop-soft` in a list.
 
 ## Logo
