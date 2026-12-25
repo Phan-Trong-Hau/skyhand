@@ -85,3 +85,12 @@ test("the orb, the key form and the page have the same colours", () => {
   expect(files.length).toBeGreaterThan(15);
   for (const name of files) expect(read(`web/src/${name}`), name).not.toMatch(/#[0-9a-f]{6}\b/i);
 });
+
+test("DESIGN.md gives the same values", () => {
+  const rows = [...read("docs/design/DESIGN.md").matchAll(/^\| `([\w-]+)` \| `(#[^`]+)` \| (?:`(#\w+)` \|)?/gm)];
+  expect(rows.length).toBeGreaterThan(25);
+  for (const [, name, light, dark] of rows) {
+    const same = tokens[name!] === light || tokens[name!] === `light-dark(${light}, ${dark})`;
+    expect(same, name).toBe(true);
+  }
+});

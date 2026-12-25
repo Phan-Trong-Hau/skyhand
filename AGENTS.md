@@ -1,0 +1,60 @@
+# Working on skyhand
+
+A desktop agent for Linux (Pop!_OS COSMIC, Wayland, one monitor): Gemini Live hears the user, sees the
+screen and drives the **real** mouse and keyboard through uinput. The interface and README are in
+Vietnamese; code, comments and commits are in English.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `server.py` HTTP and WebSocket; `history.py`, `config.py` files on disk |
+| `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
+| `desktop/` | the Electron shell: a window, a tray icon and the server as a child process |
+| `site/` | the landing page, in Vietnamese and English |
+| `docs/design/` | `DESIGN.md`, and `tokens.css`, which `web/` and `site/` import |
+| `assets/logo/` | two SVGs and `render.py`, which draws every PNG |
+| `scripts/`, `eval/` | checks and the evaluation; some move the real mouse, see below |
+| `packaging/` | PyInstaller spec and the check of the finished packages |
+
+## Commands
+
+```sh
+make setup             # dependencies; prints, never runs, the sudo commands
+make lint test build   # must pass before a commit is called done
+make package           # .deb and AppImage; deletes dist/packages first, so not while the app runs from there
+uv run pytest -q tests/test_live.py           # one Python file
+cd web && npm test                            # also in desktop/ and site/
+```
+
+## Never
+
+- **Real input or screen capture in a test, or to try something out.** Tests use the fakes in `tests/fakes.py`
+  and fake media in `web/`. `scripts/check_pointer.py`, `check_grounding.py`, `eval.py`, `make run` and `make app`
+  act on the user's desktop: run them only when the user asks.
+- **Print, log or commit the API key** (`.env`, `~/.config/skyhand/.env`), the access token, or anything from the
+  user's history (`~/.local/share/skyhand/history.db`). `make doctor` checks the key without showing it.
+- Run `sudo`, or kill a running skyhand: say what is needed instead.
+
+## Safety rules the code must keep
+
+- STOP always wins: button, `Esc`, "dừng"/"stop", the tray, `skyhand --stop`, `POST /api/stop`. Nothing turns control
+  back on after it but the user. A pause for the level sheet comes back only if nothing else stopped it meanwhile.
+- The approval gate is in `live.py` (`_is_risky`), not in the prompt. It names what is asked for: a new tool runs unasked until
+  it is added there.
+- Levels: `ask` (every click and pressing key too), `needed` (default; Enter, Delete, most shortcuts, multi-line
+  text), `full` (nothing). Kept in `~/.config/skyhand/settings.json`; no file means `needed`, a bad file means `ask`.
+- Only the user raises the level: control must be off, and 2 s past the last action. The model can click in skyhand's
+  own window, so every new control there needs the same thought. Typed text never approves anything.
+- What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in
+  `frames.py`, `SHARE` in `TargetPicture.tsx`).
+- No frames leave the page without a session, also while the app keeps the screen shared.
+- Claims in `README.md` and `site/src/copy.ts` must match the code; `site/test/` checks some of them.
+
+## Style
+
+- Test first. A bug fix starts with a test that fails for the real cause.
+- Small functions, few comments, and those say why. `ruff` formats Python (100 columns).
+- Colours come from `docs/design/tokens.css` only; read `DESIGN.md` before changing the interface.
+- Conventional commits with a scope: `fix(safety): ask before Alt on its own in safe mode`. One subject per commit.
+  Do not push unless asked.
