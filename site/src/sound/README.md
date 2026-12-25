@@ -1,17 +1,16 @@
-# Key sounds
+# Sounds of the cards
 
-Recordings of single presses on a tactile mechanical keyboard, by **StavSounds** on Freesound:
-pack [42151](https://freesound.org/people/StavSounds/packs/42151/). Each sound's own page gives the licence
-[CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain; no attribution needed), checked on 2026-12-25.
+All are real recordings from Freesound under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain; no
+attribution needed), as the page of each said on 2026-12-25.
 
-| File | Source |
-| --- | --- |
-| `key-1.mp3` | [Keyboard_Tactile_12](https://freesound.org/people/StavSounds/sounds/766628/) |
-| `key-2.mp3` | [Keyboard_Tactile_2](https://freesound.org/people/StavSounds/sounds/766632/) |
-| `key-3.mp3` | [Keyboard_Tactile_3](https://freesound.org/people/StavSounds/sounds/766633/) |
-| `key-4.mp3` | [Keyboard_Tactile_4](https://freesound.org/people/StavSounds/sounds/766634/) |
-| `key-5.mp3` | [Keyboard_Tactile_8](https://freesound.org/people/StavSounds/sounds/766639/) |
-| `space.mp3` | [Keyboard_Tactile_5](https://freesound.org/people/StavSounds/sounds/766635/), the deepest of the pack; not said to be a space bar |
+| Files | Recording | By |
+| --- | --- | --- |
+| `key-1.mp3` to `key-6.mp3`, `space.mp3`, `back.mp3` | [Typing on a rainy 75](https://freesound.org/people/Techrul/sounds/815614/), a Rainy 75 keyboard | Techrul |
+| `down-1.mp3`, `down-2.mp3`, `up-1.mp3`, `up-2.mp3` | [Computer Mouse Click Sound](https://freesound.org/people/olehenriksen/sounds/771250/), a Logitech MX Master 3 | olehenriksen |
 
-Made from Freesound's high-quality previews: the silence before the press cut, at most 200 ms with a short fade, one
-channel, evened loudness, MP3 at 80 kbit/s without metadata.
+Single strokes, cut from Freesound's high-quality previews. Where each starts, in seconds: keys 9.54, 10.09, 28.55, 53.08,
+35.21, 18.21; space 35.92; back 31.17; down 5.35, 26.42; up 5.67, 26.60. The recording does not say which key is which:
+`space` is its deepest full stroke.
+
+Then: a high-pass (45 Hz for keys, 80 Hz for the mouse), a fade at the end, evened loudness, one channel, MP3 at 96 kbit/s
+without metadata. The mouse is also 8 dB softer above 6.5 kHz, where a microphone this close makes it thin. Nothing is synthesised.

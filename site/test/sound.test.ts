@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { another, sound } from "../src/sound";
+import { another, clicks, sound } from "../src/sound";
 
 const folder = join(import.meta.dirname, "../src/sound");
 const files = readdirSync(folder).filter((name) => name.endsWith(".mp3"));
@@ -37,20 +37,22 @@ describe("the sound of the keys", () => {
   it("loads nothing before the first press", () => {
     const { loaded, played, play } = browser({});
     expect(loaded).toEqual([]);
-    play(false);
+    play("key");
     expect(loaded).toHaveLength(files.length);
     expect(played).toHaveLength(1);
   });
 
-  it("is quiet, varies, and has its own for the space bar", () => {
+  it("is quiet, varies, and has others for the space bar and Backspace", () => {
     const { played, play } = browser({});
-    for (let i = 0; i < 40; i++) play(false);
+    for (let i = 0; i < 40; i++) play("key");
     const urls = played.map(({ url }) => url);
-    expect(urls.every((url, i) => url !== urls[i - 1] && !url.includes("space"))).toBe(true);
+    expect(urls.every((url, i) => url !== urls[i - 1] && url.includes("/key-"))).toBe(true);
     expect(new Set(urls).size).toBeGreaterThan(3);
     expect(Math.max(...played.map(({ volume }) => volume))).toBeLessThanOrEqual(0.5);
-    play(true);
-    expect(played.at(-1)!.url).toContain("space");
+    play("space");
+    play("back");
+    play("space");
+    expect(played.slice(-3).map(({ url }) => /(\w+)\.mp3/.exec(url)![1])).toEqual(["space", "back", "space"]);
   });
 
   it("can be turned off, and stays off on the next visit", () => {
@@ -61,10 +63,10 @@ describe("the sound of the keys", () => {
     expect(first.toggle.pressed).toBe("false");
     const next = browser(store);
     expect(next.toggle.pressed).toBe("false");
-    next.play(false);
+    next.play("key");
     expect(next.loaded).toEqual([]);
     next.click();
-    next.play(false);
+    next.play("key");
     expect(next.played).toHaveLength(1);
     expect(store).toEqual({});
   });
@@ -72,7 +74,7 @@ describe("the sound of the keys", () => {
   it("works where nothing can be stored", () => {
     const { play, played, click } = browser(null);
     click();
-    play(false);
+    play("key");
     expect(played).toEqual([]);
   });
 
@@ -81,11 +83,37 @@ describe("the sound of the keys", () => {
   });
 });
 
+it("clicks as the mouse's button goes down and up, but for a finger only once it has tapped", () => {
+  vi.useFakeTimers();
+  const page = new EventTarget();
+  vi.stubGlobal("addEventListener", page.addEventListener.bind(page));
+  const card = new EventTarget();
+  const heard: string[] = [];
+  clicks(card as HTMLElement, (kind) => heard.push(kind));
+  const fire = (on: EventTarget, name: string, pointerType: string) => on.dispatchEvent(Object.assign(new Event(name), { pointerType, button: 0 }));
+  fire(card, "pointerdown", "mouse");
+  expect(heard).toEqual(["down"]);
+  fire(page, "pointerup", "mouse");
+  fire(card, "click", "mouse");
+  fire(page, "pointerup", "mouse"); // pressed elsewhere
+  expect(heard).toEqual(["down", "up"]);
+  fire(card, "pointerdown", "touch");
+  fire(page, "pointercancel", "touch"); // it was a scroll
+  expect(heard).toHaveLength(2);
+  fire(card, "click", "touch");
+  vi.runAllTimers();
+  expect(heard).toEqual(["down", "up", "down", "up"]);
+  vi.useRealTimers();
+});
+
 it("names the source and the licence of every recording, and keeps them tiny", () => {
   const readme = readFileSync(join(folder, "README.md"), "utf8");
   expect(readme).toContain("creativecommons.org/publicdomain/zero/1.0/");
+  expect(readme.match(/https:\/\/freesound\.org\/people\/\w+\/sounds\/\d+\//g)).toHaveLength(2);
+  expect(files).toHaveLength(12);
   for (const name of files) {
-    expect(readme).toMatch(new RegExp(`\`${name}\` \\| \\[.+\\]\\(https://freesound.org/people/StavSounds/sounds/\\d+/\\)`));
-    expect(statSync(join(folder, name)).size, name).toBeLessThan(4096);
+    if (/^key-[2-5]/.test(name)) continue; // "key-1.mp3 to key-6.mp3"
+    expect(readme).toContain(`\`${name}\``);
   }
+  for (const name of files) expect(statSync(join(folder, name)).size, name).toBeLessThan(4096);
 });

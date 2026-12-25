@@ -6,7 +6,7 @@ import { gzipSync } from "node:zlib";
 /** In KB, gzipped. Only the first is loaded before the page is painted. */
 const BUDGETS = {
   start: 4, // the orb and the copy buttons
-  page: 65, // with all that comes later: GSAP and ScrollTrigger (46), the 3D scenes, the keyboard to try and its sound, the demo's desktop
+  page: 66, // with all that comes later: GSAP and ScrollTrigger (46), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
   demo: 152, // in its own frame, when the reader comes near: the app's own window, with React and both languages
 };
 const dist = join(import.meta.dirname, "../dist");
@@ -51,8 +51,8 @@ for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {
   if (file.endsWith(".html") && /<script(?![^>]*\bsrc=)/.test(text)) problems.push(`${file} has an inline script`);
 }
 
-/** The keys' sounds, in KB. They are fetched at the first press, so no page or style may name them. */
-const SOUNDS = 20;
+/** The sounds of the keys and the mouse, in KB. They are fetched at the first press, so no page or style may name them. */
+const SOUNDS = 36;
 const sounds = files.filter((file) => file.endsWith(".mp3"));
 const heard = sounds.reduce((sum, file) => sum + readFileSync(join(dist, file)).length, 0) / 1024;
 console.log(`Sounds: ${heard.toFixed(1)} KB of ${SOUNDS} KB`);

@@ -124,7 +124,11 @@ const near = new IntersectionObserver(
     if (!entries.at(-1)!.isIntersecting) return;
     near.disconnect();
     void Promise.all([import("./keys"), import("./sound")])
-      .then(([{ start }, { sound }]) => start(keys, sound(keys.querySelector(".mute")!)))
+      .then(([{ start }, { clicks, sound }]) => {
+        const play = sound(keys.querySelector(".mute")!);
+        start(keys, play);
+        clicks(keys.parentElement!.querySelector("[data-art=touch]")!, play);
+      })
       .catch(() => {}); // the picture stays
   },
   { rootMargin: "700px" },
