@@ -26,11 +26,12 @@ order: 5
 | `~/.config/skyhand/.env` | Khoá API lưu trong Cài đặt |
 | `~/.config/skyhand/settings.json` | Mức quyền: `{"level": "ask", "signature": "…"}` |
 | `~/.config/skyhand/settings.key` | Khoá ngẫu nhiên dùng để ký mức |
+| `~/.config/skyhand/idle.json`, `idle.key` | Phiên bị bỏ quên kết thúc sau bao nhiêu phút, cũng được ký như vậy; nội dung khác tính là 5 |
 | `~/.config/skyhand/language` | `en` hoặc `vi`; nội dung khác tính là `en` |
 | `~/.config/skyhand/electron/` | Dữ liệu của cửa sổ ứng dụng |
 | `~/.local/share/skyhand/history.db` | Lịch sử: SQLite, không mã hoá |
 
-Khi không có cả `settings.json` lẫn `settings.key`, mức là Cần thiết. Để đặt mức từ thư mục mã nguồn, chạy lệnh này rồi khởi động lại skyhand:
+Khi không có cả `settings.json` lẫn `settings.key`, mức là Cần thiết. Để đặt mức từ thư mục mã nguồn, chạy lệnh này rồi khởi động lại Skyhand:
 
 ```sh Đặt mức quyền
 uv run python -c "import os; from skyhand.config import save_level, settings_path; save_level(settings_path(os.environ), 'ask')"

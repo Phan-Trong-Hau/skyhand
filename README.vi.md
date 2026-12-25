@@ -1,9 +1,9 @@
-# skyhand
+# Skyhand
 
 [English](README.md) · **Tiếng Việt**
 
 Trợ lý điều khiển máy tính bằng giọng nói, cho Pop!_OS COSMIC (Wayland), một màn hình.
-Gemini Live nghe bạn nói và nhìn màn hình; skyhand di chuột thật và nhấn phím thật.
+Gemini Live nghe bạn nói và nhìn màn hình; Skyhand di chuột thật và nhấn phím thật.
 
 > **Dữ liệu rời khỏi máy.** Giọng nói, tin nhắn bạn gõ, hình toàn màn hình và, trên COSMIC, tên và tiêu đề cửa sổ đang dùng
 > được gửi tới Google. Với gói miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi bắt đầu, hãy
@@ -12,7 +12,7 @@ Gemini Live nghe bạn nói và nhìn màn hình; skyhand di chuột thật và 
 > **Hãy ngồi trước máy khi bật điều khiển.** AI có thể hiểu sai, bấm nhầm, hoặc bị chữ trên màn hình lừa.
 > Ở mức Toàn quyền, nó còn xóa, gửi và thanh toán mà không hỏi. Xem [rủi ro còn lại](site/docs/vi/safety-model.md#risks).
 
-> **Một màn hình, chỉ Wayland.** Có nhiều màn hình thì không bật điều khiển được. Đừng dùng skyhand trên X11: ứng dụng có thể chia sẻ màn hình
+> **Một màn hình, chỉ Wayland.** Có nhiều màn hình thì không bật điều khiển được. Đừng dùng Skyhand trên X11: ứng dụng có thể chia sẻ màn hình
 > mà không hỏi bạn, và chưa tự chặn việc này.
 
 **[Tài liệu](site/docs/vi/index.md)**: [mức quyền](site/docs/vi/permissions.md) ·
@@ -43,7 +43,7 @@ Lệnh phải in ra tên file của bạn kèm `OK`. Các gói không có chữ 
 sudo apt install ./skyhand_0.1.0_amd64.deb
 ```
 
-Sau đó mở **skyhand** từ trình mở ứng dụng. Gói cài thêm `wl-clipboard` và luật udev cho uinput: từ đó
+Sau đó mở **Skyhand** từ trình mở ứng dụng. Gói cài thêm `wl-clipboard` và luật udev cho uinput: từ đó
 *mọi* chương trình trong phiên đăng nhập của bạn đều giả lập được chuột và bàn phím.
 
 ### AppImage
@@ -58,7 +58,7 @@ namespace, như Ubuntu 24.04 mặc định: ở đó hãy dùng `.deb`.
 
 ### Tự dựng gói
 
-Cần `binutils` và các công cụ ở phần [Chạy từ mã nguồn](#chạy-từ-mã-nguồn). Hãy thoát skyhand trước: bước kiểm tra cuối dùng cổng của nó.
+Cần `binutils` và các công cụ ở phần [Chạy từ mã nguồn](#chạy-từ-mã-nguồn). Hãy thoát Skyhand trước: bước kiểm tra cuối dùng cổng của nó.
 
 ```sh
 git clone https://github.com/Phan-Trong-Hau/skyhand.git
@@ -78,11 +78,12 @@ cd dist/packages
    curl -X POST http://127.0.0.1:8765/api/stop
    ```
 
-4. Bấm **Bắt đầu** rồi nói hoặc gõ việc cần làm. Khi muốn skyhand dùng chuột và bàn phím, bật **Cho phép điều khiển**.
+4. Bấm **Bắt đầu** rồi nói hoặc gõ việc cần làm. Khi muốn Skyhand dùng chuột và bàn phím, bật **Cho phép điều khiển**.
 
 Trên COSMIC, bấm **Bắt đầu** là ứng dụng xem toàn màn hình ngay, không có hộp thoại.
 
 Muốn dừng, bấm **STOP** hoặc `Esc` trong cửa sổ, nói "dừng", hoặc dùng phím tắt của bạn. Nói "dừng" không có tác dụng khi micro tắt hoặc cửa sổ báo "Đang kết nối lại".
+Phiên cũng [tự kết thúc](site/docs/vi/sessions.md#idle) sau 5 phút không có bạn và không có thao tác nào.
 
 ### Kiểm tra máy
 
@@ -93,7 +94,7 @@ Muốn dừng, bấm **STOP** hoặc `Esc` trong cửa sổ, nói "dừng", ho�
 | mã nguồn | `make doctor` |
 
 Mỗi mục in `ok` hoặc `FAIL` kèm việc cần làm, và không bao giờ in API key.
-Nếu cổng 8765 đang được dùng thì một skyhand khác đang chạy; tắt dịch vụ bằng `systemctl --user stop skyhand`.
+Nếu cổng 8765 đang được dùng thì một Skyhand khác đang chạy; tắt dịch vụ bằng `systemctl --user stop skyhand`.
 
 ### Cập nhật
 
@@ -112,7 +113,7 @@ Trước tiên chọn **Thoát** ở biểu tượng trên khay. Key, cài đặ
 
 `~/.config/skyhand` (key và cài đặt) và `~/.local/share/skyhand` (lịch sử, không mã hóa) còn lại tới khi bạn xóa.
 
-Có gì không chạy? Xem [Xử lý sự cố](site/docs/vi/troubleshooting.md). Đừng bao giờ gửi API key hay link mà skyhand in ra cho ai.
+Có gì không chạy? Xem [Xử lý sự cố](site/docs/vi/troubleshooting.md). Đừng bao giờ gửi API key hay link mà Skyhand in ra cho ai.
 
 ## Chạy từ mã nguồn
 
@@ -142,7 +143,7 @@ make run      # in ra link để mở trong trình duyệt
 ```
 
 Mở đúng link được in ra và đừng gửi nó cho ai: trong đó có mã truy cập. Hãy chia sẻ **toàn màn hình**, không chọn cửa sổ hay tab,
-nếu không skyhand sẽ bấm sai chỗ.
+nếu không Skyhand sẽ bấm sai chỗ.
 
 ## Phát triển
 

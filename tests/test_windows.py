@@ -16,7 +16,7 @@ def desk(tmp_path):
     compositor = FakeCompositor(tmp_path / "wayland")
     compositor.terminal = FakeWindow("terminal", "~")
     compositor.browser = FakeWindow("brave-browser", "News - Brave")
-    compositor.mine = FakeWindow(APP_ID, "skyhand", {ACTIVE})
+    compositor.mine = FakeWindow(APP_ID, "Skyhand", {ACTIVE})
     compositor.windows = [compositor.terminal, compositor.browser, compositor.mine]
     yield compositor
     compositor.close()
@@ -52,7 +52,7 @@ async def until_active(windows, wanted):
 
 async def test_knows_the_active_window(desk, windows):
     await windows.open()
-    assert await windows.active() == (APP_ID, "skyhand")
+    assert await windows.active() == (APP_ID, "Skyhand")
     desk.focus(desk.browser)
     await until_active(windows, ("brave-browser", "News - Brave"))
     desk.rename(desk.browser, "Tin tức - Brave")
@@ -99,7 +99,7 @@ async def test_waits_for_the_first_states(desk, windows):
     """COSMIC sends them up to a tenth of a second after the windows."""
     desk.late = 3
     await windows.open()
-    assert await windows.active() == (APP_ID, "skyhand")
+    assert await windows.active() == (APP_ID, "Skyhand")
 
 
 async def test_opening_twice_is_one_connection(desk, windows):
@@ -174,7 +174,7 @@ async def test_skyhand_alone_leaves_the_desktop(desk, windows):
 async def test_cannot_leave(desk, windows):
     desk.obeys = set()
     await windows.open()
-    with pytest.raises(HasFocus, match="skyhand"):
+    with pytest.raises(HasFocus, match="Skyhand"):
         await windows.leave()
 
 
@@ -190,13 +190,20 @@ async def test_cannot_minimise_but_activate(desk, windows):
 @pytest.mark.parametrize(
     ("app", "title", "ours"),
     [
+        ("brave-browser", "Skyhand - Brave", True),
+        ("firefox", "Skyhand — Mozilla Firefox", True),
+        ("google-chrome", "Skyhand", True),
+        ("brave-browser", "Skyhand - the project - Brave", False),
+        ("com.microsoft.VSCode", "Skyhand - Visual Studio Code", False),
+        ("console", "Skyhand", False),
+        # A page that an older version served, still open in a tab.
         ("brave-browser", "skyhand - Brave", True),
         ("firefox", "skyhand — Mozilla Firefox", True),
         ("google-chrome", "skyhand", True),
         ("brave-browser", "skyhand - the project - Brave", False),
         ("com.microsoft.VSCode", "skyhand - Visual Studio Code", False),
         ("console", "skyhand", False),
-        (APP_ID, "skyhand – Khoá API", True),
+        (APP_ID, "Skyhand – Khoá API", True),
     ],
 )
 async def test_the_page_in_a_browser_is_skyhand_too(desk, windows, app, title, ours):
@@ -252,7 +259,7 @@ async def test_the_user_who_goes_to_skyhand_is_not_disturbed(desk, windows):
 
 async def in_front_of_the_page(desk, windows):
     """A terminal over a browser that shows the page."""
-    desk.browser.title = "skyhand - Brave"
+    desk.browser.title = "Skyhand - Brave"
     desk.windows.remove(desk.mine)
     desk.terminal.states = {ACTIVE}
     await windows.open()
@@ -284,7 +291,7 @@ async def test_the_model_going_to_the_tab_of_the_page_is_not_the_user(desk, wind
     desk.mine.states, desk.browser.states = {MINIMISED}, {ACTIVE}
     await windows.open()
     just_acted(windows)
-    desk.rename(desk.browser, "skyhand - Brave")
+    desk.rename(desk.browser, "Skyhand - Brave")
     assert not await windows.user_is_there()
 
 
@@ -381,7 +388,7 @@ async def test_raised_by_the_program_is_not_by_the_user(desk, windows, for_user)
 async def test_the_page_coming_up_in_the_browser_is_the_user_too(desk, windows):
     desk.mine.states, desk.browser.states = {MINIMISED}, {ACTIVE}
     await windows.open()
-    desk.rename(desk.browser, "skyhand - Brave")
+    desk.rename(desk.browser, "Skyhand - Brave")
     assert await windows.user_is_there()
 
 
@@ -501,3 +508,54 @@ async def test_the_answer_is_fresh(desk, windows):
     await windows.open()
     desk.focus(desk.mine)
     assert (await windows.active())[0] == APP_ID
+
+
+async def test_finds_the_window_of_an_application_used_last(desk, windows):
+    other = FakeWindow("Terminal", "another")
+    desk.windows.insert(0, other)
+    await windows.open()
+    desk.focus(desk.terminal)
+    await until_active(windows, ("terminal", "~"))
+    assert (await windows.find({"terminal"})).title == "~"
+    desk.focus(other)
+    await until_active(windows, ("Terminal", "another"))
+    assert (await windows.find({"terminal"})).title == "another"
+    assert await windows.find({"editor"}) is None
+
+
+async def test_never_finds_skyhands_own_window(desk, windows):
+    desk.browser.title = "Skyhand - Brave"
+    await windows.open()
+    assert await windows.find({APP_ID.casefold(), "brave-browser"}) is None
+
+
+async def test_activates_a_window_even_a_minimised_one(desk, windows):
+    desk.terminal.states = {MINIMISED}
+    await windows.open()
+    assert await windows.activate(await windows.find({"terminal"})) is True
+    assert desk.asked == [("restore", "terminal"), ("activate", "terminal")]
+    assert await windows.active() == ("terminal", "~")
+
+
+async def test_says_so_when_a_window_does_not_become_active(desk, windows):
+    desk.obeys.discard("activate")
+    await windows.open()
+    assert await windows.activate(await windows.find({"terminal"})) is False
+
+
+async def test_a_window_lost_with_the_connection_is_not_called_active(desk, windows):
+    await windows.open()
+    found = await windows.find({"terminal"})
+    desk.busy.set()
+    try:
+        assert await windows.activate(found) is False
+    finally:
+        desk.busy.clear()
+
+
+async def test_windows_that_are_not_known_cannot_be_found(desk, windows):
+    await windows.open()
+    desk.close()
+    with pytest.raises(Unknown):
+        await windows.find({"terminal"})
+    assert await Windows(None).find({"terminal"}) is None

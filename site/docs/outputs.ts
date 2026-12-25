@@ -10,7 +10,7 @@ import { GROUPS, WORDS } from "./words.ts";
 const LANGS: Lang[] = ["en", "vi"];
 const top = (lang: Lang) => (lang === "vi" ? "vi/" : "");
 const SUMMARY =
-  "skyhand is an open-source voice desktop agent for Linux (Pop!_OS COSMIC, Wayland). Gemini Live hears the user and sees " +
+  "Skyhand is an open-source voice desktop agent for Linux (Pop!_OS COSMIC, Wayland). Gemini Live hears the user and sees " +
   "the screen; a local Python server moves the real mouse and presses real keys, behind permission levels, approvals and STOP.";
 
 export const htmlFiles = (): Map<string, () => string> =>
@@ -38,12 +38,12 @@ export function llmsIndex(): string {
   const sections = GROUPS.map((group) =>
     `## ${WORDS.en.groups[group]}\n\n${pages.filter((page) => page.group === group)
       .map(({ name, title, description }) => `- [${title}](docs/${name}.md): ${description}`).join("\n")}`);
-  return `# skyhand\n\n> ${SUMMARY}\n\nAll pages in one file: [llms-full.txt](llms-full.txt)\n\n${sections.join("\n\n")}\n\n## Optional\n\n${readPages("vi")
+  return `# Skyhand\n\n> ${SUMMARY}\n\nAll pages in one file: [llms-full.txt](llms-full.txt)\n\n${sections.join("\n\n")}\n\n## Optional\n\n${readPages("vi")
     .map(({ name, title, description }) => `- [${title}](vi/docs/${name}.md): ${description}`).join("\n")}\n`;
 }
 
 export const llmsFull = (release = RELEASE): string =>
-  `# skyhand\n\n> ${SUMMARY}\n\n${readPages("en").map((page) => `<!-- docs/${page.name}.md -->\n\n${plain(page, "en", release)}`).join("\n")}`;
+  `# Skyhand\n\n> ${SUMMARY}\n\n${readPages("en").map((page) => `<!-- docs/${page.name}.md -->\n\n${plain(page, "en", release)}`).join("\n")}`;
 
 export const textFiles = (): Map<string, () => string> =>
   new Map([

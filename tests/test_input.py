@@ -6,12 +6,12 @@ import evdev
 import evdev.uinput
 import pytest
 from evdev import ecodes
-from fakes import FakeDevice, names
+from fakes import FakeDevice, an_app, names
 
 from skyhand import input as skyinput
 from skyhand.input import KEY_NAMES, Aborted, Desktop, key_code, open_desktop, to_abs
 from skyhand.safety import Guard
-from skyhand.windows import HasFocus, Moved
+from skyhand.windows import HasFocus, Moved, Unknown
 
 BLOCKED = "blocked key combination"
 
@@ -261,7 +261,7 @@ async def test_type_text_pastes(rig):
 @pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
 async def test_never_sends_keys_to_skyhand(rig, method, value):
     rig.windows.in_sight = rig.windows.has_focus = rig.windows.stuck = True
-    with pytest.raises(HasFocus, match="skyhand's own window has the focus"):
+    with pytest.raises(HasFocus, match="Skyhand's own window has the focus"):
         await getattr(rig.desktop, method)(value)
     assert rig.log == [] and rig.clip == []
 
@@ -625,3 +625,61 @@ async def test_the_first_glide_starts_from_the_middle(monkeypatch):
     points = path(desktop.pointer.events)
     assert abs(points[0][0] - 32768) < 1000
     assert points[-1] == (65535, 32768)
+
+
+async def test_an_open_application_is_only_switched_to(rig):
+    window = rig.windows.apps["org.example.notes"] = object()
+    assert await rig.desktop.open_app(an_app()) == {"window": "active"}
+    assert rig.windows.under is window and rig.launched == []
+    rig.windows.obeys = False
+    assert await rig.desktop.open_app(an_app()) == {"window": "open"}
+
+
+async def test_a_started_application_whose_window_never_comes_is_not_called_open(rig):
+    assert await rig.desktop.open_app(an_app()) == {"window": "not seen"}
+    assert len(rig.launched) == 1 and 7 < sum(rig.sleeps) < 9
+
+
+async def test_a_late_window_is_brought_up(rig):
+    def hook():
+        if len(rig.sleeps) == 5:
+            rig.windows.apps["org.example.notes"] = object()
+
+    rig.hook = hook
+    assert await rig.desktop.open_app(an_app()) == {"window": "active"}
+    assert len(rig.sleeps) == 5
+
+
+async def test_a_late_window_does_not_push_away_the_users(rig):
+    """They have gone to skyhand's window while the application was starting."""
+
+    def hook():
+        rig.windows.taken = True
+        rig.windows.apps["org.example.notes"] = object()
+
+    rig.hook = hook
+    assert await rig.desktop.open_app(an_app()) == {"window": "open"}
+    assert "activate" not in rig.windows.asked
+
+
+async def test_nothing_is_started_if_the_desktop_does_not_answer(rig):
+    """It might be open already."""
+    rig.windows.known = False
+    with pytest.raises(Unknown):
+        await rig.desktop.open_app(an_app())
+    assert rig.launched == []
+
+
+async def test_nothing_is_opened_after_stop(rig):
+    rig.windows.apps["org.example.notes"] = object()
+    for app in (an_app(), an_app("Other")):
+        answers = iter((False, True))  # STOP while looking for the window
+        with pytest.raises(Aborted):
+            await rig.desktop.open_app(app, abort=lambda answers=answers: next(answers))
+    assert rig.launched == [] and "activate" not in rig.windows.asked
+
+
+async def test_a_desktop_without_a_launcher_starts_nothing():
+    desktop = Desktop(FakeDevice(), FakeDevice(), None)
+    with pytest.raises(RuntimeError, match="cannot be started here"):
+        await desktop.open_app(an_app())

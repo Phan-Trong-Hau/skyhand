@@ -15,11 +15,25 @@ class Rig:
         self.hook = lambda: None
         self.windows = FakeWindows()
         self.desktop = Desktop(
-            self.ptr, self.kbd, self.copy, sleep=self.sleep, wheel=self.wheel, windows=self.windows
+            self.ptr,
+            self.kbd,
+            self.copy,
+            sleep=self.sleep,
+            wheel=self.wheel,
+            windows=self.windows,
+            launch=self.launch,
         )
+        self.launched: list[tuple[str, ...]] = []
+        self.opens = None  # (app id, window) that shows up once something is launched
 
     async def copy(self, text):
         self.clip.append(text)
+
+    async def launch(self, command):
+        self.launched.append(command)
+        if self.opens:
+            app_id, window = self.opens
+            self.windows.apps[app_id] = window
 
     async def sleep(self, seconds):
         self.sleeps.append(seconds)

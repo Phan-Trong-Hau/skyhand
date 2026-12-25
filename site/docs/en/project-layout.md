@@ -24,10 +24,11 @@ order: 7
 | `tools.py` | The tools, their arguments, and the gate that every call goes through |
 | `safety.py` | STOP, levels, blocked keys, action limit |
 | `input.py` | The virtual mouse and keyboard |
+| `apps.py` | Finds and starts installed applications |
 | `server.py`, `protocol.py` | HTTP and WebSocket |
 | `frames.py` | Compares pictures |
 | `wayland.py`, `screen.py` | Screen capture |
-| `windows.py` | Which window is active; minimises skyhand's own |
+| `windows.py` | Which window is active; minimises Skyhand's own |
 | `stop_button.py` | STOP on the screen |
 | `language.py` | The two languages and the words that approve |
 | `history.py`, `config.py` | Files on disk |

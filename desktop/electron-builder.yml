@@ -30,6 +30,7 @@ linux:
   synopsis: Voice control of the Linux desktop
   desktop:
     entry:
+      Name: Skyhand # productName, in lower case, also names the folder and the program
       Comment[vi]: Điều khiển máy tính bằng giọng nói
   maintainer: Phan-Trong-Hau <Phan-Trong-Hau@users.noreply.github.com>
 deb:

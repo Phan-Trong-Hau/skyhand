@@ -1,13 +1,13 @@
 ---
 title: Cập nhật và gỡ
-description: Chuyển sang bản mới, hoặc gỡ skyhand và những gì còn lại.
+description: Chuyển sang bản mới, hoặc gỡ Skyhand và những gì còn lại.
 group: begin
 order: 4
 ---
 
 ## Cập nhật {#update}
 
-skyhand không tự tìm bản mới. Chọn **Thoát** ở biểu tượng trên khay, rồi cài gói .deb mới đè lên bản cũ hoặc thay tệp AppImage. Khoá, cài đặt và lịch sử vẫn còn. Từ mã nguồn:
+Skyhand không tự tìm bản mới. Chọn **Thoát** ở biểu tượng trên khay, rồi cài gói .deb mới đè lên bản cũ hoặc thay tệp AppImage. Khoá, cài đặt và lịch sử vẫn còn. Từ mã nguồn:
 
 ```sh Cập nhật từ mã nguồn
 {{updateSource}}

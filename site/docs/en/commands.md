@@ -12,7 +12,7 @@ The .deb installs `skyhand`. The AppImage takes the same flags.
 | Command | What it does |
 | --- | --- |
 | `skyhand` | Opens the app |
-| `skyhand --stop` | Turns control off. Exits with 1 if no skyhand answered |
+| `skyhand --stop` | Turns control off. Exits with 1 if no Skyhand answered |
 | `skyhand --doctor` | Checks the computer. Exits with 1 if a check failed |
 
 ## Make targets {#make}
@@ -41,6 +41,6 @@ The .deb installs `skyhand`. The AppImage takes the same flags.
 | `scripts/check_pointer.py` | Moves the pointer to 5 points, without clicking |
 | `scripts/check_grounding.py` | Serves a page with 10 buttons on port 8766, to measure click accuracy |
 | `scripts/probe_approval.py` | Tests voice approval with real Gemini and a synthetic voice. `--action click`, `--language vi` |
-| `scripts/eval.py --yes-control-my-mouse` | Runs 30 tasks and prints the success rate. `--only ID,ID` for some. Quit skyhand first, and press any key to stop it |
+| `scripts/eval.py --yes-control-my-mouse` | Runs 30 tasks and prints the success rate. `--only ID,ID` for some. Quit Skyhand first, and press any key to stop it |
 
 Run them with `uv run python`. The last two use API quota.

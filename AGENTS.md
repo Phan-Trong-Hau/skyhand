@@ -1,4 +1,4 @@
-# Working on skyhand
+# Working on Skyhand
 
 A desktop agent for Linux (Pop!_OS COSMIC, Wayland, one monitor): Gemini Live hears the user, sees the
 screen and drives the **real** mouse and keyboard through uinput. Everything the user sees is in
@@ -8,7 +8,7 @@ English by default and in Vietnamese if they choose it; code, comments and commi
 
 | Path | What it is |
 | --- | --- |
-| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `apps.py` installed applications; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process; `text.ts` has its words |
 | `site/` | the landing pages, in English at `/` and Vietnamese at `/vi/`: the first page and Install; `src/page.ts` lists them and the redirects (their HTML is made in memory), `src/sections.ts` has the parts of the first, `src/pages/` and `src/css/` what only one of them loads, `src/gl/` the 3D scenes, `src/motion*.ts` what follows the scroll, and a demo made of the app's own window over a made-up session (`web/src/playground/`). The documentation is in `site/docs/`, apart from the rest: a Markdown file for each page and language, see its `README.md`. `release.ts` holds every command shown, and `RELEASE`, which switches the downloads on |
@@ -34,7 +34,7 @@ cd web && npm test                            # also in desktop/ and site/
   act on the user's desktop: run them only when the user asks.
 - **Print, log or commit the API key** (`.env`, `~/.config/skyhand/.env`), the access token, or anything from the
   user's history (`~/.local/share/skyhand/history.db`). `make doctor` checks the key without showing it.
-- Run `sudo`, or kill a running skyhand: say what is needed instead.
+- Run `sudo`, or kill a running Skyhand: say what is needed instead.
 
 ## Safety rules the code must keep
 
@@ -43,19 +43,25 @@ cd web && npm test                            # also in desktop/ and site/
 - The approval gate is in `live.py` (`_is_risky`), not in the prompt. It names what is asked for: a new tool runs unasked until
   it is added there.
 - Levels: `ask` (every click and pressing key too), `needed` (default; Enter, Delete, most shortcuts, multi-line
-  text), `full` (nothing). Kept in `~/.config/skyhand/settings.json`, signed with `settings.key`; no trace of either means `needed`,
+  text, terminals and other powerful applications), `full` (nothing). Kept in `~/.config/skyhand/settings.json`, signed with `settings.key`; no trace of either means `needed`,
   anything unsigned, damaged or half missing means `ask`. The signature stops the model editing the file, not code that
   runs as the user, such as an approved terminal command.
-- Only the user raises the level: control must be off, and 2 s past the last action. The model can click in skyhand's
+- Only the user raises the level: control must be off, and 2 s past the last action. The model can click in Skyhand's
   own window, so every new control there needs the same thought. Typed text never approves anything.
 - What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in
   `frames.py`, `SHARE` in `TargetPicture.tsx`).
-- Keys never go to skyhand's own window: `Desktop` asks `windows.py` right before each chord, in every level. Our window goes
+- Keys never go to Skyhand's own window: `Desktop` asks `windows.py` right before each chord, in every level. Our window goes
   away before an action; after that a click needs a frame from since then (`_refuse_click_behind`), and so do keys once our window has lost the focus
   (`_refuse_unseen_keys`). Approved keys go only to the window that was active when they were asked for; if none was, a chord with Super still goes to the desktop unless another window has been active since. Without COSMIC's protocols
   nothing is known, so do not rely on it elsewhere; but only the desktop's complete list may say so. Any other failure refuses keys.
 - A window of ours that the user has brought up stays: actions wait (`_wait_for_user`). Whatever raises it for us goes through `Windows.show()`.
 - The API key is set in the page's settings, never while there is a session or 2 s after one, and never sent back to the page.
+- A session ends by itself (`_until_left_alone` in `live.py`) after some minutes without the user and without an action, and after the
+  computer has been asleep. That is a STOP. What counts as the user is what resets the action limit (`_user_spoke`) and an answered request; a refused call
+  counts as nothing. The time is in `idle.json`, signed with a key of its own, and changes only when the API key may.
+- `open_app` takes only a name. `apps.py` finds the entry once (`_app_for`); that same `App` is judged, shown to the user and started, without a shell.
+  It is asked for below `full` unless it is known to be harmless: a plain category, no powerful one, and files that only root can change. Tests never start an application:
+  `Desktop` starts nothing unless it is given `launch`.
 - The model is told that input was sent, never that it worked. Window titles are chosen by web pages: only as
   `untrusted_title`, and not at all if they pose as a `[skyhand]` note.
 - The page hears of an action (`acting`) before its input, and its message box takes nothing until 2 s after it.
@@ -69,6 +75,8 @@ cd web && npm test                            # also in desktop/ and site/
   (`language.py`), as a whole utterance with nothing else in it; "stop" and "dừng" stop in both. English words are common in talk, so: no code that
   sounds like one ("four" is transcribed as "for"), no "?" or "%", and the model may say no form of "allow" or "approve", nor read them in what we tell it.
 - The error strings of an action's result (`control is off`, `user did not approve`, ...) are looked up by the page: do not translate or reword them.
+- The name is "Skyhand" wherever people read it, and in what the model is told; `skyhand` only in identifiers: commands, packages, files,
+  paths, the app id, `productName`, the `[skyhand]` mark of a note.
 - A new text for the user needs both languages. `README.md` and `README.vi.md` say the same.
 - Claims in both READMEs, `site/src/copy.ts` and `site/docs/` must match the code; `site/test/` and `site/docs/test/` check some of them. A new endpoint, message, tool, make target or variable goes into the reference pages in both languages.
 

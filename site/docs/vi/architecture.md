@@ -23,9 +23,9 @@ server (src/skyhand/)  <-->  Gemini Live
 1. Trang gửi tiếng thành từng đoạn khoảng 40 ms. Gemini nhận tối đa một hình mỗi giây.
 2. Gemini gọi một [công cụ](#tools). Các lệnh gọi chạy lần lượt.
 3. `live.py` quyết định lệnh gọi có cần duyệt không (`_is_risky`) và hỏi qua trang.
-4. Cửa sổ của skyhand tránh ra. Cú bấm cần một hình hiện tại; cú bấm đã duyệt còn cần đích không đổi.
+4. Cửa sổ của Skyhand tránh ra. Cú bấm cần một hình hiện tại; cú bấm đã duyệt còn cần đích không đổi.
 5. `tools.py` kiểm tra tham số; `safety.py` kiểm tra phím bị chặn, điều khiển và giới hạn thao tác.
-6. `input.py` gửi thao tác qua uinput. Chữ được dán bằng `wl-copy` và Ctrl+V. STOP cắt ngang được.
+6. `input.py` gửi thao tác qua uinput, hoặc mở ứng dụng. Chữ được dán bằng `wl-copy` và Ctrl+V. STOP cắt ngang được.
 7. Sau 0,2 đến 0,6 giây, kết quả quay lại cùng hình mới. Kết quả chỉ nói là đã gửi, không bao giờ nói là đã thành công.
 
 ## Công cụ {#tools}
@@ -40,6 +40,9 @@ Toạ độ là số nguyên từ 0 đến 1000 trên cả màn hình, tính t�
 | `scroll` | `x`, `y`, `dy` (-10 đến 10, số dương cuộn xuống) |
 | `type_text` | `text` (tối đa 2.000 ký tự) |
 | `press_keys` | `keys` (1 đến 4 tên phím, như `["ctrl", "c"]`) |
+| `open_app` | `name`, tên một ứng dụng đã cài |
+
+`open_app` dùng các mục `.desktop` mà trình mở ứng dụng sẽ hiện. Tên khớp nhiều ứng dụng thì bị từ chối, kèm danh sách ứng viên. Nếu ứng dụng đã có cửa sổ, Skyhand chuyển sang cửa sổ đó (trên COSMIC); nếu không, systemd chạy lệnh của mục đó, không qua shell và không chứa gì từ model. Kết quả cho biết có thấy cửa sổ không: `active`, `open` hoặc `not seen`.
 
 ## Chụp màn hình {#capture}
 

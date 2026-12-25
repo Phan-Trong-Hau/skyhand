@@ -7,7 +7,7 @@ was: install
 ---
 
 {{#unreleased}}
-There is no release yet, so build the packages yourself. You need binutils and the tools under [From source](#source). Quit skyhand first: the check at the end uses its port.
+There is no release yet, so build the packages yourself. You need binutils and the tools under [From source](#source). Quit Skyhand first: the check at the end uses its port.
 
 ```sh Build
 {{build}}
@@ -29,7 +29,7 @@ The packages are not signed. They need neither Python nor Node.js.
 {{deb}}
 ```
 
-Then open skyhand from the app launcher. The package also installs `wl-clipboard` and a udev rule for `/dev/uinput`, the virtual mouse and keyboard.
+Then open Skyhand from the app launcher. The package also installs `wl-clipboard` and a udev rule for `/dev/uinput`, the virtual mouse and keyboard.
 
 > With that rule, every program in your login session can simulate a mouse and keyboard.
 
@@ -55,7 +55,7 @@ This never uses sudo. It prints the commands that do, for you to run:
 {{access}}
 ```
 
-Then start skyhand and open the exact link that it prints. The link holds an access code: do not share it.
+Then start Skyhand and open the exact link that it prints. The link holds an access code: do not share it.
 
 ```sh Check and run
 {{run}}
@@ -77,4 +77,4 @@ The check prints `ok` or `FAIL` for each point, with what to do. It never prints
 {{doctorSource}}
 ```
 
-From source, the `port` line also fails while skyhand is running.
+From source, the `port` line also fails while Skyhand is running.

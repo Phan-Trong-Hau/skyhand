@@ -64,6 +64,7 @@ function Request({
   }, [sheet]);
   const { box, content, more, read, onScroll } = useReadToEnd();
   const label = actionLabel(name, args);
+  const waits = name !== "open_app"; // the server's delay is for going back to a window
   // A click is approved for what it will hit, so that has to be in view first.
   const points = presses(name) ? targets(name, args) : null;
   const [look, setLook] = useState<"wait" | "shown" | "failed">("wait");
@@ -145,7 +146,7 @@ function Request({
 
       <div id="confirm-notice" role="status" className="mt-4 shrink-0">
         {decision === "countdown" ? (
-          <Countdown click={points !== null} />
+          waits ? <Countdown click={points !== null} /> : <p className="px-1 text-[13px] text-ink-2">{t.confirm.running}</p>
         ) : (
           <HowToAnswer
             mic={mic}
@@ -170,7 +171,7 @@ function Request({
             </Button>
           </div>
           <p className="mt-3 shrink-0 text-balance text-center text-[12px] text-ink-2">
-            {points ? t.confirm.delayClick(DELAY_S) : t.confirm.delayKeys(DELAY_S)} {t.confirm.timeout}
+            {waits && (points ? t.confirm.delayClick(DELAY_S) : t.confirm.delayKeys(DELAY_S))} {t.confirm.timeout}
           </p>
         </>
       )}

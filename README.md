@@ -1,9 +1,9 @@
-# skyhand
+# Skyhand
 
 **English** · [Tiếng Việt](README.vi.md)
 
 An assistant that controls your computer by voice, for Pop!_OS COSMIC (Wayland) with one monitor.
-Gemini Live hears you and sees your screen; skyhand moves the real mouse and presses real keys.
+Gemini Live hears you and sees your screen; Skyhand moves the real mouse and presses real keys.
 
 > **Data leaves your computer.** Your voice, the messages you type, pictures of your whole screen and, on COSMIC, the name and
 > title of the active window are sent to Google. On the free tier, Google uses them to improve its products. Before you start,
@@ -12,7 +12,7 @@ Gemini Live hears you and sees your screen; skyhand moves the real mouse and pre
 > **Stay at the computer while control is on.** The AI can misunderstand you, miss, or be misled by text on the screen.
 > At the Full level it also deletes, sends and pays without asking. See the [remaining risks](site/docs/en/safety-model.md#risks).
 
-> **One monitor, Wayland only.** With more than one monitor, control stays off. Do not use skyhand on X11: the app may share your screen
+> **One monitor, Wayland only.** With more than one monitor, control stays off. Do not use Skyhand on X11: the app may share your screen
 > without asking, and does not prevent this itself.
 
 **[Documentation](site/docs/en/index.md)**: [permission levels](site/docs/en/permissions.md) ·
@@ -43,7 +43,7 @@ It must print the name of your file and `OK`. The packages are not signed.
 sudo apt install ./skyhand_0.1.0_amd64.deb
 ```
 
-Then open **skyhand** from the app launcher. The package also installs `wl-clipboard` and a udev rule for uinput: from then on
+Then open **Skyhand** from the app launcher. The package also installs `wl-clipboard` and a udev rule for uinput: from then on
 *every* program in your login session can simulate a mouse and keyboard.
 
 ### AppImage
@@ -58,7 +58,7 @@ namespaces are blocked, as on Ubuntu 24.04 by default: use the `.deb` there.
 
 ### Build the packages yourself
 
-You need `binutils` and the tools of [Run from source](#run-from-source). Quit skyhand first: the check at the end uses its port.
+You need `binutils` and the tools of [Run from source](#run-from-source). Quit Skyhand first: the check at the end uses its port.
 
 ```sh
 git clone https://github.com/Phan-Trong-Hau/skyhand.git
@@ -78,11 +78,12 @@ cd dist/packages
    curl -X POST http://127.0.0.1:8765/api/stop
    ```
 
-4. Press **Start** and say or type what you want. Turn on **Allow control** when skyhand may use the mouse and keyboard.
+4. Press **Start** and say or type what you want. Turn on **Allow control** when Skyhand may use the mouse and keyboard.
 
 On COSMIC the app sees the whole screen as soon as you press **Start**, without a dialog.
 
 To stop, press **STOP** or `Esc` in the window, say "stop", or use your shortcut. Saying "stop" does nothing while the microphone is off or the window says "Reconnecting".
+A session also [ends by itself](site/docs/en/sessions.md#idle) after 5 minutes without you and without an action.
 
 ### Check the computer
 
@@ -93,7 +94,7 @@ To stop, press **STOP** or `Esc` in the window, say "stop", or use your shortcut
 | source | `make doctor` |
 
 It prints `ok` or `FAIL` for each point, with what to do, and never the API key.
-If port 8765 is in use, another skyhand is running; the service stops with `systemctl --user stop skyhand`.
+If port 8765 is in use, another Skyhand is running; the service stops with `systemctl --user stop skyhand`.
 
 ### Update
 
@@ -112,7 +113,7 @@ Choose **Quit** in the tray menu first. Your key, settings and history stay.
 
 `~/.config/skyhand` (key and settings) and `~/.local/share/skyhand` (history, not encrypted) stay until you delete them.
 
-Something does not work? See [Troubleshooting](site/docs/en/troubleshooting.md). Never post your API key or the link that skyhand prints.
+Something does not work? See [Troubleshooting](site/docs/en/troubleshooting.md). Never post your API key or the link that Skyhand prints.
 
 ## Run from source
 

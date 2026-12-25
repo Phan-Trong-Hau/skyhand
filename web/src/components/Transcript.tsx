@@ -68,7 +68,7 @@ export const Bubble = memo(function Bubble({ line, first }: { line: Line; first:
         first && "mt-2 first:mt-0",
       )}
     >
-      <span className="sr-only">{`${mine ? t.transcript.you : "skyhand"}: `}</span>
+      <span className="sr-only">{`${mine ? t.transcript.you : "Skyhand"}: `}</span>
       <span>{line.text}</span>
     </m.div>
   );

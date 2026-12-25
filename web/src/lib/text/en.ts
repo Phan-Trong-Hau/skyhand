@@ -6,7 +6,7 @@ const many = (count: number, one: string, more: string) =>
   `${number(count)} ${count === 1 ? one : more}`;
 
 const REOPEN =
-  "Close the app's window and open it again, or open the exact link that skyhand printed.";
+  "Close the app's window and open it again, or open the exact link that Skyhand printed.";
 const CAN_TYPE = "You can still type messages.";
 
 export const en = {
@@ -75,33 +75,33 @@ export const en = {
     ready: "Ready",
     readyArmed: "The microphone is off. Type what you want done.",
     readyOff:
-      "The microphone is off. Type a question, or turn on control to let skyhand use the mouse and keyboard.",
+      "The microphone is off. Type a question, or turn on control to let Skyhand use the mouse and keyboard.",
     listening: "Listening",
     listeningArmed: "Say what you want done.",
-    listeningOff: "Turn on control to let skyhand use the mouse and keyboard.",
+    listeningOff: "Turn on control to let Skyhand use the mouse and keyboard.",
     sharing:
       "Your screen is still shared, so that you need not choose it again next time. No picture is sent while there is no session.",
     stopSharing: "Stop sharing",
     limit: "The action limit is reached.",
     limitText:
-      "Say or type something, such as “go on”, to let skyhand continue. The control switch does not give it more actions.",
+      "Say or type something, such as “go on”, to let Skyhand continue. The control switch does not give it more actions.",
   },
 
   welcome: {
     title: "Talk or type to control your computer",
     mic: "Allow the microphone",
     micText:
-      "skyhand listens to you and answers out loud. Without a microphone you can still type.",
+      "Skyhand listens to you and answers out loud. Without a microphone you can still type.",
     share: "Share your screen",
     shareText: ["Choose your ", "entire screen", ", not a window or a tab."],
-    served: "Let skyhand see the screen",
+    served: "Let Skyhand see the screen",
     servedText:
-      "During a session, pictures of your entire screen are sent to Google. skyhand does not ask again each time.",
+      "During a session, pictures of your entire screen are sent to Google. Skyhand does not ask again each time.",
     control: "Turn on control",
     controlText:
-      "While it is off, skyhand only watches and answers. Choose when it asks you at the top right.",
+      "While it is off, Skyhand only watches and answers. Choose when it asks you at the top right.",
     controlFull:
-      "At the Full level, control turns on by itself and skyhand does not ask. Change the level at the top right.",
+      "At the Full level, control turns on by itself and Skyhand does not ask. Change the level at the top right.",
     privacy:
       "On the free Gemini plan, Google may use your voice, messages and screen pictures to improve its products. Close anything private before you start.",
   },
@@ -111,6 +111,7 @@ export const en = {
     empty: "No actions yet. Every use of the mouse or keyboard is listed here.",
     failed: "Failed",
     done: "Done",
+    noWindow: "Its window has not been seen in front",
   },
 
   transcript: {
@@ -126,11 +127,11 @@ export const en = {
 
   composer: {
     label: "Write a message",
-    locked: "skyhand is working, so this box is locked for now.",
+    locked: "Skyhand is working, so this box is locked for now.",
     tooLong: (length: number, max: number) => `Too long: ${number(length)}/${number(max)}`,
     tooLongStatus: (max: number) => `The message is too long. The limit is ${number(max)} characters.`,
     message: "Message",
-    placeholder: "Message skyhand",
+    placeholder: "Message Skyhand",
     placeholderOff: "You can send during a session",
     mic: "Microphone",
     micOn: "Turn the microphone on",
@@ -148,12 +149,12 @@ export const en = {
     allowed: "Allowed",
     arguments: "Details",
     characters: (count: number) => many(count, "character", "characters"),
-    typed: "What skyhand has typed since the last Enter",
+    typed: "What Skyhand has typed since the last Enter",
     typedBefore: "Typed before that Enter, and perhaps still unsent in another window",
     typedEdited:
-      "The text above may not be exact: skyhand also pressed keys that edit it or move the cursor.",
+      "The text above may not be exact: Skyhand also pressed keys that edit it or move the cursor.",
     typedUnseen:
-      "The field may hold text that is not shown here: skyhand pressed keys that edit it or move the cursor.",
+      "The field may hold text that is not shown here: Skyhand pressed keys that edit it or move the cursor.",
     noArguments: "No details.",
     more: "More below, scroll down",
     cancel: "Cancel and turn control off",
@@ -165,13 +166,13 @@ export const en = {
       `After you press the button you have ${seconds} seconds to go back to the target window.`,
     timeout: "No answer within 30 seconds means no.",
     unseen:
-      "You cannot approve a click without seeing its target. Deny it and tell skyhand to try again.",
+      "You cannot approve a click without seeing its target. Deny it and tell Skyhand to try again.",
     /** What the server listens for, see live.py. */
     phrase: (code: string) => `allow ${code}`,
     say: (phrase: string) => `Say “${phrase}”`,
     readFirst: "See everything first, then the phrase appears",
     repeat:
-      "That was not taken, because skyhand was speaking. Wait until it has finished and say it again, or press the button.",
+      "That was not taken, because Skyhand was speaking. Wait until it has finished and say it again, or press the button.",
     quiet: "Then stay silent for a moment. Say “no” to deny.",
     voiceOff: "Your voice can no longer approve this. Only the button below can allow it.",
     micOff: "The microphone is off. Only the button below can allow it.",
@@ -180,7 +181,7 @@ export const en = {
     clickWindow: "Click the target window",
     running: "Doing it now…",
     uncoverText:
-      "If it is covered, bring its window to the front. Otherwise leave it as it is. This sheet hides before the click. If the target differs from the picture, skyhand does not click.",
+      "If it is covered, bring its window to the front. Otherwise leave it as it is. This sheet hides before the click. If the target differs from the picture, Skyhand does not click.",
     keysText: "The keys go to the window that is active when the countdown ends.",
   },
 
@@ -195,33 +196,33 @@ export const en = {
   },
 
   levels: {
-    title: "When should skyhand ask you?",
+    title: "When should Skyhand ask you?",
     ask: {
       name: "Ask for everything",
-      text: "Asks before every click, every drag and the keys that do the same.",
+      text: "Asks before every click, every drag, opening any app, and the keys that do the same.",
     },
     needed: {
       name: "When needed",
-      text: "Clicks and types by itself. Still asks before Enter, Delete, most shortcuts and text of several lines.",
+      text: "Clicks, types and opens ordinary apps by itself. Still asks before Enter, Delete, most shortcuts, text of several lines, and opening terminals and similar apps.",
     },
     full: {
       name: "Full",
       text: "Asks for nothing. Control turns on by itself when a session starts.",
     },
     warning:
-      "skyhand may send, delete or pay by itself, and a mistake cannot always be undone. Stop it with STOP, Esc or by saying “stop”.",
+      "Skyhand may send, delete or pay by itself, and a mistake cannot always be undone. Stop it with STOP, Esc or by saying “stop”.",
     paused: "Control is paused while you choose.",
     keep: "Keep as it is",
     use: (name: string) => `Use “${name}”`,
-    refused: "The level was not changed: skyhand has just acted. Wait a few seconds and try again.",
-    failed: "The level was not changed: cannot reach skyhand.",
-    unsaved: "The level was changed but not saved: it may be different the next time you open skyhand.",
+    refused: "The level was not changed: Skyhand has just acted. Wait a few seconds and try again.",
+    failed: "The level was not changed: cannot reach Skyhand.",
+    unsaved: "The level was changed but not saved: it may be different the next time you open Skyhand.",
   },
 
   key: {
     needed: "A Gemini API key is needed",
     neededText:
-      "skyhand uses Google's Gemini to listen and to see the screen, so it needs an API key of yours. You add it only once.",
+      "Skyhand uses Google's Gemini to listen and to see the screen, so it needs an API key of yours. You add it only once.",
     later: "Later",
     openSettings: "Open Settings",
     title: "Gemini API key",
@@ -234,7 +235,7 @@ export const en = {
     paste: "Paste the key here",
     pasteNew: "Paste a new key to replace it",
     locked:
-      "The key cannot be changed during a session, so that skyhand cannot change it itself. Press End and wait a few seconds.",
+      "The key cannot be changed during a session, so that Skyhand cannot change it itself. Press End and wait a few seconds.",
     saved: "Saved. The next session uses this key.",
     close: "Close",
     save: "Save key",
@@ -243,14 +244,24 @@ export const en = {
     refused:
       "Not saved: there is a session, or one has just ended. Wait a few seconds and paste it again.",
     unsaved: "The key was not saved: cannot write the file in ~/.config/skyhand.",
-    failed: "The key was not saved: cannot reach skyhand.",
+    failed: "The key was not saved: cannot reach Skyhand.",
   },
 
   language: {
     title: "Language",
     locked: "The language cannot be changed during a session.",
     refused: "The language was not changed: there is a session. End it and try again.",
-    failed: "The language was not changed: cannot reach skyhand.",
+    failed: "The language was not changed: cannot reach Skyhand.",
+  },
+
+  idle: {
+    title: "End a forgotten session",
+    text: "After this long without a word or message from you and without an action, the session ends and control turns off.",
+    minutes: (count: number) => many(count, "minute", "minutes"),
+    never: "Never",
+    locked: "This cannot be changed during a session, so that Skyhand cannot change it itself.",
+    refused: "Not changed: there is a session, or one has just ended. Wait a few seconds and try again.",
+    failed: "Not changed: cannot reach Skyhand, or it could not save this.",
   },
 
   past: {
@@ -258,7 +269,7 @@ export const en = {
     deleteAll: "Delete all",
     close: "Close history",
     closeTitle: "Close (Esc)",
-    armed: "skyhand is allowed to control the computer. Turn control off to delete.",
+    armed: "Skyhand is allowed to control the computer. Turn control off to delete.",
     notDeleted: (why: string) => `Not deleted. ${why}`,
     empty:
       "No sessions are saved yet. What is said, typed and done in each session is saved on this computer.",
@@ -270,7 +281,7 @@ export const en = {
     content: "Content of the session",
     controlOn: "Control on",
     controlOff: "Control off",
-    whileActing: ", while skyhand was working",
+    whileActing: ", while Skyhand was working",
     allowed: "Allowed",
     denied: "Not allowed",
     askAll: "Delete all saved sessions?",
@@ -281,17 +292,17 @@ export const en = {
     loading: "Loading…",
     retry: "Try again",
     unreadable: "Cannot read the history on this computer.",
-    unreachable: "Cannot reach skyhand.",
+    unreachable: "Cannot reach Skyhand.",
     gone: "This session no longer exists.",
-    refused: "skyhand is allowed to control the computer. Turn control off and try again.",
+    refused: "Skyhand is allowed to control the computer. Turn control off and try again.",
   },
 
   toast: {
     close: "Close notice",
     unsaved:
-      "This session is no longer being saved to the history. Check the free disk space. You can go on using skyhand.",
+      "This session is no longer being saved to the history. Check the free disk space. You can go on using Skyhand.",
     noKeys:
-      "skyhand cannot tell which window is focused, so it types no keys. It needs a Wayland session.",
+      "Skyhand cannot tell which window is focused, so it types no keys. It needs a Wayland session.",
     noStopButton:
       "The STOP button could not be shown on the screen. To stop, say “stop”, use the tray icon or the STOP button in this window.",
   },
@@ -300,7 +311,7 @@ export const en = {
     text: "The interface has failed, so the session has ended and control is off.",
     reopen: "Reopen the interface",
     stopped: "Stopped.",
-    failed: "Cannot reach skyhand. Quit the program completely.",
+    failed: "Cannot reach Skyhand. Quit the program completely.",
   },
 
   session: {
@@ -309,27 +320,31 @@ export const en = {
     pickMonitor: "Share your entire screen, not a window or a tab.",
     noFrames: "The picture of the screen cannot be sent. End the session and start again.",
     speakerRefused:
-      "The speaker was not changed: skyhand is working. Wait a few seconds and press again.",
+      "The speaker was not changed: Skyhand is working. Wait a few seconds and press again.",
     micRefused:
-      "The microphone was not changed: skyhand is working. Wait a few seconds and press again.",
+      "The microphone was not changed: Skyhand is working. Wait a few seconds and press again.",
     manyMonitors:
       "Control stays off: this computer has more than one screen, so clicks could land on the wrong one. Leave only one screen on.",
     noSession: "Not sent: there is no session.",
     checkMonitor:
       "The browser does not say what you are sharing. Make sure that you chose your entire screen.",
     sharingEnded: "Screen sharing has stopped.",
+    idleEnd: (minutes: number) =>
+      `You said and typed nothing for ${many(minutes, "minute", "minutes")}, so Skyhand ended the session and turned control off. Press Start to go on.`,
+    suspendEnd:
+      "The computer was asleep, so Skyhand ended the session and turned control off. Press Start to go on.",
     micEnded: "The microphone was disconnected.",
-    busy: "skyhand is busy with another window.",
-    lost: "The connection to skyhand was lost.",
+    busy: "Skyhand is busy with another window.",
+    lost: "The connection to Skyhand was lost.",
     screenDenied: "You did not allow screen sharing.",
     notStarted: (error: string) => `Could not start (${error || "unknown error"}).`,
     micDenied: `You did not allow the microphone. ${CAN_TYPE}`,
     micMissing: `No microphone was found. ${CAN_TYPE}`,
     micFailed: `The microphone could not be opened. ${CAN_TYPE}`,
     textBusy:
-      "Not sent: skyhand is working or reconnecting. Wait a few seconds and send it again.",
+      "Not sent: Skyhand is working or reconnecting. Wait a few seconds and send it again.",
     textEcho:
-      "Not sent: this is the same as what skyhand has just typed. Say it instead, or write it differently.",
+      "Not sent: this is the same as what Skyhand has just typed. Say it instead, or write it differently.",
   },
 
   actions: {
@@ -337,6 +352,7 @@ export const en = {
     drag: "Drag",
     type_text: "Type text",
     press_keys: "Press keys",
+    open_app: "Open an application",
     click: "Click",
     doubleClick: "Double-click",
     rightClick: "Right-click",
@@ -355,6 +371,9 @@ export const en = {
     blockedKeys: "This key combination is blocked",
     changed: "Not clicked: that part of the screen has just changed",
     noFrame: "Not clicked: there is no current picture of the screen",
+    noApp: "Not opened: no installed application has that name",
+    manyApps: "Not opened: several applications fit that name",
+    notStarted: "Not opened: the application could not be started",
     limit: "The action limit is reached",
   },
 
@@ -362,13 +381,15 @@ export const en = {
     button: "stop button pressed",
     switch: "switch pressed",
     start: "turned on by itself as the session began",
-    esc: "Esc key in skyhand's window",
+    esc: "Esc key in Skyhand's window",
     monitor: "another screen was connected",
     level: "permission level changed",
+    idle: "the session ended by itself, as you were away",
+    suspend: "the computer was asleep",
     word: "“stop” was said or typed",
     overlay: "STOP button on the screen",
     shortcut: "keyboard shortcut or tray icon",
-    other: "skyhand's page",
+    other: "Skyhand's page",
   },
 
   hints: {

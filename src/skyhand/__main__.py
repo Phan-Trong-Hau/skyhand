@@ -15,7 +15,8 @@ from typing import NoReturn
 import uvicorn
 from evdev.uinput import UInputError
 
-from .config import ApiKey, Settings, history_path, load_settings, settings_path
+from .apps import Apps
+from .config import ApiKey, Idle, Settings, history_path, load_settings, settings_path
 from .history import History
 from .input import open_desktop
 from .language import Language
@@ -37,11 +38,11 @@ _UINPUT_HELP = """\
 {afterwards}"""
 _UINPUT_WORDS = {
     "en": {
-        "problem": "skyhand cannot open /dev/uinput. Allow your login session to use it:",
+        "problem": "Skyhand cannot open /dev/uinput. Allow your login session to use it:",
         "afterwards": "(or reboot). After this, any program in your session can synthesise input.",
     },
     "vi": {
-        "problem": "skyhand không mở được /dev/uinput. Hãy cho phiên đăng nhập của bạn dùng nó:",
+        "problem": "Skyhand không mở được /dev/uinput. Hãy cho phiên đăng nhập của bạn dùng nó:",
         "afterwards": "(hoặc khởi động lại máy). Sau đó, mọi chương trình trong phiên của bạn đều "
         "giả lập được chuột và bàn phím.",
     },
@@ -113,10 +114,10 @@ def write_url_files(runtime_dir: Path, url: str) -> None:
     directory.chmod(0o700)
     link = html.escape(url)
     page = (
-        '<!doctype html><meta charset="utf-8"><title>skyhand</title>'
+        '<!doctype html><meta charset="utf-8"><title>Skyhand</title>'
         '<meta name="referrer" content="no-referrer">'
         f'<meta http-equiv="refresh" content="0;url={link}">'
-        f'<a href="{link}">skyhand</a>\n'
+        f'<a href="{link}">Skyhand</a>\n'
     )
     for path, text in zip(url_files(runtime_dir), (url + "\n", page), strict=True):
         path.unlink(missing_ok=True)  # a new file, never one with looser permissions
@@ -131,6 +132,7 @@ def main() -> None:
     settings = load_settings(os.environ, Path(".env"), need_key=False)
     api_key = ApiKey(settings.api_key, settings_path(os.environ).with_name(".env"))
     language = Language(settings_path(os.environ).with_name("language"))
+    idle = Idle(settings_path(os.environ).with_name("idle.json"))
     # Under systemd stdout goes to the journal, so the token must not be printed.
     service = os.environ.get("SKYHAND_SERVICE") == "1"
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
@@ -150,7 +152,15 @@ def main() -> None:
 
         def make_bridge(emit: Emit) -> LiveBridge:
             connect = gemini_connect(replace(settings, api_key=api_key.value))
-            return LiveBridge(connect, desktop, guard, emit, language=language.value)
+            return LiveBridge(
+                connect,
+                desktop,
+                guard,
+                emit,
+                language=language.value,
+                idle_minutes=idle.value,
+                find_app=Apps(os.environ).find,
+            )
 
         token = secrets.token_urlsafe(24)
         app = create_app(
@@ -168,6 +178,7 @@ def main() -> None:
             ),
             api_key,
             language,
+            idle,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

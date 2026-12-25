@@ -8,11 +8,11 @@ was: faq faq-google
 
 ## Có mất tiền không? {#faq-cost}
 
-skyhand miễn phí, theo giấy phép MIT. Khoá API của bạn chịu hạn mức và giá của Google.
+Skyhand miễn phí, theo giấy phép MIT. Khoá API của bạn chịu hạn mức và giá của Google.
 
 ## Có chạy trên hệ khác, Windows hay macOS không? {#faq-systems}
 
-skyhand mới thử trên Pop!_OS COSMIC. Hệ Wayland khác không có phần quản lý cửa sổ và nút DỪNG trên màn hình. Không có bản cho Windows hay macOS.
+Skyhand mới thử trên Pop!_OS COSMIC. Hệ Wayland khác không có phần quản lý cửa sổ và nút DỪNG trên màn hình. Không có bản cho Windows hay macOS.
 
 ## Có dùng được AI khác, hoặc AI chạy trên máy mình không? {#faq-local}
 

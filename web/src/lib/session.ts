@@ -516,6 +516,10 @@ export class SkyhandClient {
   private receive(run: Run, event: ServerEvent): void {
     if (event.type === "mic_answer") return this.changeMic(run, event.on, event.allowed);
     if (event.type === "speaker_answer") return this.changeSpeaker(event.on, event.allowed);
+    if (event.type === "session_ended") {
+      const { idleEnd, suspendEnd } = text().session;
+      return this.finish(run, event.reason === "idle" ? idleEnd(event.minutes) : suspendEnd);
+    }
     if (event.type === "screen") return this.screenSeen(run, event);
     if (event.type === "confirm_request" && event.jpeg !== undefined) {
       const { jpeg, ...request } = event;

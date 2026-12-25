@@ -1,13 +1,13 @@
 ---
 title: Update and uninstall
-description: Move to a new version, or remove skyhand and what it leaves behind.
+description: Move to a new version, or remove Skyhand and what it leaves behind.
 group: begin
 order: 4
 ---
 
 ## Update {#update}
 
-skyhand does not look for new versions. Choose **Quit** in the tray menu, then install the new .deb over the old one or replace the AppImage. Your key, settings and history stay. From source:
+Skyhand does not look for new versions. Choose **Quit** in the tray menu, then install the new .deb over the old one or replace the AppImage. Your key, settings and history stay. From source:
 
 ```sh Update from source
 {{updateSource}}

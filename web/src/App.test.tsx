@@ -825,10 +825,34 @@ test("the wait after Allow says what to do for a click, and for a key", async ()
   expect(marks()).toHaveLength(1); // still there to compare with
 });
 
+test("opening an application shows what will run, and has no wait", async () => {
+  const args = { name: "terminal", app: "COSMIC Terminal", command: "/usr/bin/cosmic-term" };
+  const opening = { ...request, name: "open_app", args };
+  const view = show({ armed: true, confirm: opening });
+  expect(sheet().textContent).toContain("Open an application");
+  expect(sheet().textContent).toContain("/usr/bin/cosmic-term");
+  expect(sheet().textContent).not.toMatch(/3 seconds/);
+  view.update({ armed: true, confirm: { ...opening, decision: "countdown" } });
+  expect(within(sheet()).queryByRole("timer")).toBeNull();
+  expect(sheet().textContent).toMatch(/Doing it now/);
+});
+
+test("the list says which application, and whether its window was seen", () => {
+  narrow = false;
+  const opened = (id: string, name: string, window?: string) => ({
+    id, name: "open_app", args: { name }, result: { ok: true as const, window }, at: 0,
+  });
+  show({ actions: [opened("a", "Firefox", "active"), opened("b", "Notes", "not seen")] });
+  const [first, second] = within(screen.getByRole("list", { name: "Activity" })).getAllByRole("listitem");
+  expect(first!.textContent).toMatch(/Open an application.*Firefox/);
+  expect(first!.textContent).not.toMatch(/not been seen/);
+  expect(second!.textContent).toMatch(/Notes.*not been seen/);
+});
+
 // --- the permission level
 
 const levelButton = () => button(/^Permission level/);
-const levels = () => screen.queryByRole("alertdialog", { name: /When should skyhand ask/ });
+const levels = () => screen.queryByRole("alertdialog", { name: /When should Skyhand ask/ });
 const pick = (name: RegExp) => fireEvent.click(within(levels()!).getByRole("radio", { name }));
 const use = () => within(levels()!).getByRole<HTMLButtonElement>("button", { name: /^Use/ });
 

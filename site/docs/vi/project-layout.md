@@ -24,10 +24,11 @@ order: 7
 | `tools.py` | Các công cụ, tham số của chúng, và cổng mà mọi lệnh gọi phải qua |
 | `safety.py` | STOP, mức quyền, phím bị chặn, giới hạn thao tác |
 | `input.py` | Chuột và bàn phím ảo |
+| `apps.py` | Tìm và mở ứng dụng đã cài |
 | `server.py`, `protocol.py` | HTTP và WebSocket |
 | `frames.py` | So sánh hình |
 | `wayland.py`, `screen.py` | Chụp màn hình |
-| `windows.py` | Cửa sổ nào đang được chọn; thu nhỏ cửa sổ của skyhand |
+| `windows.py` | Cửa sổ nào đang được chọn; thu nhỏ cửa sổ của Skyhand |
 | `stop_button.py` | Nút STOP trên màn hình |
 | `language.py` | Hai ngôn ngữ và các từ dùng để duyệt |
 | `history.py`, `config.py` | Các tệp trên máy |

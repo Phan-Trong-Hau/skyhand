@@ -79,7 +79,7 @@ export function renderDocs(lang: Lang, name: string, release = RELEASE): string 
   <a href="#content" class="skip">${t.skip}</a>
   <header class="bar">
     <button type="button" class="menu-button" popovertarget="menu">${t.menu}</button>
-    <a href="${home}/" class="brand"><img src="${logo}" alt="" width="22" height="22" />skyhand</a>
+    <a href="${home}/" class="brand"><img src="${logo}" alt="" width="22" height="22" />Skyhand</a>
     <a href="${docs}/" class="docs-link">${t.docs}</a>
     <span class="version">${release ? `v${release}` : `v${VERSION} · ${t.unreleased}`}</span>
     <search hidden>

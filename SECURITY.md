@@ -1,13 +1,13 @@
 # Security
 
-skyhand controls the real mouse and keyboard and sends pictures of the screen to Google. It has no release yet, so there are no older
+Skyhand controls the real mouse and keyboard and sends pictures of the screen to Google. It has no release yet, so there are no older
 versions to fix: a fix goes into `main`.
 
 ## Report a problem
 
 Please do not describe the problem in public before it is fixed. If the repository's **Security** tab offers **Report a vulnerability**, use that.
 If it does not, open an [issue](https://github.com/Phan-Trong-Hau/skyhand/issues) that says only that you have found a security problem, without details, and
-ask for a private way to send them. Never include an API key, the link that skyhand prints, or your session history.
+ask for a private way to send them. Never include an API key, the link that Skyhand prints, or your session history.
 
 ## What counts
 

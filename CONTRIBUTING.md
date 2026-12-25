@@ -2,7 +2,7 @@
 
 Bug reports and pull requests are welcome in the [GitHub repository](https://github.com/Phan-Trong-Hau/skyhand). A report is
 most useful with the output of `skyhand --doctor` (or `make doctor` from source), your desktop, and what you did. Neither
-prints your API key. Do not post the link that skyhand prints, your `.env` file or your session history. For a security
+prints your API key. Do not post the link that Skyhand prints, your `.env` file or your session history. For a security
 problem, see [SECURITY.md](SECURITY.md).
 
 ## Set up
@@ -33,7 +33,7 @@ make package                                 # the .deb and the AppImage, in dis
 make package CHECK_FLAGS=--without-input     # where /dev/uinput is missing or not writable
 ```
 
-The last step runs the packaged server for a moment on port 8765, so quit skyhand first.
+The last step runs the packaged server for a moment on port 8765, so quit Skyhand first.
 
 ## Release
 

@@ -68,7 +68,7 @@ open:
 	@file="$${XDG_RUNTIME_DIR:?is not set}/skyhand/open.html"; \
 	tries=$$(($(OPEN_WAIT) * 5)); \
 	until test -s "$$file"; do \
-		test $$tries -gt 0 || { echo "the skyhand service is not running ($$file is missing)" >&2; exit 1; }; \
+		test $$tries -gt 0 || { echo "the Skyhand service is not running ($$file is missing)" >&2; exit 1; }; \
 		tries=$$((tries - 1)); sleep 0.2; \
 	done; \
 	xdg-open "$$file"

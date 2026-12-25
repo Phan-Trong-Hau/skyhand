@@ -44,12 +44,13 @@ Thông điệp nhị phân là giọng của Gemini: PCM, 24 kHz, mono, 16-bit. 
 | `transcript` | `who` (`user`, `model`), `text`, một mẩu lời nói; `typed` khi là cả một tin đã gõ |
 | `turn_complete`, `interrupted` | không có |
 | `acting` | `value`: một thao tác bắt đầu hoặc đã xong |
-| `action` | `id`, `name`, `args`, `result` (`{"ok": true}` hoặc `{"error": "…"}`) |
+| `action` | `id`, `name`, `args`, `result` (`{"ok": true}` hoặc `{"error": "…"}`); với `open_app` còn có `window` |
 | `confirm_request` | `id`, `name`, `args`, `code`, `voice`; có khi thêm `typed`, `typed_before`, `typed_edited`, `frame`, `jpeg` |
 | `confirm_voice` | `id`, `state`: `off` (chỉ còn duyệt được bằng nút) hoặc `repeat` |
 | `confirm_closed` | `id`, `allowed` |
 | `confirm_done` | `id`: đã hết thời gian chờ sau khi bấm Cho phép |
-| `armed` | `value`: điều khiển có đang bật không |
+| `armed` | `value`: điều khiển có đang bật không; `by` (`idle`, `suspend`) nếu một phiên tự kết thúc đã tắt nó |
+| `session_ended` | `reason` (`idle`, `suspend`), `minutes`: phiên đã [tự kết thúc](sessions.md#idle) |
 | `level` | `level` |
 | `mic_answer`, `speaker_answer` | `on`, `allowed` |
 | `text_refused` | `reason`: `busy` hoặc `echo` |

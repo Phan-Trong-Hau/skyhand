@@ -64,7 +64,7 @@ test.each<[string, string, (machine: Machine) => Partial<Machine>]>([
 test("a skyhand that runs is not a problem, another program on its port is", async () => {
   const running = await doctor({ ...machine, port: await listen(200) });
   expect(running.ok).toBe(true);
-  expect(running.lines.at(-1)).toBe("ok    port (skyhand is running)");
+  expect(running.lines.at(-1)).toBe("ok    port (Skyhand is running)");
   server!.close();
   const taken = await doctor({ ...machine, port: await listen(404) });
   expect(taken.lines.at(-1)).toMatch(/^FAIL {2}port: Port \d+ is in use/);

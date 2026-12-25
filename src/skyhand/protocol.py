@@ -101,8 +101,21 @@ def status(state: str, detail: str = "") -> dict:
     return {"type": "status", "state": state, "detail": detail}
 
 
-def armed(value: bool) -> dict:
-    return {"type": "armed", "value": value}
+def armed(value: bool, by: str = "") -> dict:
+    """Whether control is on. by, for the history, is "idle" or "suspend" if a session that
+    ends by itself has turned it off; left out if a stop word did.
+    """
+    event = {"type": "armed", "value": value}
+    return {**event, "by": by} if by else event
+
+
+def session_ended(reason: str, minutes: int) -> dict:
+    """The session is over by itself, and nothing more is sent to the model.
+
+    reason is "idle" (for so many minutes the user has said and typed nothing, and nothing was
+    done) or "suspend" (the computer was asleep).
+    """
+    return {"type": "session_ended", "reason": reason, "minutes": minutes}
 
 
 def mic_answer(on: bool, allowed: bool) -> dict:

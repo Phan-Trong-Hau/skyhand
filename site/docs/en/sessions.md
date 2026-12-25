@@ -8,14 +8,25 @@ was: sessions
 
 A session runs from **Start** to **End**. Closing the app's window also ends it and turns control off, but the app stays in the tray until you choose **Quit**.
 
-On COSMIC, skyhand's window minimises itself before it acts and comes back when it needs your approval. If you open it while control is on, actions wait until you go to another window, speak, send a message or turn control on again.
+On COSMIC, Skyhand's window minimises itself before it acts and comes back when it needs your approval. If you open it while control is on, actions wait until you go to another window, speak, send a message or turn control on again.
 
 A new session does not remember the last one.
 
+## A forgotten session ends by itself {#idle}
+
+After 5 minutes in which you say and type nothing and Skyhand does nothing, the session ends and control turns off, so your voice and screen no longer go to Google. The window says why. Only you can start a new session.
+
+- Choose another time in **Settings** while there is no session: 2, 5, 10 or 30 minutes, or never.
+- An action that is running, or waiting for your approval, is finished first.
+- Skyhand's own voice and its echo do not count as you. Other people or a television near the microphone do.
+- If the computer has been asleep, the session ends as soon as it wakes, whatever you have chosen.
+
+> Locking the screen does not end the session. Press **End** or **STOP** before you leave.
+
 ## History {#history}
 
-skyhand saves the text of each session: what you said and typed, the answers, the actions, your approvals, and what turned control on or off. It saves no sound or pictures.
+Skyhand saves the text of each session: what you said and typed, the answers, the actions, your approvals, and what turned control on or off. It saves no sound or pictures.
 
 The **History** button lists the 100 newest sessions. You can delete one or all of them while control is off.
 
-> Text that skyhand typed into other apps is in the history too, and the file is not encrypted: `~/.local/share/skyhand/history.db`.
+> Text that Skyhand typed into other apps is in the history too, and the file is not encrypted: `~/.local/share/skyhand/history.db`.

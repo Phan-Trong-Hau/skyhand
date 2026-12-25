@@ -240,3 +240,14 @@ def test_the_stand_in_for_the_desktop_starts_like_the_real_one():
     ).replace("sys.argv[0] or PATH", repr(str(ROOT / "packaging" / "sidecar.py")))
     done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+def test_the_entry_in_the_launcher_has_the_name_that_people_read(tmp_path):
+    with pytest.raises(check.Failed, match="missing"):
+        check._entry(tmp_path)
+    entry = tmp_path / check.DESKTOP
+    entry.write_text("[Desktop Entry]\nName=skyhand\nExec=/opt/skyhand/skyhand %U\n")
+    with pytest.raises(check.Failed, match="name Skyhand"):
+        check._entry(tmp_path)
+    entry.write_text("[Desktop Entry]\nName=Skyhand\nExec=/opt/skyhand/skyhand %U\n")
+    check._entry(tmp_path)

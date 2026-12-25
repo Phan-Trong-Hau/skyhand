@@ -106,7 +106,7 @@ test("an opened session shows its lines, actions and answers, all as plain text"
   expect(calls.at(-1)).toEqual(["GET", "/api/sessions/2", "t0k"]);
   const log = screen.getByRole("group", { name: "Content of the session" });
   expect(log.textContent).toMatch(
-    /You: <img.*gửi đi.*Allowed.*Type text.*U\+202E.*Stopped.*Not allowed.*skyhand: <b>Đã gửi<\/b>/s,
+    /You: <img.*gửi đi.*Allowed.*Type text.*U\+202E.*Stopped.*Not allowed.*Skyhand: <b>Đã gửi<\/b>/s,
   );
   expect(container.querySelector("img, b")).toBeNull();
   expect(log.textContent).toContain("Press keysdelete"); // not as JSON
@@ -282,7 +282,7 @@ test("damaged entries are left out, and odd arguments are shown, without a crash
 test("an unreachable server says so", async () => {
   vi.stubGlobal("fetch", vi.fn(async () => Promise.reject(new TypeError("offline"))));
   await show();
-  expect(screen.getByText(/Cannot reach skyhand/).closest("[role=status]")).toBeTruthy();
+  expect(screen.getByText(/Cannot reach Skyhand/).closest("[role=status]")).toBeTruthy();
 });
 
 test("a session that is gone says so", async () => {
@@ -332,7 +332,7 @@ test("what turned control on and off is said, whatever the file holds", async ()
   await open(0);
   const text = screen.getByRole("group", { name: "Content of the session" }).textContent!;
   expect(text).toMatch(/Control on: switch pressed/);
-  expect(text).toMatch(/Control off: Esc key.*while skyhand was working/);
+  expect(text).toMatch(/Control off: Esc key.*while Skyhand was working/);
   expect(text.match(/Control o/g)).toHaveLength(3);
 });
 

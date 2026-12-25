@@ -17,10 +17,12 @@ The model is not trusted: it reads the screen, and text on the screen can steer 
 | 15 actions without a sign of the user, 100 at Full. | `safety.py` |
 | Only the user raises the level: control off, and 2 seconds past the last action. | `live.py`, `server.py` |
 | The saved level is signed. An edited, damaged or half-missing file means Ask for everything. | `config.py` |
+| Only installed applications are opened, by name: no path, argument or shell. What was judged and shown is what runs. | `apps.py`, `live.py` |
 | An approved click runs only if the picture around the target is unchanged. | `frames.py` |
-| Keys never go to skyhand's own window (known on COSMIC only). | `windows.py` |
+| Keys never go to Skyhand's own window (known on COSMIC only). | `windows.py` |
 | No control with more than one monitor. | the page, and `server.py` when it captures |
-| No new API key during a session or for 2 seconds after it. | `server.py` |
+| No new API key and no new idle time during a session or for 2 seconds after it. | `server.py` |
+| A [forgotten session](sessions.md#idle) ends, and turns control off. | `live.py`, `_until_left_alone` |
 
 A new tool runs unasked until it is added to `_is_risky`.
 
@@ -44,8 +46,9 @@ The log has one line per event, without speech, typed text, keys or pictures.
 
 - **Prompt injection** is reduced, not ruled out.
 - **Harmless-looking keys** run unasked: a single letter can confirm something in a terminal or on a web page.
+- **An application says itself what kind it is.** An ordinary one from the system can still have powerful functions, such as a file manager that runs a file.
 - **You approve a click, not its result.** Space and Enter act on whatever has the focus.
-- **Clicks that are not asked for are checked less.** At When needed skyhand holds back once if something quite different now covers the target, but does not notice a button whose text has changed. At Full it checks only a place that its own window has just covered.
+- **Clicks that are not asked for are checked less.** At When needed Skyhand holds back once if something quite different now covers the target, but does not notice a button whose text has changed. At Full it checks only a place that its own window has just covered.
 - **The approval number is on the screen**, so the model knows it. It guards against accidents, not against a model that plays the phrase through the speakers.
 - **Voices are not recognised.** Anyone in the room can approve. What may be echo from the speakers does not reset the action limit, but echo that comes unusually late can.
 - **Other programs that run as you** are out of scope, and so is a command that you let the model run in a terminal. Either can edit the settings.

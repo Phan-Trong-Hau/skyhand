@@ -8,7 +8,7 @@ import logging
 import re
 import struct
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, NamedTuple
@@ -20,7 +20,8 @@ log = logging.getLogger(__name__)
 APP_ID = "io.github.phan_trong_hau.skyhand"  # desktopName in desktop/package.json
 # In a browser the page is one tab of a window, which bears the title of the active one.
 _BROWSERS = re.compile(r"brave|chrom|firefox|edge|vivaldi|opera|zen|librewolf", re.IGNORECASE)
-_PAGE = re.compile(r"skyhand( [-–—] [^-–—]*)?")
+# In lower case in a tab that still shows the page of an older version.
+_PAGE = re.compile(r"[Ss]kyhand( [-–—] [^-–—]*)?")
 
 _LIST = "ext_foreign_toplevel_list_v1"
 _INFO = "zcosmic_toplevel_info_v1"
@@ -54,7 +55,7 @@ class HasFocus(NotSent):
 
     def __init__(self):
         super().__init__(
-            "nothing was sent: skyhand's own window has the focus and no other window could be "
+            "nothing was sent: Skyhand's own window has the focus and no other window could be "
             "activated; ask the user to click into the window they mean"
         )
 
@@ -64,7 +65,7 @@ class UserIsThere(NotSent):
 
     def __init__(self):
         super().__init__(
-            "not done: the user is using skyhand's own window. Do not try again until they say or "
+            "not done: the user is using Skyhand's own window. Do not try again until they say or "
             "write something, or a [skyhand] note tells you that they have left it"
         )
 
@@ -85,7 +86,7 @@ class Moved(NotSent):
 
     def __init__(self):
         super().__init__(
-            "nothing was sent: skyhand's own window had the focus, and now the window named here "
+            "nothing was sent: Skyhand's own window had the focus, and now the window named here "
             "has it; look at this picture, and call again if that is where the keys should go"
         )
 
@@ -397,10 +398,28 @@ class Windows:
         ours = [w for w in await self._look() if w.is_ours]
         if not ours or ours[-1].is_active:
             return
-        if ours[-1].is_minimized:
-            self._ask(_RESTORE, ours[-1])
-        self._ask(_ACTIVATE, ours[-1])
-        await self._until(lambda: ours[-1].is_active)
+        await self._bring_up(ours[-1])
+
+    async def find(self, app_ids: Collection[str]) -> object | None:
+        """The window used last of those with such an app id, in lower case. Raises Unknown.
+
+        Never skyhand's own. None also where windows are not known.
+        """
+        fits = [w for w in await self._look() if not w.is_ours and w.app.casefold() in app_ids]
+        return fits[-1] if fits else None
+
+    async def activate(self, window: object) -> bool:
+        """Bring up a window that find() gave; whether it is the active one then."""
+        await self._bring_up(window)
+        with suppress(Unknown):
+            return await self.focus() is window
+        return False
+
+    async def _bring_up(self, window: _Toplevel) -> None:
+        if window.is_minimized:
+            self._ask(_RESTORE, window)
+        self._ask(_ACTIVATE, window)
+        await self._until(lambda: window.is_active)
 
     def _note_focus(self) -> None:
         wire = self._listener.wire

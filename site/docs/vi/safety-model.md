@@ -17,10 +17,12 @@ Model không được tin: nó đọc màn hình, và chữ trên màn hình có
 | 15 thao tác khi không có dấu hiệu của người dùng, 100 ở mức Toàn quyền. | `safety.py` |
 | Chỉ người dùng nâng mức: điều khiển tắt, và đã qua 2 giây từ thao tác cuối. | `live.py`, `server.py` |
 | Mức được lưu kèm chữ ký. Tệp bị sửa, hỏng hoặc thiếu một nửa thì thành Hỏi tất cả. | `config.py` |
+| Chỉ mở ứng dụng đã cài, theo tên: không đường dẫn, tham số hay shell. Thứ đã được xét và cho xem là thứ được chạy. | `apps.py`, `live.py` |
 | Cú bấm đã duyệt chỉ chạy nếu hình quanh đích không đổi. | `frames.py` |
-| Phím không bao giờ tới cửa sổ của chính skyhand (chỉ biết được trên COSMIC). | `windows.py` |
+| Phím không bao giờ tới cửa sổ của chính Skyhand (chỉ biết được trên COSMIC). | `windows.py` |
 | Không điều khiển khi có hơn một màn hình. | trang, và `server.py` khi nó chụp |
-| Không nhận khoá API mới trong phiên và 2 giây sau đó. | `server.py` |
+| Không nhận khoá API mới và thời gian bỏ quên mới trong phiên và 2 giây sau đó. | `server.py` |
+| [Phiên bị bỏ quên](sessions.md#idle) tự kết thúc và tắt điều khiển. | `live.py`, `_until_left_alone` |
 
 Một công cụ mới sẽ chạy mà không hỏi, cho tới khi được thêm vào `_is_risky`.
 
@@ -44,8 +46,9 @@ Log có một dòng cho mỗi sự kiện, không có lời nói, chữ đã gõ
 
 - **Prompt injection** được giảm, không loại trừ được.
 - **Phím trông vô hại** chạy mà không hỏi: một chữ cái có thể xác nhận điều gì đó trong terminal hay trên trang web.
+- **Ứng dụng tự khai mình thuộc loại nào.** Ứng dụng thông thường của hệ thống vẫn có thể có chức năng mạnh, như trình quản lý tệp chạy được một tệp.
 - **Bạn duyệt cú bấm, không duyệt kết quả.** Space và Enter tác động lên thứ đang được chọn.
-- **Cú bấm không phải hỏi thì được kiểm tra ít hơn.** Ở mức Cần thiết, skyhand dừng lại một lần nếu chỗ sắp bấm bị thứ khác hẳn che, nhưng không nhận ra nút đã đổi chữ. Ở mức Toàn quyền, nó chỉ kiểm tra chỗ vừa bị cửa sổ của chính nó che.
+- **Cú bấm không phải hỏi thì được kiểm tra ít hơn.** Ở mức Cần thiết, Skyhand dừng lại một lần nếu chỗ sắp bấm bị thứ khác hẳn che, nhưng không nhận ra nút đã đổi chữ. Ở mức Toàn quyền, nó chỉ kiểm tra chỗ vừa bị cửa sổ của chính nó che.
 - **Mã duyệt nằm trên màn hình**, nên model biết nó. Mã chống nhầm lẫn, không chống được model phát câu duyệt qua loa.
 - **Giọng nói không được nhận diện.** Ai trong phòng cũng duyệt được. Lời có thể là tiếng vọng từ loa thì không đặt lại giới hạn thao tác, nhưng tiếng vọng tới muộn bất thường thì có thể.
 - **Chương trình khác chạy dưới tài khoản của bạn** nằm ngoài phạm vi, và cả lệnh mà bạn để model chạy trong terminal. Cả hai đều sửa được cài đặt.

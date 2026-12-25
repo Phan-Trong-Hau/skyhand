@@ -62,7 +62,7 @@ jobs:
         working-directory: packages
       - run: >-
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag
-          --title "skyhand $GITHUB_REF_NAME" --notes-file NOTES.md
+          --title "Skyhand $GITHUB_REF_NAME" --notes-file NOTES.md
           ./*.deb ./*.AppImage SHA256SUMS
         working-directory: packages
         env:

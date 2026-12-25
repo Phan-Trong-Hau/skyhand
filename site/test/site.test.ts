@@ -264,6 +264,12 @@ it("uses the app's own words, and says where the key and the language are set", 
   }
 });
 
+it.each(pages)("names itself Skyhand on the %s %s page", (lang, name) => {
+  const html = renderPage(lang, name);
+  expect(all(html, /<title>([^<]*)</g)[0]).toContain("Skyhand");
+  expect(html).toContain("<span data-wordmark>Skyhand</span>");
+});
+
 it("gives commands that the repository has", () => {
   const { commands, deb, appImage } = downloads(RELEASE);
   const makefile = read("Makefile");

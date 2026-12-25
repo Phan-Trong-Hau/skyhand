@@ -8,7 +8,7 @@ type Args = Record<string, unknown>;
 type Label = keyof Text["actions"];
 
 /** The tools that need no more than their name. */
-const NAMED: Label[] = ["move", "drag", "type_text", "press_keys"];
+const NAMED: Label[] = ["move", "drag", "type_text", "press_keys", "open_app"];
 /** For one click and for two. */
 const CLICKS = new Map<unknown, [Label, Label]>([
   ["right", ["rightClick", "doubleRightClick"]],
@@ -30,6 +30,15 @@ const ERRORS = new Map<string, keyof Text["errors"]>([
     "changed",
   ],
   ["not clicked: no current picture of the screen, try again", "noFrame"],
+  [
+    "not opened: no installed application has that name; ask the user which one they mean",
+    "noApp",
+  ],
+  [
+    "not opened: several installed applications fit that name; ask the user which one they mean",
+    "manyApps",
+  ],
+  ["not opened: the application could not be started", "notStarted"],
   [LIMIT_ERROR, "limit"],
 ]);
 

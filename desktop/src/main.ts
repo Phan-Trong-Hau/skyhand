@@ -35,7 +35,7 @@ let quitting = false;
 function openWindow(options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
   const { webPreferences, ...rest } = options;
   return new BrowserWindow({
-    title: "skyhand",
+    title: "Skyhand",
     icon: join(LOGO, "skyhand-512.png"),
     ...rest,
     webPreferences: {
@@ -204,7 +204,7 @@ async function report(message: string): Promise<void> {
   if (quitting) return;
   const { response } = await dialog.showMessageBox({
     type: "error",
-    title: "skyhand",
+    title: "Skyhand",
     message,
     buttons: [text().retry, text().quit],
     defaultId: 0,
@@ -277,7 +277,7 @@ if (process.argv.includes("--stop")) {
 } else if (process.argv.includes("--doctor")) {
   const sandboxed = !(app.isPackaged && app.commandLine.hasSwitch("no-sandbox"));
   void doctor({ env: process.env, config: CONFIG, language: readLanguage(CONFIG), sandboxed }).then(({ lines, ok }) => {
-    console.log([`skyhand ${app.getVersion()}`, ...lines].join("\n"));
+    console.log([`Skyhand ${app.getVersion()}`, ...lines].join("\n"));
     app.exit(ok ? 0 : 1);
   });
 } else if (app.isPackaged && debugging.some((name) => app.commandLine.hasSwitch(name))) {
@@ -287,7 +287,7 @@ if (process.argv.includes("--stop")) {
   const message = text().noSandbox;
   console.error(message);
   void app.whenReady().then(() => {
-    dialog.showErrorBox("skyhand", message);
+    dialog.showErrorBox("Skyhand", message);
     app.exit(1);
   });
 } else {

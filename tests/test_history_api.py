@@ -497,6 +497,17 @@ def test_history_says_what_turned_control_on_and_off(rig, client):
     ]
 
 
+def test_history_says_when_a_session_ended_control_by_itself(rig, client):
+    ended = protocol.session_ended("idle", 5)
+    rig.outbound[:] = [say("user", "hi"), protocol.armed(False, "idle"), ended]
+    with ws(client) as sock:
+        sock.send_bytes(b"\x01go")
+        for _ in rig.outbound:
+            last = sock.receive_json()
+    assert last == {"type": "session_ended", "reason": "idle", "minutes": 5}
+    assert control(client) == [{"on": False, "by": "idle"}]
+
+
 def test_session_with_nothing_but_control_is_not_kept(rig, client):
     with ws(client) as sock:
         arm(sock)

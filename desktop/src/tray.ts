@@ -12,7 +12,7 @@ export interface TrayActions {
 /** The caller must keep the result, or the icon is garbage collected. */
 export function createTray(icon: string, actions: TrayActions, text: Text): Tray {
   const tray = new Tray(icon);
-  tray.setToolTip("skyhand");
+  tray.setToolTip("Skyhand");
   setTrayMenu(tray, actions, text);
   tray.on("click", actions.open);
   return tray;

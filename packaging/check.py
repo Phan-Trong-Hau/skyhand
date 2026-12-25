@@ -149,7 +149,7 @@ def smoke(server: Path, without_input: bool = False) -> None:
 
 def _serve(command: list) -> None:
     if _get("/healthz") is not None:
-        raise Failed(f"{URL} is already served: stop that skyhand first")
+        raise Failed(f"{URL} is already served: stop that Skyhand first")
     with tempfile.TemporaryDirectory(prefix="skyhand-smoke-") as home:
         cwd = Path(home) / "empty"
         cwd.mkdir()
@@ -206,6 +206,15 @@ def _same(packed: Path, source: str) -> None:
         raise Failed(f"{packed.name} is missing or is not packaging/{source}")
 
 
+def _entry(directory: Path) -> None:
+    """The launcher's entry has the name that people read, not that of the package."""
+    entry = directory / DESKTOP
+    if not entry.is_file():
+        raise Failed(f"{DESKTOP} is missing")
+    if "Name=Skyhand" not in entry.read_text().splitlines():
+        raise Failed(f"{DESKTOP} does not have the name Skyhand")
+
+
 def check_deb(deb: Path, out: Path) -> Path:
     """Unpack it, with its control files, and check what only a .deb has."""
     _run("dpkg-deb", "-R", deb, out)
@@ -219,8 +228,7 @@ def check_deb(deb: Path, out: Path) -> Path:
     for pattern in (r"^Depends:.*\bwl-clipboard\b", r"^License: MIT$"):
         if not re.search(pattern, control, re.MULTILINE):
             raise Failed(f"control does not match {pattern}")
-    if not (out / f"usr/share/applications/{DESKTOP}").is_file():
-        raise Failed(f"{DESKTOP} is missing")
+    _entry(out / "usr/share/applications")
     return out / "opt/skyhand"
 
 
@@ -228,8 +236,7 @@ def check_appimage(image: Path, out: Path) -> Path:
     out.mkdir()
     _run(image, "--appimage-extract", cwd=out)
     app = out / "squashfs-root"
-    if not (app / DESKTOP).is_file():
-        raise Failed(f"{DESKTOP} is missing")
+    _entry(app)
     return app
 
 

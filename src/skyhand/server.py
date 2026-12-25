@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import protocol
-from .config import ApiKey, Settings, read_level, save_level
+from .config import ApiKey, Idle, Settings, read_level, save_level
 from .frames import SIZE
 from .history import History, Recorder
 from .language import VOICES, Language
@@ -54,9 +54,9 @@ _POLICY_VIOLATION, _TOO_BIG, _INTERNAL_ERROR, _TRY_LATER = 1008, 1009, 1011, 101
 
 _PLACEHOLDERS = {
     "en": "<p>The web page is not built yet: run <code>npm run build</code> in "
-    "<code>web/</code>, then restart skyhand.</p>",
+    "<code>web/</code>, then restart Skyhand.</p>",
     "vi": "<p>Trang web chưa được dựng: hãy chạy <code>npm run build</code> trong "
-    "<code>web/</code>, rồi mở lại skyhand.</p>",
+    "<code>web/</code>, rồi mở lại Skyhand.</p>",
 }
 
 Emit = Callable[[dict | bytes], Awaitable[None]]
@@ -395,13 +395,17 @@ def _refuse_stranger(request: Request, origins: set[str], token: str) -> JSONRes
     return None
 
 
-def _parse_text(body: bytes, name: str) -> str | None:
-    """The text in a JSON object that holds only that."""
+def _parse_only(body: bytes, name: str) -> object:
+    """The value in a JSON object that holds only that."""
     try:
         message = json.loads(body) if len(body) <= _MAX_CONTROL else None
     except (ValueError, RecursionError):
         return None
-    value = message.get(name) if isinstance(message, dict) and len(message) == 1 else None
+    return message.get(name) if isinstance(message, dict) and len(message) == 1 else None
+
+
+def _parse_text(body: bytes, name: str) -> str | None:
+    value = _parse_only(body, name)
     return value if isinstance(value, str) else None
 
 
@@ -490,6 +494,7 @@ def create_app(
     make_stop_button: Callable[[Callable, Callable], StopButton] | None = None,
     api_key: ApiKey | None = None,
     language: Language | None = None,
+    idle: Idle | None = None,
 ) -> FastAPI:
     """With a settings_file, the permission level is taken from it and kept there.
 
@@ -502,6 +507,7 @@ def create_app(
         raise ValueError("the token must not be empty")
     api_key = api_key or ApiKey(settings.api_key)
     language = language or Language()
+    idle = idle or Idle()
     if settings_file:
         guard.level = read_level(settings_file)
 
@@ -623,7 +629,7 @@ def create_app(
             current.push(protocol.level(level))
         return _reply({"level": level, "saved": saved})
 
-    def key_locked() -> bool:
+    def locked() -> bool:
         """While there is a session, the model may type and click, also into this page."""
         return current is not None or guard.armed or time.monotonic() < quiet_from
 
@@ -631,7 +637,7 @@ def create_app(
     async def get_key(request: Request) -> JSONResponse:
         """Whether there is a key. The key itself never goes back to the page."""
         return _refuse_stranger(request, origins, token) or _reply(
-            {"set": bool(api_key.value), "locked": key_locked()}
+            {"set": bool(api_key.value), "locked": locked()}
         )
 
     @app.put("/api/key")
@@ -639,7 +645,7 @@ def create_app(
         if stranger := _refuse_stranger(request, origins, token):
             return stranger
         given = _parse_text(await request.body(), "key")
-        if key_locked():
+        if locked():
             return _reply({"ok": False}, 409)
         try:
             api_key.save(given or "")
@@ -649,6 +655,27 @@ def create_app(
             log.warning("API key not saved: %s", type(exc).__name__)
             return _reply({"ok": False}, 503)
         return _reply({"set": True})
+
+    @app.get("/api/idle")
+    async def get_idle(request: Request) -> JSONResponse:
+        return _refuse_stranger(request, origins, token) or _reply({"minutes": idle.value})
+
+    @app.put("/api/idle")
+    async def put_idle(request: Request) -> JSONResponse:
+        """After how many minutes a session ends by itself. Not for the model to choose."""
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        given = _parse_only(await request.body(), "minutes")
+        if locked():
+            return _reply({"ok": False}, 409)
+        try:
+            idle.save(given)
+        except ValueError:
+            return _reply({"ok": False}, 400)
+        except OSError as exc:
+            log.warning("idle time not saved: %s", type(exc).__name__)
+            return _reply({"ok": False}, 503)
+        return _reply({"minutes": idle.value})
 
     @app.get("/api/language")
     async def get_language(request: Request) -> JSONResponse:
@@ -714,7 +741,7 @@ def create_app(
         async def placeholder() -> HTMLResponse:
             return HTMLResponse(
                 f'<!doctype html><html lang="{language.value}"><meta charset=utf-8>'
-                f"<title>skyhand</title>{_PLACEHOLDERS[language.value]}"
+                f"<title>Skyhand</title>{_PLACEHOLDERS[language.value]}"
             )
 
     return app

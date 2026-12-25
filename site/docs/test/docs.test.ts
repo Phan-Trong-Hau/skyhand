@@ -150,7 +150,7 @@ it.each(langs)("leads the old anchors of the %s page to their new places", (lang
 describe("for agents", () => {
   it("lists every page in llms.txt, with links that lead to Markdown", () => {
     const index = llmsIndex();
-    expect(index).toMatch(/^# skyhand\n\n> /);
+    expect(index).toMatch(/^# Skyhand\n\n> /);
     const links = all(index, /^- \[[^\]]+\]\(([^)]+)\): .+$/gm);
     expect(links).toHaveLength(2 * names.length);
     for (const link of links) expect(text.has(link), link).toBe(true);
@@ -302,6 +302,8 @@ describe.each(langs)("the claims in %s", (lang) => {
     has("approval", find(live, /_PHRASE_GAP = ([\d.]+)/).replace(".", lang === "vi" ? "," : "\\."));
     has("stop", find("src/skyhand/safety.py", /max_actions: int = (\d+)/));
     has("stop", find("src/skyhand/safety.py", /_FULL_ACTIONS = (\d+)/));
+    has("sessions", find("src/skyhand/config.py", /DEFAULT_IDLE = (\d+)/));
+    for (const minutes of find("src/skyhand/config.py", /IDLE_MINUTES = \(([\d, ]+), 0\)/).split(", ")) has("sessions", minutes);
     has("voice", find(live, /_TYPING_BLOCK = (\d+)/));
     has("sessions", find("src/skyhand/history.py", /limit: int = (\d+)/));
     has("voice", Number(find("web/src/lib/protocol.ts", /MAX_TEXT = (\d+)/)).toLocaleString(lang).replace(".", "\\."));
@@ -311,4 +313,21 @@ describe.each(langs)("the claims in %s", (lang) => {
     expect(all(plain, /KEY_(\w+)/g).sort()).toEqual(["A", "C", "F", "L", "T", "TAB", "Y", "Z"]);
     expect(words("permissions")).toMatch(/A, C, F, L, T, Y, Z(,| or) Tab/);
   });
+});
+
+// Commands, packages and paths keep "skyhand"; so does whatever is in `code`.
+const COMMAND = /(?:--user (?:stop|enable --now|disable --now)|apt remove|cd|-u|uv run) skyhand/g;
+const LOWER = /.*(?<![\w/.\-@])skyhand(?![\w/\-]|\.\w).*/g;
+const misnamed = (source: string) => source.replace(/^ *```.*?^ *```/gms, "").replace(/`[^`\n]*`/g, "").replace(COMMAND, "").match(LOWER) ?? [];
+
+it("writes the name with a capital wherever people read it", () => {
+  expect(misnamed("Open skyhand.")).toHaveLength(1);
+  expect(misnamed("Run `skyhand --stop`, or see ~/.config/skyhand and skyhand-0.1.0.AppImage")).toEqual([]);
+  const files = ["README.md", "README.vi.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "web/index.html", "site/demo/index.html"];
+  const texts = ["web/src/lib/text/en.ts", "web/src/lib/text/vi.ts", "web/src/demo-text.ts", "desktop/src/text.ts", "site/src/copy.ts", "site/docs/words.ts"];
+  for (const file of [...files, ...texts]) expect(misnamed(read(file)), file).toEqual([]);
+  // The search index has the same words, without the marks of `code`.
+  for (const [path, source] of text) if (!path.endsWith(".json")) expect(misnamed(source), path).toEqual([]);
+  for (const [path, source] of html) expect(all(source, />([^<]*)<\/a>/g).filter((label) => label === "skyhand"), path).toEqual([]);
+  expect(read("desktop/electron-builder.yml")).toMatch(/^ {6}Name: Skyhand\b/m);
 });

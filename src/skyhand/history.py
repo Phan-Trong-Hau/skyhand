@@ -200,8 +200,8 @@ class Recorder:
                 if request := self._asked.pop(event["id"], None):
                     self._flush()
                     self._add("confirm", {**request, "allowed": event["allowed"]})
-            case "armed" if not event["value"]:  # the bridge says so only after a stop word
-                self.record_control(False, "word", False)
+            case "armed" if not event["value"]:  # by the bridge: a stop word, unless it says
+                self.record_control(False, event.get("by", "word"), False)
             case "action":
                 self._flush()
                 self._add("action", {key: event[key] for key in ("name", "args", "result")})

@@ -12,7 +12,7 @@ if (mode === "crash") {
   process.exit(3);
 }
 if (mode === "uinput") {
-  console.error("skyhand cannot open /dev/uinput. Allow your login session to use it:");
+  console.error("Skyhand cannot open /dev/uinput. Allow your login session to use it:");
   process.exit(1);
 }
 if (mode === "bind") {

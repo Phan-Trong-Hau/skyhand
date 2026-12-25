@@ -9,17 +9,17 @@ const vi = {
   nav: { label: "Các trang", language: "Ngôn ngữ", install: "Cài đặt", docs: "Tài liệu" },
   pages: {
     home: {
-      title: "skyhand: điều khiển máy tính Linux bằng lời nói",
-      description: "Ứng dụng mã nguồn mở cho Linux: bạn nói hoặc gõ, skyhand dùng chuột và bàn phím giúp bạn.",
+      title: "Skyhand: điều khiển máy tính Linux bằng lời nói",
+      description: "Ứng dụng mã nguồn mở cho Linux: bạn nói hoặc gõ, Skyhand dùng chuột và bàn phím giúp bạn.",
     },
     install: {
-      title: "Cài đặt · skyhand",
-      description: "Cài skyhand bằng gói .deb, AppImage hoặc từ mã nguồn, rồi chạy lần đầu.",
+      title: "Cài đặt · Skyhand",
+      description: "Cài Skyhand bằng gói .deb, AppImage hoặc từ mã nguồn, rồi chạy lần đầu.",
     },
   },
   hero: {
     title: ["Điều khiển", "máy tính bằng", "lời nói"],
-    text: "Bạn nói hoặc gõ việc cần làm. skyhand di chuột, bấm và gõ thay bạn.",
+    text: "Bạn nói hoặc gõ việc cần làm. Skyhand di chuột, bấm và gõ thay bạn.",
     install: "Cài đặt",
     github: "GitHub",
     heard: "Mở trình soạn thảo và gõ xin chào giúp mình.",
@@ -29,7 +29,7 @@ const vi = {
     steps: [
       ["Nói", "Nói việc cần làm, hoặc gõ."],
       ["Nhìn", "Gemini Live xem hình màn hình của bạn."],
-      ["Làm", "skyhand di chuột, bấm và gõ."],
+      ["Làm", "Skyhand di chuột, bấm và gõ."],
     ],
   },
   demo: {
@@ -39,12 +39,12 @@ const vi = {
     note: "Không có AI, không dùng micro và không gửi gì đi.",
     pick: "Chọn một việc",
     jobs: { write: "Gõ lời chào", search: "Tìm món phở", remove: "Xoá ghi chú cũ" },
-    frame: "Cửa sổ skyhand, bản mô phỏng",
+    frame: "Cửa sổ Skyhand, bản mô phỏng",
     stop: "Dừng ngay, nút trên màn hình giả",
     moments: {
-      ready: "Chọn một việc ở trên, hoặc gõ vào cửa sổ skyhand.",
-      arm: "Bật “Cho phép điều khiển” trong cửa sổ skyhand để nó làm tiếp.",
-      working: "skyhand đang làm. Bấm STOP lúc nào cũng được.",
+      ready: "Chọn một việc ở trên, hoặc gõ vào cửa sổ Skyhand.",
+      arm: "Bật “Cho phép điều khiển” trong cửa sổ Skyhand để nó làm tiếp.",
+      working: "Skyhand đang làm. Bấm STOP lúc nào cũng được.",
       approve: "Bước này phải hỏi trước. Chọn “Cho phép” hoặc “Từ chối”.",
       countdown: "Đã cho phép. Bạn còn 3 giây để đổi ý bằng STOP.",
       done: "Xong. Hãy thử việc khác, hoặc đổi mức quyền ở góc trên cửa sổ.",
@@ -58,7 +58,7 @@ const vi = {
       notes: "Màn hình giả: ứng dụng ghi chú đang mở.",
       browser: "Màn hình giả: trình duyệt đang mở.",
     },
-    alt: "Cửa sổ skyhand với dữ liệu mẫu: danh sách thao tác, quả cầu báo trạng thái, cuộc trò chuyện và nút STOP màu đỏ.",
+    alt: "Cửa sổ Skyhand với dữ liệu mẫu: danh sách thao tác, quả cầu báo trạng thái, cuộc trò chuyện và nút STOP màu đỏ.",
   },
   states: {
     title: "Quả cầu cho biết nó đang làm gì",
@@ -89,27 +89,27 @@ const vi = {
     },
     moreTitle: "Theo cách của bạn",
     more: [
-      ["Gõ thay vì nói", "Tắt micro và nhắn cho skyhand."],
+      ["Gõ thay vì nói", "Tắt micro và nhắn cho Skyhand."],
       ["Ngắt lời", "Nói chen vào là nó ngừng để nghe."],
       ["Chỉ xem", "Tắt điều khiển thì nó chỉ nhìn và trả lời."],
       ["Lịch sử", "Đọc lại lời đã nói và thao tác đã làm."],
     ],
   },
   safety: {
-    title: "Bạn chọn khi nào skyhand phải hỏi",
+    title: "Bạn chọn khi nào Skyhand phải hỏi",
     text: "Nó điều khiển chuột và bàn phím thật. Hãy ngồi trước máy khi bật điều khiển.",
-    alt: "Hộp hỏi duyệt của skyhand với dữ liệu mẫu: phím enter, câu cần nói “cho phép 7”, nút Từ chối và nút Cho phép.",
+    alt: "Hộp hỏi duyệt của Skyhand với dữ liệu mẫu: phím enter, câu cần nói “cho phép 7”, nút Từ chối và nút Cho phép.",
     points: [
       ["Duyệt bằng giọng nói hoặc nút", "Nói “cho phép” kèm mã số đang hiện, hoặc bấm nút. Sau 30 giây không trả lời là từ chối."],
-      ["Thấy trước chỗ sắp bấm", "Hộp hỏi đánh dấu đúng điểm sẽ bấm. Nếu chỗ đó đổi khác, skyhand không bấm."],
-      ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ skyhand, nói “dừng”, hoặc dùng phím tắt của riêng bạn."],
+      ["Thấy trước chỗ sắp bấm", "Hộp hỏi đánh dấu đúng điểm sẽ bấm. Nếu chỗ đó đổi khác, Skyhand không bấm."],
+      ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ Skyhand, nói “dừng”, hoặc dùng phím tắt của riêng bạn."],
       ["Không tự làm mãi", "Sau 15 thao tác, hoặc 100 ở mức Toàn quyền, nó chờ bạn nói, nhắn hoặc bấm Cho phép."],
     ],
     levels: {
       title: "Ba mức quyền",
       items: [
         ["Hỏi tất cả", "Hỏi trước cả mỗi cú bấm chuột."],
-        ["Cần thiết", "Mức mặc định. Tự bấm chuột, hỏi trước Enter, Delete và phần lớn phím tắt."],
+        ["Cần thiết", "Mức mặc định. Tự bấm chuột, hỏi trước Enter, Delete, phần lớn phím tắt và khi mở terminal."],
         ["Toàn quyền", "Không hỏi gì, kể cả khi xoá, gửi và thanh toán. Tự bật điều khiển khi bắt đầu phiên."],
       ],
       note: "Chỉ bạn nâng được mức, AI thì không.",
@@ -132,14 +132,14 @@ const vi = {
     out: {
       title: "Rời khỏi máy",
       items: ["Giọng nói khi micro bật", "Hình toàn màn hình, trong lúc có phiên", "Tin nhắn bạn gõ", "Trên COSMIC: tên và tiêu đề cửa sổ đang dùng, sau mỗi thao tác"],
-      note: "Hãy đóng trình quản lý mật khẩu, tệp bí mật và các cuộc trò chuyện riêng trước. Trên COSMIC, bấm “Bắt đầu” là skyhand xem màn hình ngay, không có hộp thoại.",
+      note: "Hãy đóng trình quản lý mật khẩu, tệp bí mật và các cuộc trò chuyện riêng trước. Trên COSMIC, bấm “Bắt đầu” là Skyhand xem màn hình ngay, không có hộp thoại.",
     },
     kept: {
       title: "Lưu trên máy bạn",
-      items: ["Chữ của các phiên cũ, gồm cả chữ skyhand đã gõ giúp bạn", "Khoá API Gemini của bạn"],
+      items: ["Chữ của các phiên cũ, gồm cả chữ Skyhand đã gõ giúp bạn", "Khoá API Gemini của bạn"],
       note: "Không lưu tiếng và hình. Lịch sử không được mã hoá, và chương trình khác của bạn đọc được.",
     },
-    alt: "Màn hình lịch sử của skyhand với dữ liệu mẫu: danh sách phiên cũ, lời nói, thao tác và nút xoá.",
+    alt: "Màn hình lịch sử của Skyhand với dữ liệu mẫu: danh sách phiên cũ, lời nói, thao tác và nút xoá.",
   },
   install: {
     title: "Cài đặt",
@@ -162,14 +162,14 @@ const vi = {
         hint: "Nên dùng cho Pop!_OS 24.04.",
         steps: [
           ["Cài gói", "Từ đó mọi chương trình trong phiên đăng nhập của bạn đều giả lập được chuột và bàn phím."],
-          ["Mở và kiểm tra", "Mở skyhand từ trình mở ứng dụng. Lệnh này cho biết còn thiếu gì, như khoá API."],
+          ["Mở và kiểm tra", "Mở Skyhand từ trình mở ứng dụng. Lệnh này cho biết còn thiếu gì, như khoá API."],
         ],
       },
       appImage: {
         name: "AppImage",
         hint: "Chạy được mà không cài gói. Không chạy trên Ubuntu 24.04 mặc định, vì hệ này chặn user namespace.",
         steps: [
-          ["Cho phép chạy rồi mở", "Nếu máy còn thiếu gì, skyhand hiện các lệnh cần chạy."],
+          ["Cho phép chạy rồi mở", "Nếu máy còn thiếu gì, Skyhand hiện các lệnh cần chạy."],
           ["Kiểm tra", "Lệnh này cho biết còn thiếu gì, như khoá API."],
         ],
       },
@@ -188,7 +188,7 @@ const vi = {
       key: ["Thêm khoá API", "Dán khoá vào Cài đặt.", "Tạo khoá ở Google AI Studio"],
       level: ["Chọn mức quyền", "Mặc định là Cần thiết. Cẩn thận nhất là Hỏi tất cả.", "So sánh các mức"],
       stop: ["Gán phím dừng khẩn cấp", "Trong cài đặt phím tắt của COSMIC, thêm một phím tắt chạy lệnh này."],
-      start: ["Bắt đầu một phiên", "Bấm “Bắt đầu” rồi nói hoặc gõ. Bật “Cho phép điều khiển” khi muốn skyhand thao tác.", "Trong trình duyệt, hãy chia sẻ toàn màn hình, nếu không skyhand sẽ bấm sai chỗ."],
+      start: ["Bắt đầu một phiên", "Bấm “Bắt đầu” rồi nói hoặc gõ. Bật “Cho phép điều khiển” khi muốn Skyhand thao tác.", "Trong trình duyệt, hãy chia sẻ toàn màn hình, nếu không Skyhand sẽ bấm sai chỗ."],
     },
     more: {
       title: "Tài liệu",
@@ -203,9 +203,9 @@ const vi = {
     items: [
       ["Mới thử trên một hệ", "Pop!_OS COSMIC với một màn hình. Có nhiều màn hình thì không bật điều khiển được."],
       ["Có thể bấm nhầm", "AI đoán vị trí từ hình ảnh, và có lúc hiểu sai ý bạn."],
-      ["Có thể bị chữ trên màn hình lừa", "Một trang web hay email có thể xúi AI làm việc bạn không yêu cầu. skyhand giảm được rủi ro này, không loại bỏ được."],
+      ["Có thể bị chữ trên màn hình lừa", "Một trang web hay email có thể xúi AI làm việc bạn không yêu cầu. Skyhand giảm được rủi ro này, không loại bỏ được."],
       ["Cần đeo tai nghe", "Tiếng vọng từ loa làm hỏng việc duyệt bằng giọng nói và có thể đặt lại giới hạn số thao tác."],
-      ["Ghi đè clipboard", "skyhand gõ chữ bằng cách dán."],
+      ["Ghi đè clipboard", "Skyhand gõ chữ bằng cách dán."],
       ["Có lúc nói “dừng” không có tác dụng", "Khi micro tắt hoặc đang kết nối lại, hãy dùng STOP, Esc hoặc phím tắt."],
       ["Chỉ có hai ngôn ngữ", "Tiếng Anh và tiếng Việt, đổi trong Cài đặt."],
       ["Không nối tiếp phiên cũ", "Phiên mới không nhớ phiên trước."],
@@ -221,17 +221,17 @@ const en: Copy = {
   nav: { label: "Pages", language: "Language", install: "Install", docs: "Docs" },
   pages: {
     home: {
-      title: "skyhand: control your Linux computer by voice",
-      description: "An open-source Linux app: you speak or type, and skyhand uses the mouse and keyboard for you.",
+      title: "Skyhand: control your Linux computer by voice",
+      description: "An open-source Linux app: you speak or type, and Skyhand uses the mouse and keyboard for you.",
     },
     install: {
-      title: "Install · skyhand",
-      description: "Install skyhand as a .deb, as an AppImage or from source, and run it for the first time.",
+      title: "Install · Skyhand",
+      description: "Install Skyhand as a .deb, as an AppImage or from source, and run it for the first time.",
     },
   },
   hero: {
     title: ["Control your", "computer with", "your voice"],
-    text: "Say or type what you need done. skyhand moves the mouse, clicks and types for you.",
+    text: "Say or type what you need done. Skyhand moves the mouse, clicks and types for you.",
     install: "Install",
     github: "GitHub",
     heard: "Open the text editor and type hello for me.",
@@ -241,7 +241,7 @@ const en: Copy = {
     steps: [
       ["Speak", "Say what you need, or type it."],
       ["Look", "Gemini Live looks at pictures of your screen."],
-      ["Act", "skyhand moves the mouse, clicks and types."],
+      ["Act", "Skyhand moves the mouse, clicks and types."],
     ],
   },
   demo: {
@@ -251,12 +251,12 @@ const en: Copy = {
     note: "No AI and no microphone, and it sends nothing.",
     pick: "Pick a task",
     jobs: { write: "Type a greeting", search: "Search for pho", remove: "Delete the old note" },
-    frame: "The skyhand window, simulated",
+    frame: "The Skyhand window, simulated",
     stop: "Stop at once, the button on the pretend screen",
     moments: {
-      ready: "Pick a task above, or type in the skyhand window.",
-      arm: "Turn on “Allow control” in the skyhand window and it will go on.",
-      working: "skyhand is working. You can press STOP at any time.",
+      ready: "Pick a task above, or type in the Skyhand window.",
+      arm: "Turn on “Allow control” in the Skyhand window and it will go on.",
+      working: "Skyhand is working. You can press STOP at any time.",
       approve: "It has to ask before this step. Choose “Allow” or “Deny”.",
       countdown: "Allowed. You have 3 seconds to change your mind with STOP.",
       done: "Done. Try another task, or change the permission level at the top of the window.",
@@ -270,7 +270,7 @@ const en: Copy = {
       notes: "Pretend screen: a notes app is open.",
       browser: "Pretend screen: a browser is open.",
     },
-    alt: "The skyhand window with sample data: a list of actions, the orb showing its state, the conversation and a red STOP button.",
+    alt: "The Skyhand window with sample data: a list of actions, the orb showing its state, the conversation and a red STOP button.",
   },
   states: {
     title: "The orb shows what it is doing",
@@ -308,20 +308,20 @@ const en: Copy = {
     ],
   },
   safety: {
-    title: "You choose when skyhand has to ask",
+    title: "You choose when Skyhand has to ask",
     text: "It controls your real mouse and keyboard. Stay at the computer while control is on.",
-    alt: "skyhand's approval dialog with sample data: the enter key, the phrase to say, “allow 7”, and the buttons Deny and Allow.",
+    alt: "Skyhand's approval dialog with sample data: the enter key, the phrase to say, “allow 7”, and the buttons Deny and Allow.",
     points: [
       ["Approve by voice or button", "Say “allow” and the number on screen, or press the button. No answer within 30 seconds means no."],
-      ["See the target first", "The dialog marks the exact point. If that spot changes, skyhand does not click."],
-      ["Stop at once", "Press STOP, hit Esc in the skyhand window, say “stop”, or use a shortcut of your own."],
+      ["See the target first", "The dialog marks the exact point. If that spot changes, Skyhand does not click."],
+      ["Stop at once", "Press STOP, hit Esc in the Skyhand window, say “stop”, or use a shortcut of your own."],
       ["No endless runs", "After 15 actions, or 100 at the Full level, it waits until you speak, write or press Allow."],
     ],
     levels: {
       title: "Three permission levels",
       items: [
         ["Ask for everything", "Asks before each click too."],
-        ["When needed", "The default. Clicks by itself; asks before Enter, Delete and most shortcuts."],
+        ["When needed", "The default. Clicks by itself; asks before Enter, Delete, most shortcuts and opening a terminal."],
         ["Full", "Asks for nothing, even to delete, send or pay. Turns control on by itself when a session starts."],
       ],
       note: "Only you can raise the level, not the AI.",
@@ -344,14 +344,14 @@ const en: Copy = {
     out: {
       title: "Leaves your computer",
       items: ["Your voice, while the microphone is on", "Pictures of the whole screen, during a session", "Messages you type", "On COSMIC: the name and title of the active window, after each action"],
-      note: "Close your password manager, secret files and private conversations first. On COSMIC, skyhand sees the screen as soon as you press “Start”, with no dialog.",
+      note: "Close your password manager, secret files and private conversations first. On COSMIC, Skyhand sees the screen as soon as you press “Start”, with no dialog.",
     },
     kept: {
       title: "Saved on your computer",
-      items: ["The text of past sessions, including what skyhand typed for you", "Your Gemini API key"],
+      items: ["The text of past sessions, including what Skyhand typed for you", "Your Gemini API key"],
       note: "No sound or pictures are saved. The history is not encrypted, and your other programs can read it.",
     },
-    alt: "skyhand's history screen with sample data: a list of past sessions, what was said and done, and delete buttons.",
+    alt: "Skyhand's history screen with sample data: a list of past sessions, what was said and done, and delete buttons.",
   },
   install: {
     title: "Install",
@@ -374,14 +374,14 @@ const en: Copy = {
         hint: "Recommended for Pop!_OS 24.04.",
         steps: [
           ["Install it", "From then on, every program in your login session can simulate the mouse and keyboard."],
-          ["Open and check", "Open skyhand from the app launcher. This command says what is still missing, such as the API key."],
+          ["Open and check", "Open Skyhand from the app launcher. This command says what is still missing, such as the API key."],
         ],
       },
       appImage: {
         name: "AppImage",
         hint: "Runs without installing a package. It does not run on Ubuntu 24.04 by default, which blocks user namespaces.",
         steps: [
-          ["Allow it to run, then open it", "If anything is missing, skyhand shows the commands to run."],
+          ["Allow it to run, then open it", "If anything is missing, Skyhand shows the commands to run."],
           ["Check", "This command says what is still missing, such as the API key."],
         ],
       },
@@ -400,7 +400,7 @@ const en: Copy = {
       key: ["Add an API key", "Paste the key in Settings.", "Create a key in Google AI Studio"],
       level: ["Choose the permission level", "The default is When needed. The most careful is Ask for everything.", "Compare the levels"],
       stop: ["Bind an emergency stop", "In COSMIC's keyboard shortcut settings, add a shortcut that runs this command."],
-      start: ["Start a session", "Press “Start”, then speak or type. Turn on “Allow control” when skyhand may act.", "In a browser, share your entire screen, or skyhand will click in the wrong places."],
+      start: ["Start a session", "Press “Start”, then speak or type. Turn on “Allow control” when Skyhand may act.", "In a browser, share your entire screen, or Skyhand will click in the wrong places."],
     },
     more: {
       title: "Documentation",
@@ -415,10 +415,10 @@ const en: Copy = {
     items: [
       ["Tried on one system only", "Pop!_OS COSMIC with one monitor. With more than one, control cannot be turned on."],
       ["It can aim at the wrong thing", "The AI judges positions from a picture, and sometimes misunderstands you."],
-      ["On-screen text can mislead it", "A web page or email can talk the AI into something you never asked for. skyhand reduces this risk but cannot remove it."],
+      ["On-screen text can mislead it", "A web page or email can talk the AI into something you never asked for. Skyhand reduces this risk but cannot remove it."],
       ["You need headphones", "Echo from the speakers interferes with voice approval and can reset the action limit."],
-      ["It overwrites the clipboard", "skyhand types by pasting."],
-      ["Saying “stop” does not always work", "While the microphone is off or skyhand is reconnecting, use STOP, Esc or your shortcut."],
+      ["It overwrites the clipboard", "Skyhand types by pasting."],
+      ["Saying “stop” does not always work", "While the microphone is off or Skyhand is reconnecting, use STOP, Esc or your shortcut."],
       ["Two languages only", "English and Vietnamese, chosen in Settings."],
       ["Sessions don't carry over", "A new session does not remember the last one."],
     ],
