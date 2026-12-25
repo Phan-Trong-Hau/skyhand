@@ -42,7 +42,7 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
               : "-mb-8 mt-auto size-[400px]",
         )}
       />
-      {idle && <OnboardingCard level={state.level} />}
+      {idle && <OnboardingCard level={state.level} served={state.served} />}
       {/* The live regions stay mounted, or their first message may go unread. */}
       <div
         role="status"
@@ -96,7 +96,7 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
 }
 
 function describe(
-  { phase, status, detail, armed, confirm, mic, speaker, sharing }: AppState,
+  { phase, status, detail, armed, confirm, mic, speaker, sharing, served }: AppState,
   mode: OrbMode,
 ): { title: string; text: string; detail?: string } {
   if (phase === "ended") {
@@ -114,7 +114,7 @@ function describe(
   }
   if (phase === "starting") {
     const ask = mic ? "Chọn toàn màn hình rồi cho phép dùng micro." : "Chọn toàn màn hình.";
-    const text = sharing ? "Sắp xong rồi." : ask;
+    const text = sharing || served ? "Sắp xong rồi." : ask;
     return { title: "Đang bắt đầu…", text };
   }
   if (status === "error") {

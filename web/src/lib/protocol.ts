@@ -30,6 +30,8 @@ export type ServerEvent =
       typed_edited?: boolean;
       /** Which of the frames sent on this connection shows the target, from 1; for a click or drag. */
       frame?: number;
+      /** That picture itself, in base64, when the server captures the screen. */
+      jpeg?: string;
     }
   /** "off": only the button can approve now; "repeat": the phrase was ignored, as the model was audible. */
   | { type: "confirm_voice"; id: string; state: "off" | "repeat" }
@@ -43,6 +45,8 @@ export type ServerEvent =
   | { type: "speaker_answer"; on: boolean; allowed: boolean }
   /** The permission level that now holds. */
   | { type: "level"; level: Level }
+  /** Whether the server gets pictures of the screen; many: of more than one, so no control. */
+  | { type: "screen"; watching: boolean; many: boolean }
   /** "history": this session is no longer being saved. */
   | { type: "warning"; code: "history" };
 
@@ -68,6 +72,8 @@ export const AUDIO_TAG = 1;
 export const FRAME_TAG = 2;
 /** The small copy of the frame that follows at once. */
 export const OVERVIEW_TAG = 3;
+/** Alone: asks the server for a picture, where it captures the screen. */
+export const LOOK_TAG = 4;
 
 type Fields = Record<string, unknown>;
 
@@ -102,13 +108,15 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
       (pieces) => pieces === undefined || (Array.isArray(pieces) && pieces.every(isString)),
     ) &&
     (e.typed_edited === undefined || typeof e.typed_edited === "boolean") &&
-    (e.frame === undefined || typeof e.frame === "number"),
+    (e.frame === undefined || typeof e.frame === "number") &&
+    (e.jpeg === undefined || isString(e.jpeg)),
   confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
   confirm_done: (e) => isString(e.id),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
   text_refused: (e) => e.reason === "busy" || e.reason === "echo",
   mic_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
   speaker_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
+  screen: (e) => typeof e.watching === "boolean" && typeof e.many === "boolean",
   level: (e) => isLevel(e.level),
   warning: (e) => e.code === "history",
 };

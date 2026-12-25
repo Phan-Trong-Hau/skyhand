@@ -47,6 +47,10 @@ export interface AppState {
   level: Level | null;
   /** Whether the screen is still captured, also between sessions. */
   sharing: boolean;
+  /** Whether the server captures the screen, so that the page need not ask for it. */
+  served: boolean;
+  /** Whether it is getting pictures right now. */
+  watching: boolean;
   lines: Line[];
   /** How many older lines have been let go; numbers the rest. */
   dropped: number;
@@ -98,6 +102,7 @@ export type LocalEvent =
   | { type: "mic"; on: boolean; problem?: string }
   | { type: "speaker"; on: boolean; problem?: string }
   | { type: "sharing"; on: boolean }
+  | { type: "served"; on: boolean }
   | { type: "level_problem"; problem: string | null }
   | { type: "sending"; text: string }
   | { type: "not_sent"; reason: string };
@@ -117,6 +122,8 @@ export const initialState: AppState = {
   armed: false,
   level: null,
   sharing: false,
+  served: false,
+  watching: false,
   lines: [],
   dropped: 0,
   actions: [],
@@ -135,8 +142,8 @@ export const initialState: AppState = {
 };
 
 export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState {
-  const { confirm, speaker, typed, level, sharing } = state;
-  const kept = { speaker, level, sharing }; // from one session to the next
+  const { confirm, speaker, typed, level, sharing, served } = state;
+  const kept = { speaker, level, sharing, served }; // from one session to the next
   switch (ev.type) {
     case "starting":
       return { ...initialState, phase: "starting", mic: ev.mic ?? true, ...kept };
@@ -157,6 +164,10 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return { ...state, levelProblem: ev.problem ? { text: ev.problem } : null };
     case "sharing":
       return { ...state, sharing: ev.on };
+    case "served":
+      return { ...state, served: ev.on };
+    case "screen":
+      return { ...state, watching: ev.watching };
     case "speaker":
       return { ...state, speaker: ev.on, speakerProblem: ev.problem ? { text: ev.problem } : null };
     case "sending":
@@ -173,6 +184,7 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
         phase: "ended",
         detail: ev.detail,
         armed: false,
+        watching: false,
         typed: settle(typed, "refused"),
         confirm: null,
       };

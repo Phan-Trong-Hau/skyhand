@@ -1,5 +1,21 @@
 /** Screen capture rules and JPEG frames. */
 
+import { takeToken } from "./token";
+
+/** Whether the server can capture the screen, which asks nobody. Null if it did not say. */
+export async function readServed(): Promise<boolean | null> {
+  try {
+    const response = await fetch("/api/screen", {
+      headers: { "X-Skyhand-Token": takeToken() },
+      cache: "no-store",
+    });
+    const { server } = await response.json();
+    return typeof server === "boolean" ? server : null;
+  } catch {
+    return null;
+  }
+}
+
 export function checkSurface(settings: MediaTrackSettings): "ok" | "unknown" | "rejected" {
   // Clicks are mapped onto the whole monitor, so a window or tab would be wrong.
   if (settings.displaySurface === undefined) return "unknown";

@@ -1,6 +1,6 @@
 /** One browser session: capture, the socket to skyhand, and playback. */
 
-import { checkSurface, frameSize, manyMonitors, onMonitorChange } from "./capture";
+import { checkSurface, frameSize, manyMonitors, onMonitorChange, readServed } from "./capture";
 import { createEncoder, type EncodedFrame, type FrameEncoder } from "./jpeg";
 import { type Level, readLevel, writeLevel } from "./level";
 import { floatTo16k, rms } from "./pcm";
@@ -10,6 +10,7 @@ import {
   type ClientMessage,
   FRAME_TAG,
   frame,
+  LOOK_TAG,
   messageText,
   OVERVIEW_TAG,
   parseEvent,
@@ -50,10 +51,11 @@ const CHECK_MONITOR =
   "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.";
 
 /**
- * Whether to go on capturing the screen between sessions. In the app every capture
- * starts with a question from the desktop; a browser tab shows its own bar meanwhile.
+ * In the app the server captures the screen, if the desktop lets it. Otherwise the page
+ * does, and goes on between sessions, as every capture starts with a question from the
+ * desktop; a browser tab shows its own bar meanwhile.
  */
-const inApp = () => /\bElectron\//.test(navigator.userAgent);
+const isApp = () => /\bElectron\//.test(navigator.userAgent);
 
 /** A captured screen. The video plays on between sessions, so its picture is never old. */
 interface Shared {
@@ -77,6 +79,8 @@ class Run {
   worklet: AudioWorkletNode | null = null;
   mic: MediaStream | null = null;
   source: MediaStreamAudioSourceNode | null = null; // of the microphone
+  served = false; // the server captures the screen
+  many = false; // and says that there is more than one
   stops: number | null = null; // the server's count when the user pressed Start
   armedOnce = false; // control was turned on by itself, or may no longer be
   asking: symbol | null = null; // the request for a microphone still open
@@ -152,7 +156,7 @@ export class SkyhandClient {
 
   constructor(
     private readonly encoderFactory: () => FrameEncoder = createEncoder,
-    private readonly keepsScreen: () => boolean = inApp,
+    private readonly inApp: () => boolean = isApp,
   ) {}
 
   subscribe = (listener: () => void): (() => void) => {
@@ -193,6 +197,13 @@ export class SkyhandClient {
     if (answer) this.apply({ type: "level", level: answer.level });
   };
 
+  /** Learn whether the server captures the screen. A browser asks for it itself. */
+  loadServed = async (): Promise<boolean | null> => {
+    const served = this.inApp() ? await readServed() : false;
+    if (served !== null) this.apply({ type: "served", on: served });
+    return served;
+  };
+
   /** Ask for a level. The server judges whether it was the user who raised it. */
   setLevel = async (wanted: Level): Promise<void> => {
     const { level, problem } = await writeLevel(wanted);
@@ -213,13 +224,13 @@ export class SkyhandClient {
 
   private turnOn(message: ClientMessage): void {
     if (!this.run?.accepted || this.snapshot.state.armed) return;
-    const refused = manyMonitors();
+    const refused = manyMonitors() || this.run.many;
     this.apply({ type: "arm_checked", problem: refused ? MANY_MONITORS : null });
     if (!refused) this.run.send(message);
   }
 
   private monitorsChanged(): void {
-    if (!manyMonitors()) return;
+    if (!manyMonitors() && !this.run?.many) return;
     if (this.snapshot.state.armed) this.apply({ type: "arm_checked", problem: MANY_MONITORS });
     this.stop("monitor"); // in any case: an arm may be on its way
   }
@@ -306,10 +317,15 @@ export class SkyhandClient {
 
     // Any STOP from here on, even before there is a connection, keeps control off.
     const begun = readLevel();
+    const served = this.inApp() ? await this.loadServed() : false;
+    if (run.dead) return;
+    // Not by the page instead: that would ask, where the user was told that nothing does.
+    if (served === null) return this.fail(run, `Không kết nối được. ${REOPEN}`);
+    run.served = served;
+    if (served) this.unshare();
     // Before the microphone: the screen picker needs the gesture too.
-    const shared = await this.share(run);
-    if (!shared) return;
-    const { stream: screen, track, video } = shared;
+    const shared = served ? null : await this.share(run);
+    if (!served && !shared) return;
 
     run.defer(onMonitorChange(() => this.monitorsChanged()));
 
@@ -339,7 +355,8 @@ export class SkyhandClient {
         }
         run.socket!.send(frame(AUDIO_TAG, floatTo16k(data, audio.sampleRate).buffer));
       }
-      this.sendFrame(run, video, track, encoder);
+      if (shared) this.sendFrame(run, shared, encoder);
+      else if (this.frameIsDue(run)) run.socket!.send(frame(LOOK_TAG, new ArrayBuffer(0)));
     };
     run.defer(() => {
       worklet.port.onmessage = null;
@@ -350,7 +367,7 @@ export class SkyhandClient {
     run.stops = (await begun)?.stops ?? null;
     await this.loadLevel(); // another page may have changed it
     if (run.dead) return;
-    this.snapshot = { ...this.snapshot, screen };
+    this.snapshot = { ...this.snapshot, screen: shared?.stream ?? null };
     this.notify();
     this.connect(run, token, 0);
   }
@@ -426,18 +443,18 @@ export class SkyhandClient {
     run.source.connect(run.worklet);
   }
 
-  // One at a time, and that matters: the server knows a frame was grabbed after
-  // an action only because the one before it arrived after that action.
-  private sendFrame(
-    run: Run,
-    video: HTMLVideoElement,
-    track: MediaStreamTrack,
-    encoder: FrameEncoder,
-  ): void {
+  private frameIsDue(run: Run): boolean {
     const now = performance.now();
     const interval = this.snapshot.state.armed ? ARMED_FRAME_MS : FRAME_MS;
-    if (run.encoding || now - run.lastFrame < interval || !video.videoWidth) return;
+    if (now - run.lastFrame < interval) return false;
     run.lastFrame = now;
+    return true;
+  }
+
+  // One at a time, and that matters: the server knows a frame was grabbed after
+  // an action only because the one before it arrived after that action.
+  private sendFrame(run: Run, { video, track }: Shared, encoder: FrameEncoder): void {
+    if (run.encoding || !video.videoWidth || !this.frameIsDue(run)) return;
     // Stalled: the video would go on giving its last picture as if it were new.
     if (track.muted) return this.countFrame(run, false);
     run.encoding = true;
@@ -466,7 +483,8 @@ export class SkyhandClient {
   }
 
   private connect(run: Run, token: string, attempt: number): void {
-    const socket = new WebSocket(`ws://${location.host}/ws?token=${encodeURIComponent(token)}`);
+    const query = `token=${encodeURIComponent(token)}${run.served ? "&screen=server" : ""}`;
+    const socket = new WebSocket(`ws://${location.host}/ws?${query}`);
     socket.binaryType = "arraybuffer";
     run.socket = socket;
     run.sent = 0;
@@ -496,6 +514,11 @@ export class SkyhandClient {
   private receive(run: Run, event: ServerEvent): void {
     if (event.type === "mic_answer") return this.changeMic(run, event.on, event.allowed);
     if (event.type === "speaker_answer") return this.changeSpeaker(event.on, event.allowed);
+    if (event.type === "screen") return this.screenSeen(run, event);
+    if (event.type === "confirm_request" && event.jpeg !== undefined) {
+      const { jpeg, ...request } = event;
+      return this.apply({ ...request, picture: decodeJpeg(jpeg) });
+    }
     if (event.type === "confirm_request" && event.frame !== undefined) {
       const jpeg = run.frames.get(event.frame);
       return this.apply({ ...event, picture: jpeg ? new Blob([jpeg], { type: "image/jpeg" }) : null });
@@ -511,6 +534,14 @@ export class SkyhandClient {
     }
     // The server has given up on the model, so stop capturing for it.
     if (event.type === "status" && event.state === "error") this.finish(run, event.detail);
+  }
+
+  private screenSeen(run: Run, event: Extract<ServerEvent, { type: "screen" }>): void {
+    run.many = event.many;
+    this.apply(event);
+    if (!event.watching) this.apply({ type: "warning", warning: NO_FRAMES });
+    else if (this.snapshot.state.warning === NO_FRAMES) this.apply({ type: "warning", warning: null });
+    this.monitorsChanged();
   }
 
   private finish(run: Run, detail: string): void {
@@ -529,7 +560,7 @@ export class SkyhandClient {
     this.run = null;
     this.snapshot = { ...this.snapshot, screen: null };
     run.dispose();
-    if (!this.keepsScreen()) this.unshare();
+    if (!this.inApp()) this.unshare();
   }
 
   private apply(event: ServerEvent | LocalEvent): void {
@@ -539,6 +570,16 @@ export class SkyhandClient {
 
   private notify(): void {
     this.listeners.forEach((listener) => listener());
+  }
+}
+
+/** Null if it is damaged: the sheet then says that there is no picture. */
+function decodeJpeg(text: string): Blob | null {
+  try {
+    const bytes = Uint8Array.from(atob(text), (char) => char.charCodeAt(0));
+    return new Blob([bytes], { type: "image/jpeg" });
+  } catch {
+    return null;
   }
 }
 

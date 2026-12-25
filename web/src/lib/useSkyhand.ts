@@ -8,9 +8,10 @@ export function useSkyhand() {
   const { state, screen } = useSyncExternalStore(client.subscribe, client.getSnapshot);
   useEffect(() => {
     // A new link pasted into this tab only changes the hash.
-    const onHash = () => {
-      takeToken();
+    const load = () => {
+      if (!takeToken()) return;
       void client.loadLevel();
+      void client.loadServed();
     };
     // From the desktop app, which destroys the window unless they are taken.
     const take = (act: () => void) => (event: Event) => {
@@ -18,12 +19,12 @@ export function useSkyhand() {
       event.preventDefault();
     };
     const [onEnd, onUnshare] = [take(client.end), take(client.stopSharing)];
-    addEventListener("hashchange", onHash);
+    addEventListener("hashchange", load);
     addEventListener("skyhand:end", onEnd);
     addEventListener("skyhand:unshare", onUnshare);
-    if (takeToken()) void client.loadLevel(); // in the app it comes later, in the hash
+    load(); // in the app it comes later, in the hash
     return () => {
-      removeEventListener("hashchange", onHash);
+      removeEventListener("hashchange", load);
       removeEventListener("skyhand:end", onEnd);
       removeEventListener("skyhand:unshare", onUnshare);
       client.stopSharing();

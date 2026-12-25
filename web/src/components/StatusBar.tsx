@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { History, MousePointer2, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
+import { Eye, History, MousePointer2, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
 import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 import { levelOf } from "../lib/level";
@@ -36,8 +36,14 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
       </div>
       <div
         role="status"
-        className="max-md:order-last max-md:col-span-2 max-md:justify-self-center"
+        className="flex flex-wrap justify-center gap-x-2 max-md:order-last max-md:col-span-2 max-md:justify-self-center"
       >
+        {state.watching && (
+          <span className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-well px-3 text-[13px] font-medium text-ink max-md:mt-2">
+            <Eye className="size-3.5" aria-hidden />
+            Đang xem màn hình
+          </span>
+        )}
         {state.armed && (
           <m.span
             initial={{ opacity: 0, scale: 0.9 }}

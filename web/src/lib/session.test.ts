@@ -102,6 +102,7 @@ let encoder: {
 let level: { status: number; body: object };
 let asked: { method: string; body?: string; token: string }[];
 let inApp: boolean;
+let served: boolean | null; // whether the server captures the screen; null: no answer
 let video: { srcObject: unknown; videoWidth: number; videoHeight: number };
 
 beforeEach(() => {
@@ -112,10 +113,16 @@ beforeEach(() => {
   mic = new FakeTrack();
   now = 10_000;
   inApp = false;
+  served = false;
   level = { status: 200, body: { level: "needed", stops: 4 } };
   asked = [];
-  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     const token = (init.headers as Record<string, string>)["X-Skyhand-Token"]!;
+    if (url === "/api/screen") {
+      expect(token).toBe("tok");
+      if (served === null) throw new TypeError("no answer");
+      return { ok: true, json: async () => ({ server: served }) };
+    }
     asked.push({ method: init.method!, body: init.body as string | undefined, token });
     return { status: level.status, json: async () => level.body };
   });
@@ -1044,6 +1051,116 @@ describe("the screen in the desktop app", () => {
     await client.start();
     expect(screen.stops).toBe(1);
     expect(state(client)).toMatchObject({ phase: "idle", sharing: false });
+  });
+});
+
+describe("a screen that the server captures", () => {
+  const seen = { type: "screen", watching: true, many: false };
+  beforeEach(() => {
+    inApp = served = true;
+  });
+
+  it("is never asked for, and leaves the pictures to the server", async () => {
+    const client = await live();
+    expect(socket().url).toBe("ws://127.0.0.1:8765/ws?token=tok&screen=server");
+    for (let i = 0; i < 60; i++) await chunk();
+    expect(devices.getDisplayMedia).not.toHaveBeenCalled();
+    expect(encoder.encode).not.toHaveBeenCalled();
+    expect([socket().tagged(2), socket().tagged(3)]).toEqual([[], []]);
+    expect(client.getSnapshot().screen).toBeNull();
+    client.end();
+    expect(state(client).sharing).toBe(false);
+    await client.start();
+    expect(devices.getDisplayMedia).not.toHaveBeenCalled();
+  });
+
+  it("is asked to look as often as frames were sent", async () => {
+    const client = await live();
+    for (let i = 0; i < 100; i++) await chunk();
+    expect(socket().tagged(4)).toHaveLength(4);
+    expect((socket().tagged(4)[0] as ArrayBuffer).byteLength).toBe(1);
+    socket().receive({ type: "armed", value: true });
+    for (let i = 0; i < 75; i++) await chunk();
+    expect(socket().tagged(4)).toHaveLength(4 + 25);
+    const first = socket();
+    client.end();
+    const sent = first.sent.length;
+    await chunk(2000);
+    expect(first.sent).toHaveLength(sent);
+  });
+
+  it("asks for nothing while the connection is backed up", async () => {
+    await live();
+    socket().bufferedAmount = 1 << 20;
+    await chunk(2000);
+    expect(socket().tagged(4)).toHaveLength(0);
+  });
+
+  it("is said to be watched only while it is", async () => {
+    const client = await live();
+    expect(state(client)).toMatchObject({ served: true, watching: false });
+    socket().receive(seen);
+    expect(state(client).watching).toBe(true);
+    socket().receive({ ...seen, watching: false });
+    expect(state(client).watching).toBe(false);
+    expect(state(client).warning).toContain("Không gửi được hình");
+    socket().receive(seen);
+    expect(state(client)).toMatchObject({ watching: true, warning: null });
+    client.end();
+    expect(state(client).watching).toBe(false);
+  });
+
+  it("shows the picture that comes with a request", async () => {
+    const client = await live();
+    const request = { type: "confirm_request", id: "c", name: "click", args: {}, code: "2", voice: true };
+    socket().receive({ ...request, jpeg: btoa("\xff\xd8\xff") });
+    const { picture } = state(client).confirm!;
+    expect([...new Uint8Array(await picture!.arrayBuffer())]).toEqual([255, 216, 255]);
+    socket().receive({ ...request, jpeg: "%" });
+    expect(state(client).confirm!.picture).toBeNull();
+  });
+
+  it("allows no control with a second monitor, even if only the server sees it", async () => {
+    const client = await live();
+    client.arm();
+    socket().receive({ type: "armed", value: true });
+    socket().receive({ ...seen, many: true });
+    expect(state(client).armed).toBe(false);
+    expect(state(client).armProblem?.text).toMatch(/một màn hình/);
+    const sent = socket().texts.length;
+    client.arm();
+    expect(socket().texts).toHaveLength(sent);
+    socket().receive(seen);
+    client.arm();
+    expect(socket().texts.at(-1)).toEqual({ type: "arm" });
+  });
+
+  it("is not asked for either when the server does not say", async () => {
+    served = null;
+    const client = make();
+    await client.start();
+    expect(devices.getDisplayMedia).not.toHaveBeenCalled();
+    expect(state(client)).toMatchObject({ phase: "idle", failures: 1 });
+    expect(state(client).warning).toContain("Không kết nối được");
+    expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
+  });
+
+  it("is captured by the page in a browser", async () => {
+    inApp = false;
+    await live();
+    expect(devices.getDisplayMedia).toHaveBeenCalledOnce();
+    expect(socket().url).not.toContain("screen=");
+  });
+
+  it("is not shared by the page any more once the server can", async () => {
+    served = false;
+    const client = await live();
+    client.end();
+    expect(state(client).sharing).toBe(true);
+    served = true;
+    await client.start();
+    expect(state(client).sharing).toBe(false);
+    expect(screen.stops).toBe(1);
   });
 });
 

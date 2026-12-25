@@ -26,9 +26,15 @@ const STEPS: { icon: typeof Mic; title: string; text: ReactNode }[] = [
   },
 ];
 
+const SERVED = {
+  title: "Để skyhand xem màn hình",
+  text: "Trong lúc có phiên, hình toàn màn hình được gửi tới Google. skyhand không hỏi lại mỗi lần.",
+};
+
 const FULL = "Ở mức Toàn quyền, điều khiển tự bật và skyhand không hỏi. Đổi mức ở góc trên bên phải.";
 
-export function OnboardingCard({ level }: { level: Level | null }) {
+export function OnboardingCard({ level, served }: { level: Level | null; served: boolean }) {
+  const steps = STEPS.map((step) => (served && step.icon === Monitor ? { ...step, ...SERVED } : step));
   return (
     <m.div
       initial={{ opacity: 0, y: 16, scale: 0.98 }}
@@ -38,7 +44,7 @@ export function OnboardingCard({ level }: { level: Level | null }) {
       <h1 className="title-1 text-center font-semibold text-ink">Nói hoặc gõ để điều khiển máy tính</h1>
       <div className="glass mt-6 rounded-[22px] p-2">
         <ol>
-          {STEPS.map(({ icon: Icon, title, text }, i) => (
+          {steps.map(({ icon: Icon, title, text }, i) => (
             <li key={title} className="relative flex items-center gap-3.5 px-3 py-3">
               {i > 0 && <span className="absolute left-[60px] right-3 top-0 h-hair bg-hairline" />}
               <span className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-primary text-primary-on">

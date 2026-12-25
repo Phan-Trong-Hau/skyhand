@@ -117,6 +117,25 @@ test("idle shows the three steps and the free-tier data warning", () => {
   expect(session.start).toHaveBeenCalledOnce();
 });
 
+test("where the server captures the screen, the start says that nobody will ask", () => {
+  show({ ...initialState, served: true });
+  expect(screen.queryByText(/Chọn/)).toBeNull();
+  expect(screen.getByText(/không hỏi lại/).textContent).toMatch(/Google/);
+});
+
+test("says that skyhand is watching the screen, for as long as it is", () => {
+  const view = show({ served: true });
+  const pill = () => screen.queryByText("Đang xem màn hình");
+  expect(pill()).toBeNull();
+  view.update({ served: true, watching: true });
+  expect(pill()!.closest("[role=status]")).toBeTruthy();
+  view.update({ served: true, watching: true, armed: true });
+  expect(pill()).toBeTruthy();
+  expect(screen.getByText("Đang cho phép điều khiển")).toBeTruthy();
+  view.update({ served: true, phase: "starting", status: null });
+  expect(screen.getByRole("region", { name: "Trạng thái" }).textContent).not.toContain("Chọn");
+});
+
 test("a live session can be ended, one that is starting cancelled", () => {
   const view = show({});
   fireEvent.click(button(/^Kết thúc/));
