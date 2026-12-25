@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useDraft } from "../lib/draft";
-import { type Action, type AppState, initialState } from "../lib/store";
+import { type AppState, initialState } from "../lib/store";
 import type { Session } from "../lib/useSkyhand";
 import { Composer } from "./Composer";
 
@@ -25,7 +25,6 @@ function show(state: Partial<AppState> = {}) {
 const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Tin nhắn" });
 const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const write = (value: string) => fireEvent.change(box(), { target: { value } });
-const action = (name: string, at: number): Action => ({ id: `${at}`, name, args: {}, result: { ok: true }, at });
 
 beforeEach(() => {
   vi.useFakeTimers({ now: 100_000 });
@@ -128,55 +127,62 @@ test("a draft can be written before the session is live, but not sent", () => {
   expect(button(/Micro/).disabled).toBe(true);
 });
 
-test("a draft that changed while an action ran is marked until it is emptied", () => {
+const locked = () => box().readOnly && screen.queryByText(/ô này tạm khoá/) !== null;
+
+test("the box is read-only while the model acts, and for as long as the server takes nothing", () => {
   const update = show();
-  const marked = () => screen.queryByText(/thay đổi khi skyhand đang thao tác/) !== null;
   write("một");
-  vi.advanceTimersByTime(5000);
-  update({ actions: [action("click", 105_000)] });
-  expect(marked()).toBe(false); // changed long before it
+  vi.advanceTimersByTime(1000);
+  update({ acting: true });
+  expect(locked()).toBe(true);
   write("một rm -rf");
-  expect(marked()).toBe(true); // just after it
-  vi.advanceTimersByTime(5000);
-  write("một rm");
-  expect(marked()).toBe(true);
-  write("");
-  expect(marked()).toBe(false);
-  write("hai");
-  update({ actions: [action("click", 105_000), action("move", 110_100)] });
-  expect(marked()).toBe(false); // moving the pointer changes no text
-  update({ actions: [action("move", 110_100), action("press_keys", 111_000)] });
-  expect(marked()).toBe(true); // just before its result came
+  fireEvent.keyDown(box(), { key: "Enter" });
+  expect(button(/^Gửi/).disabled).toBe(true);
+  update({ acting: false });
+  act(() => vi.advanceTimersByTime(1900));
+  write("một rm -rf");
+  fireEvent.keyDown(box(), { key: "Enter" });
+  expect(locked()).toBe(true);
+  act(() => vi.advanceTimersByTime(200));
+  expect(locked()).toBe(false);
+  expect(box().value).toBe("một");
+  expect(calls.sendText).not.toHaveBeenCalled();
+  write("một hai");
+  fireEvent.keyDown(box(), { key: "Enter" });
+  expect(calls.sendText).toHaveBeenCalledExactlyOnceWith("một hai");
 });
 
-test("every action since the draft changed counts, not only the last", () => {
+test("actions in a row do not open the box between them", () => {
+  const update = show({ acting: true });
+  update({ acting: false });
+  act(() => vi.advanceTimersByTime(1500));
+  update({ acting: true });
+  update({ acting: false });
+  act(() => vi.advanceTimersByTime(1500));
+  expect(locked()).toBe(true);
+  act(() => vi.advanceTimersByTime(600));
+  expect(locked()).toBe(false);
+});
+
+test("text that overtook the news of the action is undone", () => {
   const update = show();
   write("một");
-  update({
-    actions: [
-      action("type_text", 100_500),
-      { ...action("click", 100_600), result: { error: "blocked key combination" } },
-      action("move", 100_700),
-    ],
-  });
-  expect(screen.getByText(/thay đổi khi/)).toBeTruthy();
+  vi.advanceTimersByTime(1000);
+  write("một f");
+  vi.advanceTimersByTime(20);
+  write("một fb.com");
+  vi.advanceTimersByTime(20);
+  update({ acting: true });
+  expect(box().value).toBe("một");
 });
 
-test("a draft is marked when an action other than the last one just ran", () => {
-  show({ actions: [action("click", 99_900), action("move", 99_950)] });
-  write("một");
-  expect(screen.getByText(/thay đổi khi/)).toBeTruthy();
-});
-
-test("an action that was refused before it ran marks nothing", () => {
+test("a message accepted as an action begins still leaves the box", () => {
   const update = show();
   write("một");
-  for (const error of ["control is off", "blocked key combination", "user did not approve"]) {
-    update({ actions: [{ ...action("click", 100_000), result: { error } }] });
-    expect(screen.queryByText(/thay đổi khi/)).toBeNull();
-  }
-  update({ actions: [{ ...action("click", 100_000), result: { error: "stopped" } }] });
-  expect(screen.getByText(/thay đổi khi/)).toBeTruthy();
+  vi.advanceTimersByTime(1000);
+  update({ typed: { text: "một", state: "sending" } });
+  update({ typed: { text: "một", state: "accepted" }, acting: true });
+  expect(box().value).toBe("");
 });
 
 test("microphone and speaker are toggles that say their state", () => {

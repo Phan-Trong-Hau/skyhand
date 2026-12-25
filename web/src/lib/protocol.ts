@@ -12,6 +12,8 @@ export type ServerEvent =
   | { type: "turn_complete" }
   | { type: "interrupted" }
   | { type: "action"; id: string; name: string; args: Record<string, unknown>; result: ToolResult }
+  /** Before any input of the model's, and after it: what is typed in between may be its. */
+  | { type: "acting"; value: boolean }
   | { type: "status"; state: ConnectionStatus; detail: string }
   | { type: "armed"; value: boolean }
   | {
@@ -97,6 +99,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
   status: (e) =>
     ["connecting", "connected", "reconnecting", "error"].includes(e.state as string) &&
     isString(e.detail),
+  acting: (e) => typeof e.value === "boolean",
   armed: (e) => typeof e.value === "boolean",
   confirm_request: (e) =>
     isString(e.id) &&

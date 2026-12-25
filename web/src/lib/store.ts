@@ -43,6 +43,8 @@ export interface AppState {
   status: ConnectionStatus | null;
   detail: string;
   armed: boolean;
+  /** Whether an action of the model's is under way. */
+  acting: boolean;
   /** What goes unasked; null until the server has said. */
   level: Level | null;
   /** Whether the screen is still captured, also between sessions. */
@@ -120,6 +122,7 @@ export const initialState: AppState = {
   status: null,
   detail: "",
   armed: false,
+  acting: false,
   level: null,
   sharing: false,
   served: false,
@@ -184,6 +187,7 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
         phase: "ended",
         detail: ev.detail,
         armed: false,
+        acting: false,
         watching: false,
         typed: settle(typed, "refused"),
         confirm: null,
@@ -197,6 +201,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       };
     case "armed":
       return { ...state, armed: ev.value, confirm: ev.value ? confirm : null };
+    case "acting":
+      return { ...state, acting: ev.value };
     case "stop_clicked":
       return { ...state, armed: false, confirm: null };
     case "arm_checked":

@@ -101,6 +101,7 @@ _STOP_WORDS = {"dừng", "stop"}
 # refused when it shares this many characters with what the model has typed.
 _TYPING_BLOCK = 2.0
 _MIN_ECHO = 8
+_SHORT_ECHO = 60.0  # seconds for which a shorter message may not equal what it typed
 _MAX_TYPED = 200_000  # characters remembered, the latest
 _MAX_SHOWN = 20_000  # of what it typed since the last Enter, in a request
 _MAX_BEFORE = 2_000  # and of what it typed before that: less, as it is in every request
@@ -459,9 +460,11 @@ class LiveBridge:
         self._yes_at = self._yes_until = float("-inf")
         # The server's latest signs of speech: over the model's audio, and in silence.
         self._barged_in = self._spoke_in_silence = float("-inf")
+        self._announced = False  # to the page, that an action begins
         self._acting = False  # an action may be sending input right now
         self._acted_at = float("-inf")  # when the last one ended
         self._typed: deque[str] = deque()  # by the model
+        self._just_typed: deque[tuple[float, str]] = deque(maxlen=50)  # with the times
         self._unsent: list[str] = []  # typed by the model since its last Enter
         self._before: list[str] = []  # and before that: Enter may have gone elsewhere
         self._edited = False  # by other keys too: then neither may be what is really there
@@ -557,7 +560,7 @@ class LiveBridge:
         if link is None or self.may_be_the_model():
             await self._emit(protocol.text_refused("busy"))
             return
-        if _poses_as_note(value) or _echoes(value, self._typed):
+        if _poses_as_note(value) or self._is_echo(value):
             await self._emit(protocol.text_refused("echo"))
             return
         self._guard.user_spoke()
@@ -568,6 +571,11 @@ class LiveBridge:
         await self._emit(protocol.turn_complete())
         await self._emit(protocol.transcript("user", value, typed=True))
         await self._emit(protocol.turn_complete())
+
+    def _is_echo(self, message: str) -> bool:
+        since = self._clock() - _SHORT_ECHO
+        latest = [piece for at, piece in self._just_typed if at > since]
+        return _echoes(message, self._typed) or _equals_run(message, latest)
 
     def may_change_mic(self) -> bool:
         """Whether the page's microphone or speaker switch was surely pressed by the user."""
@@ -1085,6 +1093,20 @@ class LiveBridge:
     async def _perform(
         self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
     ) -> dict:
+        try:
+            return await self._attempt(link, call, generation, seen)
+        finally:
+            if self._announced:
+                self._announced = False
+                await self._emit(protocol.acting(False))
+
+    async def _announce(self) -> None:
+        self._announced = True
+        await self._emit(protocol.acting(True))
+
+    async def _attempt(
+        self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
+    ) -> dict:
         shown, asked = None, link.unapproved
         # A risky call never reaches dispatch unasked, even if armed just now.
         if asked and not self._guard.armed:
@@ -1116,11 +1138,14 @@ class LiveBridge:
                 self._countdown = None
             if refused.is_set():
                 return _DENIED
+            await self._announce()
             # STOP may have come since the answer. No await before dispatch.
             if not self._still_allowed(generation):
                 return _DENIED
             link.unapproved = False
         if not asked:
+            if self._still_allowed(generation) and checked(call.name, call.args) is not None:
+                await self._announce()
             if refusal := await self._refuse_covered_click(call, generation, seen):
                 return refusal
             if self._guard.generation != generation:  # STOP, perhaps since undone
@@ -1186,6 +1211,7 @@ class LiveBridge:
         self._note_selection(call)
         if piece := _typed_by(call.name, call.args):
             self._typed.append(piece)
+            self._just_typed.append((self._clock(), piece))
             while sum(map(len, self._typed)) > _MAX_TYPED:
                 self._typed.popleft()
             if call.name == "press_keys" and self._unsent:
@@ -1403,6 +1429,17 @@ def _echoes(message: str, typed: Iterable[str]) -> bool:
             if run.strip() in said:
                 return True
     return False
+
+
+def _equals_run(message: str, typed: list[str]) -> bool:
+    """Whether the message is just what consecutive pieces make up, however short."""
+    said = _letters(message)
+    pieces = [_letters(piece) for piece in typed]
+    return bool(said) and any(
+        said == "".join(pieces[start:end])
+        for start in range(len(pieces))
+        for end in range(start + 1, len(pieces) + 1)
+    )
 
 
 def _is_code(word: str) -> bool:

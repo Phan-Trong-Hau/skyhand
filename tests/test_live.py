@@ -2895,7 +2895,7 @@ async def test_refused_calls_leave_no_trace(bench, args):
 
 async def test_echo_memory_is_bounded_by_characters(bench, monkeypatch):
     monkeypatch.setattr(live, "_MAX_TYPED", 25)
-    b, _ = await after_actions(bench, typed("a" * 10), typed("b" * 10), typed("c" * 10))
+    b, _ = await after_actions(bench, typed("a" * 10), typed("b" * 10), typed("c" * 10), later=61)
     for text in ("a" * 10, "b" * 10, "c" * 10):
         await b.bridge.text(text)
     assert [e["text"] for e in b.of("transcript")] == ["a" * 10]
@@ -2981,7 +2981,7 @@ async def test_echo_of_what_the_model_typed_is_refused(bench, actions, message):
 @pytest.mark.parametrize(
     ("actions", "message"),
     [
-        ([typed("google")], "google"),  # too short to tell
+        ([typed("google")], "google"),  # too short to tell, a minute later
         ([typed("xóa hết ảnh")], "ảnh"),
         ([typed("xóa hết ảnh")], "mở trình duyệt"),
         ([typed("a"), typed("-- -- -- --")], "a, mở trình duyệt"),
@@ -2989,7 +2989,7 @@ async def test_echo_of_what_the_model_typed_is_refused(bench, actions, message):
     ],
 )
 async def test_other_messages_are_accepted_after_typing(bench, actions, message):
-    b, session = await after_actions(bench, *actions)
+    b, session = await after_actions(bench, *actions, later=61)
     await b.bridge.text(message)
     await until(lambda: session.texts)
     assert session.texts == [message] and not refusals(b)
@@ -3922,6 +3922,73 @@ async def test_text_typed_after_editing_keys_is_marked(bench, keys):
     await settle_request(b, session, False)
     await press_all(b, session, ["l"])
     assert (await request_keys(b, session, "enter"))["typed_edited"] is True
+
+
+@pytest.mark.parametrize(
+    "typed",
+    [
+        [("type_text", {"text": "fb.com"})],
+        [("type_text", {"text": "fb."}), ("type_text", {"text": "com"})],
+        [("press_keys", {"keys": [key]}) for key in "fb.com"],
+    ],
+)
+async def test_a_short_text_that_the_model_just_typed_is_refused(bench, typed):
+    session = FakeSession([calls(*((str(n), *call) for n, call in enumerate(typed)))])
+    b = bench(session)
+    await b.start()
+    await until(lambda: len(session.responses) == len(typed))
+    b.now += 3
+    await b.bridge.text(" FB.com ")
+    assert refusals(b) == ["echo"]
+    await b.bridge.text("mở fb.com")  # the user's own words may name it
+    b.now += 60
+    await b.bridge.text("fb.com")
+    assert refusals(b) == ["echo"]
+
+
+# --- the page hears of an action before its input ---
+
+
+@pytest.mark.parametrize("level", ["ask", "full"])
+async def test_the_page_hears_of_an_action_before_its_input(bench, rig, level):
+    session = FakeSession([calls(("1", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session, level=level, auto=True)
+    sent = []
+    emit = b.emit
+
+    async def watched(event):
+        if isinstance(event, dict) and event["type"] in ("acting", "confirm_closed"):
+            sent.append((event.get("value"), len(rig.log)))
+        await emit(event)
+
+    b.bridge._emit_to = watched
+    await b.start()
+    await answer(session)
+    assert sent[-2][0] is True and sent[-2][1] == 0
+    assert sent[-1][0] is False and sent[-1][1] > 0
+    assert len(sent) == (3 if level == "ask" else 2)
+
+
+async def test_the_page_hears_nothing_of_calls_that_do_not_run(bench):
+    session = FakeSession([calls(("1", "click", {"x": 1}))])
+    b = bench(session)
+    await b.start()
+    await answer(session)
+    b.guard.stop()
+    session.say(calls(move("2")))
+    await answer(session, 2)
+    assert not b.of("acting")
+
+
+async def test_the_page_hears_that_a_stopped_action_is_over(bench, rig):
+    session = FakeSession([calls(move("1"))])
+    b = bench(session)
+    entered, _ = b.block_desktop()
+    await b.start()
+    await entered.wait()
+    session.say(cancellation("1"))
+    await until(lambda: len(b.of("acting")) == 2)
+    assert [event["value"] for event in b.of("acting")] == [True, False]
 
 
 # --- what the model is told of its input ---

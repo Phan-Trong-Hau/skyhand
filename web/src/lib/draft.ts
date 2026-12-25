@@ -1,53 +1,61 @@
-import { useState } from "react";
-import { LIMIT_ERROR } from "./describe";
-import type { Action, AppState } from "./store";
+import { useEffect, useState } from "react";
+import type { AppState } from "./store";
 
 /** The message being written. It leaves the box only when sent by the user. */
 export interface Draft {
   text: string;
-  /** It changed while an action may have been typing or pasting. */
-  touched: boolean;
+  /** The model is acting, or has just been: what is typed now may be its, so none is taken. */
+  locked: boolean;
   edit: (text: string) => void;
 }
 
-// An action is reported when it is over, settling included.
-const ACTION_MS = 3000;
-const LATE_MS = 500; // for input that arrives after the report
-const WRITES = new Set(["click", "drag", "type_text", "press_keys"]);
-const NEVER_RAN = new Set([
-  "control is off",
-  "user did not approve",
-  "busy",
-  "blocked key combination",
-  LIMIT_ERROR,
-]);
+// As long as the server takes no message after an action, see _TYPING_BLOCK in live.py.
+const LOCK_MS = 2000;
+// The server announces an action before any input, but that may still overtake the news.
+const EARLY_MS = 150;
 
-/** Whether it may have changed text somewhere; one that was stopped may have. */
-const mayWrite = ({ name, result }: Action): boolean =>
-  WRITES.has(name) && !("error" in result && NEVER_RAN.has(result.error));
+interface Edit {
+  text: string;
+  at: number;
+}
 
-export function useDraft({ typed, actions }: AppState): Draft {
-  const [draft, setDraft] = useState({ text: "", touched: false, at: -Infinity });
-  const during = (at: number) =>
-    actions.some(
-      (action) =>
-        at > action.at - ACTION_MS && at < action.at + LATE_MS && mayWrite(action),
-    );
+/** The edits that a lock coming now would undo, after the last one that it would not. */
+function recent(edits: Edit[], now: number): Edit[] {
+  const settled = edits.findLastIndex(({ at }) => at <= now - EARLY_MS);
+  return edits.slice(Math.max(0, settled));
+}
 
-  const [seen, setSeen] = useState({ typed, actions });
-  if (seen.typed !== typed || seen.actions !== actions) {
-    setSeen({ typed, actions });
-    let { text, touched } = draft;
-    if (seen.typed !== typed && typed?.state === "accepted") text = without(typed.text, text);
-    if (seen.actions !== actions && during(draft.at)) touched = true;
-    setDraft({ ...draft, text, touched: touched && text !== "" });
+export function useDraft({ typed, acting }: AppState): Draft {
+  const [edits, setEdits] = useState<Edit[]>([{ text: "", at: -Infinity }]);
+  const [locked, setLocked] = useState(acting);
+  const { text } = edits.at(-1)!;
+
+  const [seen, setSeen] = useState({ typed, acting });
+  if (seen.typed !== typed || seen.acting !== acting) {
+    setSeen({ typed, acting });
+    let kept = edits;
+    if (acting && !locked) {
+      setLocked(true);
+      kept = [recent(edits, Date.now())[0]!];
+    }
+    if (seen.typed !== typed && typed?.state === "accepted") {
+      kept = [{ text: without(typed.text, kept.at(-1)!.text), at: -Infinity }];
+    }
+    setEdits(kept);
   }
 
+  useEffect(() => {
+    if (acting || !locked) return;
+    const timer = setTimeout(setLocked, LOCK_MS, false);
+    return () => clearTimeout(timer);
+  }, [acting, locked]);
+
   const edit = (text: string) => {
+    if (locked || acting) return;
     const at = Date.now();
-    setDraft({ text, touched: text !== "" && (draft.touched || during(at)), at });
+    setEdits([...recent(edits, at), { text, at }]);
   };
-  return { text: draft.text, touched: draft.touched, edit };
+  return { text, locked: locked || acting, edit };
 }
 
 /** The draft without the message sent from it; more may have been typed since. */

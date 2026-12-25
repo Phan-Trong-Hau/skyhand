@@ -112,6 +112,13 @@ describe("confirmation", () => {
 });
 
 describe("session", () => {
+  it("knows whether an action is under way, and that none is once the session has ended", () => {
+    const acting = reduce(initialState, { type: "acting", value: true });
+    expect(acting.acting).toBe(true);
+    expect(reduce(acting, { type: "acting", value: false }).acting).toBe(false);
+    expect(reduce(acting, { type: "ended", detail: "" }).acting).toBe(false);
+  });
+
   it("goes live on the first status, records status and armed", () => {
     const state = run([
       { type: "starting" },

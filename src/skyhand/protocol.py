@@ -24,6 +24,14 @@ def action(call_id: str, name: str, args: dict, result: dict) -> dict:
     return {"type": "action", "id": call_id, "name": name, "args": args, "result": result}
 
 
+def acting(value: bool) -> dict:
+    """An action begins, sent before any of its input, or has ended.
+
+    In between, and a little longer, the page takes nothing that is typed in it.
+    """
+    return {"type": "acting", "value": value}
+
+
 def confirm_request(
     call_id: str,
     name: str,

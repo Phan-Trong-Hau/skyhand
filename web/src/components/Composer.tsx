@@ -1,12 +1,12 @@
 import clsx from "clsx";
-import { ArrowUp, Mic, MicOff, TriangleAlert, Volume2, VolumeX } from "lucide-react";
+import { ArrowUp, Lock, Mic, MicOff, Volume2, VolumeX } from "lucide-react";
 import * as m from "motion/react-m";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef } from "react";
 import type { Draft } from "../lib/draft";
 import { MAX_TEXT, messageText, textLength } from "../lib/protocol";
 import type { Session } from "../lib/useSkyhand";
 
-const TOUCHED = "Tin này thay đổi khi skyhand đang thao tác. Hãy đọc lại trước khi gửi.";
+const LOCKED = "skyhand đang thao tác nên ô này tạm khoá.";
 const IME_KEY = 229; // some input methods end a word with this and no isComposing
 
 interface Props {
@@ -23,7 +23,7 @@ const tooLong = (text: string): string | null => {
 export function ComposerStatus({ draft }: { draft: Draft }) {
   return (
     <div role="status" className="sr-only">
-      {draft.touched && <p>{TOUCHED}</p>}
+      {draft.locked && <p>{LOCKED}</p>}
       {tooLong(draft.text) && <p>Tin nhắn quá dài, tối đa {MAX_TEXT} ký tự.</p>}
     </div>
   );
@@ -39,7 +39,7 @@ export function Composer({ session, draft }: Props) {
   const box = useRef<HTMLTextAreaElement>(null);
   const live = phase === "live";
   const excess = tooLong(draft.text);
-  const ready = live && typed?.state !== "sending" && messageText(draft.text) !== null;
+  const ready = live && !draft.locked && typed?.state !== "sending" && messageText(draft.text) !== null;
 
   const typing = live && !mic;
   const before = useRef(phase);
@@ -66,14 +66,14 @@ export function Composer({ session, draft }: Props) {
       className="m-2 mt-0 shrink-0 rounded-[18px] bg-well shadow-[inset_0_0_0_.5px_var(--hairline)] has-[textarea:focus-visible]:outline-3 has-[textarea:focus-visible]:outline-accent/70"
     >
       <div id="composer-note">
-        {draft.touched && (
+        {draft.locked && (
           <m.p
             initial={{ opacity: 0, y: 6 }}
             animate={{ opacity: 1, y: 0 }}
             className="m-1.5 mb-0 flex gap-2 rounded-[13px] bg-amber-soft px-2.5 py-2 text-pretty text-[12px] text-amber-ink"
           >
-            <TriangleAlert className="mt-px size-3.5 shrink-0" aria-hidden />
-            {TOUCHED}
+            <Lock className="mt-px size-3.5 shrink-0" aria-hidden />
+            {LOCKED}
           </m.p>
         )}
       </div>
@@ -81,6 +81,7 @@ export function Composer({ session, draft }: Props) {
         ref={box}
         rows={1}
         value={draft.text}
+        readOnly={draft.locked}
         onChange={(event) => draft.edit(event.target.value)}
         onKeyDown={onKeyDown}
         aria-label="Tin nhắn"
