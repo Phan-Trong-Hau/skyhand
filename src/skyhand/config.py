@@ -1,8 +1,10 @@
 """Settings, read from the environment and an optional .env file."""
 
+import hmac
 import json
 import logging
 import os
+import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +12,8 @@ from pathlib import Path
 from .safety import DEFAULT_LEVEL, LEVELS
 
 log = logging.getLogger(__name__)
+
+_KEY_SIZE = 32  # of the random key that signs the level, in settings.key
 
 
 @dataclass(frozen=True)
@@ -38,14 +42,23 @@ def settings_path(env: Mapping[str, str]) -> Path:
 
 
 def read_level(path: Path) -> str:
-    """The saved permission level: the default without a file, the strictest with a bad one."""
+    """The saved permission level. With no trace of one, the default; otherwise the
+    strictest, unless it is signed: the model could write the file in a text editor.
+    """
+    key_file = path.with_suffix(".key")
     try:
-        level = json.loads(path.read_bytes())["level"]
-        if isinstance(level, str) and level in LEVELS:
+        saved = json.loads(path.read_bytes())
+        level, signature = saved["level"], saved["signature"]
+        signed = isinstance(level, str) and level in LEVELS and isinstance(signature, str)
+        if signed and hmac.compare_digest(
+            signature.encode(), _sign(_read_key(key_file), level).encode()
+        ):
             return level
-        problem = "unknown level"
-    except FileNotFoundError:
-        return DEFAULT_LEVEL
+        problem = "not signed by this skyhand"
+    except FileNotFoundError as exc:
+        if not (os.path.lexists(path) or os.path.lexists(key_file)):
+            return DEFAULT_LEVEL
+        problem = f"no {Path(exc.filename).name}"
     except (OSError, ValueError, LookupError, TypeError, RecursionError) as exc:
         problem = type(exc).__name__
     log.warning("settings unreadable (%s), so everything is asked for: %s", problem, path)
@@ -53,12 +66,33 @@ def read_level(path: Path) -> str:
 
 
 def save_level(path: Path, level: str) -> None:
-    """Replace the file as a whole, so that it is never half written."""
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    key_file = path.with_suffix(".key")
+    try:
+        key = _read_key(key_file)
+    except (FileNotFoundError, ValueError):
+        key = secrets.token_bytes(_KEY_SIZE)
+        _replace(key_file, key)
+    _replace(path, json.dumps({"level": level, "signature": _sign(key, level)}).encode())
+
+
+def _read_key(path: Path) -> bytes:
+    key = path.read_bytes()
+    if len(key) != _KEY_SIZE:
+        raise ValueError("bad key")
+    return key
+
+
+def _sign(key: bytes, level: str) -> str:
+    return hmac.new(key, f"skyhand level {level}".encode(), "sha256").hexdigest()
+
+
+def _replace(path: Path, content: bytes) -> None:
+    """Replace the file as a whole, so that it is never half written."""
     draft = path.with_name(f"{path.name}.{os.getpid()}")
     draft.unlink(missing_ok=True)
-    with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
-        json.dump({"level": level}, file)
+    with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
+        file.write(content)
     draft.replace(path)
 
 

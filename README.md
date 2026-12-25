@@ -34,7 +34,7 @@ Gỡ bằng `sudo apt remove skyhand`, rồi **khởi động lại máy**: gói
 trình nào đã mở nó thì vẫn giữ quyền tới khi tắt. Nếu bạn (hoặc gói khác, như Steam) có luật udev riêng cho
 uinput thì quyền vẫn còn; lệnh gỡ in ra file luật đó. Hai thư mục còn lại trong thư mục cá nhân, xóa tay nếu muốn:
 
-- `~/.config/skyhand`: API key, mức quyền (`settings.json`) và dữ liệu của cửa sổ ứng dụng;
+- `~/.config/skyhand`: API key, mức quyền (`settings.json`, `settings.key`) và dữ liệu của cửa sổ ứng dụng;
 - `~/.local/share/skyhand`: lịch sử phiên.
 
 ### AppImage
@@ -198,7 +198,14 @@ Chỉ bạn nâng mức được, do máy chủ kiểm tra: điều khiển ph�
 Vì vậy bảng chọn mức tạm dừng điều khiển khi mở, và bật lại khi bạn chọn xong. Hạ mức thì lúc nào cũng được.
 
 Mức nằm trong `$XDG_CONFIG_HOME/skyhand/settings.json` (mặc định `~/.config/skyhand/settings.json`), dạng
-`{"level": "ask"}`, `"needed"` hoặc `"full"`. Chưa có file thì là Cần thiết; file hỏng hoặc không đọc được thì là Hỏi tất cả.
+`{"level": "ask", "signature": "…"}` (`ask`, `needed` hoặc `full`), ký bằng một khóa ngẫu nhiên trong `settings.key` cạnh nó. Chưa có cả hai
+file thì là Cần thiết; file bị sửa tay, hỏng hoặc thiếu một trong hai thì là Hỏi tất cả. Nhờ vậy model không nâng được mức bằng cách sửa file
+trong trình soạn thảo. Chữ ký **không** chặn được chương trình chạy dưới tài khoản của bạn, kể cả lệnh mà model gõ vào terminal và bạn cho phép.
+Muốn đặt mức từ dòng lệnh thì chạy lệnh này trong thư mục mã nguồn rồi mở lại skyhand:
+
+```sh
+uv run python -c "import os; from skyhand.config import save_level, settings_path; save_level(settings_path(os.environ), 'full')"
+```
 
 ### Duyệt một yêu cầu
 

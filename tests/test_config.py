@@ -45,9 +45,50 @@ def test_level_is_kept(tmp_path, level):
     save_level(path, "ask")
     save_level(path, level)
     assert read_level(path) == level
-    assert json.loads(path.read_text()) == {"level": level}
-    assert path.stat().st_mode & 0o777 == 0o600
-    assert [p.name for p in path.parent.iterdir()] == ["settings.json"]
+    assert json.loads(path.read_text())["level"] == level
+    assert sorted(p.name for p in path.parent.iterdir()) == ["settings.json", "settings.key"]
+    assert {p.stat().st_mode & 0o777 for p in path.parent.iterdir()} == {0o600}
+
+
+def test_an_edited_level_means_ask(tmp_path, caplog):
+    """The model could edit the file in a text editor."""
+    path = tmp_path / "settings.json"
+    path.write_text('{"level": "full"}')  # unsigned, and no key yet
+    assert read_level(path) == "ask"
+    save_level(path, "needed")
+    good = path.read_text()
+    path.write_text(good.replace("needed", "full"))
+    assert read_level(path) == "ask"
+    assert "not signed" in caplog.text
+    for signature in (1, None, "", "é"):
+        path.write_text(json.dumps({"level": "full", "signature": signature}))
+        assert read_level(path) == "ask"
+    path.write_text(good)
+    assert read_level(path) == "needed"
+
+
+def test_a_level_of_another_install_means_ask(tmp_path):
+    here, there = tmp_path / "a" / "settings.json", tmp_path / "b" / "settings.json"
+    save_level(here, "needed")
+    save_level(there, "full")
+    here.write_text(there.read_text())
+    assert read_level(here) == "ask"
+
+
+def test_a_deleted_level_or_key_means_ask(tmp_path):
+    path, key = tmp_path / "settings.json", tmp_path / "settings.key"
+    save_level(path, "full")
+    signed = path.read_text()
+    path.unlink()
+    assert read_level(path) == "ask"
+    path.write_text(signed)
+    for content in (None, b"", b"short"):
+        key.unlink(missing_ok=True)
+        if content is not None:
+            key.write_bytes(content)
+        assert read_level(path) == "ask"
+    save_level(path, "full")  # with a new key
+    assert read_level(path) == "full"
 
 
 @pytest.mark.parametrize(
