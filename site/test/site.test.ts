@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { htmlFiles as docsFiles } from "../docs/outputs";
@@ -104,6 +104,15 @@ describe.each(pages)("the %s %s page", (lang, name) => {
     for (const tag of pictures.filter((tag) => !decoration.includes(tag))) {
       expect(tag).toMatch(/alt="[^"]{30,}"/);
       expect(tag).toMatch(/width="\d+" height="\d+"/);
+    }
+  });
+
+  it("shows the app in its own language", () => {
+    const shots = all(html, /\/src\/img\/((?:session|approve|history)[\w-]*)\.webp/g);
+    expect(shots).toHaveLength(name === "home" ? 7 : 0);
+    for (const file of shots) {
+      expect(file).toMatch(new RegExp(`-${lang}-(light|dark)$`));
+      expect(existsSync(join(repo, `site/src/img/${file}.webp`)), file).toBe(true);
     }
   });
 

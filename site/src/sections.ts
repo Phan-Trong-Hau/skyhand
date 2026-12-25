@@ -52,13 +52,13 @@ export const attribute = (value: object) => JSON.stringify(value).replaceAll("&"
 const pick = <T>(items: readonly T[], i: number): T => items[i % items.length]!;
 
 /**
- * A screenshot in the reader's colour scheme, with a tall one for phones if there is one.
+ * A screenshot in the page's language and the reader's colour scheme, with a tall one for phones if there is one.
  * On a `night` scene it is always the dark one.
  */
-function shot(name: string, alt: string, [width, height]: [number, number], narrow?: string, night = false) {
+function shot(lang: Lang, name: string, alt: string, [width, height]: [number, number], narrow?: string, night = false) {
   const dark = "(prefers-color-scheme: dark)";
   const phone = "(max-width: 639px)";
-  const src = (file: string, theme: string) => `/src/img/${file}-${theme}.webp`;
+  const src = (file: string, theme: string) => `/src/img/${file}-${lang}-${theme}.webp`;
   return `<picture>
     ${narrow ? `<source media="${phone} and ${dark}" srcset="${src(narrow, "dark")}" width="400" height="760" />
     <source media="${phone}" srcset="${src(narrow, "light")}" width="400" height="760" />` : ""}
@@ -133,7 +133,7 @@ function tryIt(lang: Lang, root: string): string {
         <p class="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-ink-2"><span class="rounded-full bg-primary px-3 py-1 text-[13px] font-semibold text-primary-on">${t.badge}</span><span class="text-pretty">${t.note}</span></p>
         <div class="play">
           <div class="play-still window mx-auto w-full max-w-[360px] sm:max-w-[1040px]">
-            ${shot("session-w", t.alt, [1120, 700], "session-n")}
+            ${shot(lang, "session-w", t.alt, [1120, 700], "session-n")}
           </div>
           <div class="sim" hidden data-lang="${lang}" data-src="${root}/demo/index.html?lang=${lang}" data-copy="${attribute({ moments: t.moments, screen: t.screen })}">
             <div class="sim-side">
@@ -213,7 +213,7 @@ function safety(lang: Lang): string {
   return `<section id="safety" class="pt-[clamp(32px,5vw,64px)]">
       ${sectionHead(t.title, t.text)}
       <div class="section grid items-center gap-12 pt-0! lg:grid-cols-2 lg:gap-16">
-        <div class="tilt mx-auto w-full max-w-[480px]"><span class="halo" aria-hidden="true"></span><div class="sheet-shot">${shot("approve", t.alt, [460, 362])}</div></div>
+        <div class="tilt mx-auto w-full max-w-[480px]"><span class="halo" aria-hidden="true"></span><div class="sheet-shot">${shot(lang, "approve", t.alt, [460, 362])}</div></div>
         <ul class="space-y-6">
           ${each(t.points, ([title, text], i) => `<li class="reveal flex gap-4">
             <span class="grid size-11 shrink-0 place-items-center rounded-[13px] bg-amber text-amber-on">${icon(pick(guards, i), "size-[22px]")}</span>
@@ -255,7 +255,7 @@ function privacy(lang: Lang): string {
               <p class="mt-5 text-pretty text-[15px] text-ink-2">${note}</p>
             </div>`)}
           </div>
-          <div class="reveal window mx-auto mt-4 max-sm:hidden">${shot("history", t.alt, [920, 552], undefined, true)}</div>
+          <div class="reveal window mx-auto mt-4 max-sm:hidden">${shot(lang, "history", t.alt, [920, 552], undefined, true)}</div>
         </div>
       </div>
     </section>`;

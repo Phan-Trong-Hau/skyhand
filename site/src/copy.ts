@@ -270,7 +270,7 @@ const en: Copy = {
       notes: "Pretend screen: a notes app is open.",
       browser: "Pretend screen: a browser is open.",
     },
-    alt: "The skyhand window with sample data, in Vietnamese: a list of actions, the orb showing its state, the conversation and a red STOP button.",
+    alt: "The skyhand window with sample data: a list of actions, the orb showing its state, the conversation and a red STOP button.",
   },
   states: {
     title: "The orb shows what it is doing",
@@ -310,7 +310,7 @@ const en: Copy = {
   safety: {
     title: "You choose when skyhand has to ask",
     text: "It controls your real mouse and keyboard. Stay at the computer while control is on.",
-    alt: "skyhand's approval dialog with sample data, in Vietnamese: the enter key, a phrase to say that ends in the number 7, and buttons to refuse or allow.",
+    alt: "skyhand's approval dialog with sample data: the enter key, the phrase to say, “allow 7”, and the buttons Deny and Allow.",
     points: [
       ["Approve by voice or button", "Say “allow” and the number on screen, or press the button. No answer within 30 seconds means no."],
       ["See the target first", "The dialog marks the exact point. If that spot changes, skyhand does not click."],
@@ -351,7 +351,7 @@ const en: Copy = {
       items: ["The text of past sessions, including what skyhand typed for you", "Your Gemini API key"],
       note: "No sound or pictures are saved. The history is not encrypted, and your other programs can read it.",
     },
-    alt: "skyhand's history screen with sample data, in Vietnamese: a list of past sessions, what was said and done, and delete buttons.",
+    alt: "skyhand's history screen with sample data: a list of past sessions, what was said and done, and delete buttons.",
   },
   install: {
     title: "Install",
