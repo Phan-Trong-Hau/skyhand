@@ -9,6 +9,7 @@ dependencies = [
     "uvicorn>=0.58",
     "websockets>=17",
     "evdev-binary>=2.0",
+    "pillow>=12",
 ]
 
 [project.scripts]
