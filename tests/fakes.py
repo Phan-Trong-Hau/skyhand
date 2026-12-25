@@ -59,6 +59,10 @@ class FakeWindows:
             self.left_at = self.clock()
         self._has_focus = value
 
+    @property
+    def front(self):
+        return self if self.has_focus else self.under
+
     async def open(self) -> bool:
         self.asked.append("open")
         return self.known

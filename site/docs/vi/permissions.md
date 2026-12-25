@@ -24,7 +24,7 @@ Mã chương trình quyết định việc này, không phải AI. Ở mức **C
 
 - Enter, Delete, và dán bằng Shift+Insert;
 - F1 đến F12, một mình hay trong tổ hợp;
-- Backspace, hoặc gõ bất cứ gì, sau khi skyhand đã chọn tất cả bằng Ctrl+A;
+- Backspace, Tab, hoặc gõ bất cứ gì, sau khi skyhand đã chọn tất cả bằng Ctrl+A, cho tới khi nó đã gõ hoặc xoá trong chính cửa sổ đó (nơi không biết được cửa sổ đang dùng thì tới hết phiên);
 - mọi tổ hợp có Super;
 - tổ hợp có Ctrl, trừ Ctrl cộng một trong các phím A, C, F, L, T, Y, Z, Tab, và Ctrl+Shift+Tab;
 - bấm chuột giữa, và gõ đoạn chữ có xuống dòng hay ký tự điều khiển khác, trừ tab.

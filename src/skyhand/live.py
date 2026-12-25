@@ -298,6 +298,11 @@ def _types(codes: set[int | None]) -> bool:
     return bool(codes & _TEXT_KEYS) and not codes & chord
 
 
+def _is_tab(codes: set[int | None]) -> bool:
+    """Tab, which in a text replaces what is selected. With Ctrl or Alt it switches."""
+    return ecodes.KEY_TAB in codes and not codes & (_CTRL_KEYS | _META_KEYS | _ALT_KEYS)
+
+
 def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = False) -> bool:
     """Whether the call needs the user's approval. Refused calls do not.
 
@@ -339,7 +344,7 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
         return True
     if all_selected and ecodes.KEY_BACKSPACE in codes:
         return True
-    if all_selected and _types(codes):
+    if all_selected and (_types(codes) or _is_tab(codes)):
         return True
     if codes & _SHIFT_KEYS and ecodes.KEY_INSERT in codes:
         return True
@@ -521,7 +526,10 @@ class LiveBridge:
         self._unsent: list[str] = []  # typed by the model since its last Enter
         self._before: list[str] = []  # and before that: Enter may have gone elsewhere
         self._edited = False  # by other keys too: then neither may be what is really there
-        self._all_selected = False  # by its ctrl+a, and not yet replaced or deleted
+        # The windows where it has pressed ctrl+a and not yet replaced or deleted that; None
+        # stands for one not known. And where its latest keys went.
+        self._selected_in: set[object | None] = set()
+        self._keys_went_to: object | None = None
         self._message_at = float("-inf")  # when the user last typed a message
         # When the user's latest input ended, or a note of ours: not later than that.
         self._asked_at = float("-inf")
@@ -1039,7 +1047,7 @@ class LiveBridge:
                 await self._emit_action(call, _STOPPED)
                 await self._respond(link, [(call, _STOPPED)])
                 continue
-            risky = _is_risky(call.name, call.args, self._guard, self._all_selected)
+            risky = _is_risky(call.name, call.args, self._guard, bool(self._selected_in))
             link.unapproved = link.unanswered = risky
             link.acted = False
             started = self._clock()
@@ -1286,8 +1294,10 @@ class LiveBridge:
             return refusal
         if refusal := self._refuse_blind_click(call, asked, seen, shown):
             return refusal
-        acted = functools.partial(setattr, link, "acted", True)
+        acted = functools.partial(self._input_sent, link, call)
         starting = functools.partial(self._action_starts, call)
+        if call.name in _KEY_TOOLS:
+            check = functools.partial(self._before_keys, call, check)
         typing = self._note_typing()
         try:
             return await dispatch(
@@ -1429,7 +1439,6 @@ class LiveBridge:
         self._acting = True
         self._desktop.windows.acting(True, presses=call.name in _PRESSING_TOOLS)
         self._at_start = self._newest
-        self._note_selection(call)
         if piece := _typed_by(call.name, call.args):
             self._typed.append(piece)
             self._just_typed.append((self._clock(), piece))
@@ -1452,30 +1461,41 @@ class LiveBridge:
 
     def _note_typing(self) -> tuple:
         """What _action_starts is about to change, for _forget_typing."""
-        shown = list(self._unsent), list(self._before), self._edited, self._all_selected
+        shown = list(self._unsent), list(self._before), self._edited
         return shown, tuple(self._typed), tuple(self._just_typed)
 
     def _forget_typing(self, before: tuple, copied: bool) -> None:
         """Undo _action_starts for keys that were not sent."""
         shown, typed, just_typed = before
-        self._unsent, self._before, self._edited, self._all_selected = shown
+        self._unsent, self._before, self._edited = shown
         if copied:  # the model can still paste it into the page, with the mouse
             return
         self._typed = deque(typed)
         self._just_typed = deque(just_typed, maxlen=self._just_typed.maxlen)
 
-    def _note_selection(self, call: types.FunctionCall) -> None:
-        # A click may keep the selection (a toolbar button), so it changes nothing.
-        if call.name == "type_text":
-            self._all_selected = False
-        elif call.name == "press_keys":
+    async def _before_keys(
+        self, call: types.FunctionCall, check: Callable[[], Awaitable[None]] | None
+    ) -> None:
+        """Called right before keys go down, or text goes to the clipboard. May raise NotSent."""
+        if check:
+            await check()
+        self._keys_went_to = self._desktop.windows.front
+        if call.name == "press_keys":
             codes = {_code(key) for key in call.args["keys"]}
-            if _types(codes):
-                self._all_selected = False
             if codes & _CTRL_KEYS and ecodes.KEY_A in codes:
-                self._all_selected = True
-            elif codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}:
-                self._all_selected = False
+                self._selected_in.add(self._keys_went_to)
+
+    def _input_sent(self, link: _Link, call: types.FunctionCall) -> None:
+        """Called once all input of a call has gone out."""
+        link.acted = True
+        if call.name not in _KEY_TOOLS or self._keys_went_to is None:
+            return  # a click may keep a selection, as one on a toolbar does
+        if call.name == "press_keys":
+            codes = {_code(key) for key in call.args["keys"]}
+            erases = codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}
+            if not (erases or _types(codes)) or codes & _CTRL_KEYS:
+                return
+        self._selected_in.discard(self._keys_went_to)
 
     async def _unless_stopped(self, awaitable, generation: int) -> None:
         """Wait for it, but no longer than control stays allowed."""

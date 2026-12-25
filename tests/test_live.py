@@ -2424,6 +2424,7 @@ async def run_all(b, session, *specs):
 )
 @pytest.mark.parametrize("select", [["ctrl", "a"], ["A", "RCTRL"]])
 async def test_backspace_after_selecting_everything_needs_approval(bench, rig, select, between):
+    rig.windows.under = Window("editor", "Notes")
     session = FakeSession()
     b = bench(session)
     await b.start()
@@ -2459,6 +2460,7 @@ async def test_plain_backspace_runs_unasked(bench):
     ids=["text", "letter", "capital", "space", "sign"],
 )
 async def test_typing_over_everything_that_is_selected_needs_approval(bench, rig, replace):
+    rig.windows.under = Window("editor", "Notes")
     session = FakeSession()
     b = bench(session)
     await b.start()
@@ -2482,6 +2484,88 @@ async def test_keys_that_replace_nothing_run_unasked_after_selecting_everything(
     b = bench(session)
     await b.start()
     await run_all(b, session, SELECT_ALL, ("press_keys", {"keys": keys}))
+
+
+@pytest.mark.parametrize("keys", [["tab"], ["shift", "tab"], ["TAB", "left"]])
+async def test_tab_may_replace_a_selection_and_does_not_end_it(bench, rig, keys):
+    rig.windows.under = Window("editor", "Notes")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, ("press_keys", {"keys": ["tab"]}), SELECT_ALL)
+    b.auto = True
+    for n, pressed in enumerate((keys, ["tab"], keys), 1):
+        session.say(calls((f"r{n}", "press_keys", {"keys": pressed})))
+        await until(lambda n=n: session.responses[-1].id == f"r{n}")
+        assert session.responses[-1].response == SENT
+        assert len(b.of("confirm_request")) == n
+
+
+async def replaced(b, session, *, id="r"):
+    """Type over the selection, and say how often the user has been asked by then."""
+    session.say(calls((id, "type_text", {"text": "new"})))
+    await until(lambda: session.responses[-1].id == id)
+    return len(b.of("confirm_request"))
+
+
+@pytest.mark.parametrize("where", ["the same", "another", "unknown", "selected unseen"])
+async def test_only_typing_into_its_own_window_ends_a_selection(bench, rig, where):
+    editor, other = Window("editor", "Notes"), Window("terminal", "~")
+    rig.windows.under = None if where == "selected unseen" else editor
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL)
+    b.auto = True
+    rig.windows.under = {"another": other, "unknown": None}.get(where, editor)
+    assert await replaced(b, session) == 1
+    rig.windows.under = editor
+    assert await replaced(b, session, id="again") == (1 if where == "the same" else 2)
+
+
+async def test_selections_in_two_windows_end_apart(bench, rig):
+    first, second = Window("editor", "Notes"), Window("terminal", "~")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    for window in (first, second):
+        rig.windows.under = window
+        await run_all(b, session, SELECT_ALL)
+    b.auto = True
+    assert await replaced(b, session) == 1
+    rig.windows.under = first
+    assert await replaced(b, session, id="first") == 2
+    assert await replaced(b, session, id="after") == 2
+
+
+@pytest.mark.parametrize("how", ["clipboard fails", "limit", "stop"])
+async def test_typing_that_was_not_sent_ends_no_selection(bench, rig, how):
+    rig.windows.under = Window("editor", "Notes")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL)
+    b.auto = True
+    copy = rig.desktop.clipboard
+
+    async def broken(_):
+        if how == "stop":
+            b.guard.stop()
+        else:
+            raise RuntimeError("wl-copy failed")
+
+    if how == "limit":
+        b.guard.user_spoke = lambda: None
+        b.guard._used = b.guard.max_actions
+    else:
+        rig.desktop.clipboard = broken
+    before = list(rig.log)
+    assert await replaced(b, session) == 1
+    assert "error" in session.responses[-1].response and rig.log == before
+    rig.desktop.clipboard = copy
+    b.guard._used = 0
+    b.guard.arm()
+    assert await replaced(b, session, id="again") == 2
 
 
 async def test_typing_over_a_selection_is_still_asked_for_after_a_refusal(bench):
@@ -3088,7 +3172,7 @@ async def test_echo_of_what_the_model_typed_is_refused(bench, actions, message):
         ([typed("xóa hết ảnh")], "ảnh"),
         ([typed("xóa hết ảnh")], "mở trình duyệt"),
         ([typed("a"), typed("-- -- -- --")], "a, mở trình duyệt"),
-        ([key("ctrl", "a"), key("tab")], "mở trình duyệt"),
+        ([key("tab"), key("ctrl", "a")], "mở trình duyệt"),
     ],
 )
 async def test_other_messages_are_accepted_after_typing(bench, actions, message):

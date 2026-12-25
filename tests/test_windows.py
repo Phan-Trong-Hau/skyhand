@@ -61,6 +61,17 @@ async def test_knows_the_active_window(desk, windows):
     await until_active(windows, None)
 
 
+async def test_front_is_the_active_window_as_last_told(desk, windows):
+    assert windows.front is None
+    await windows.open()
+    desk.focus(desk.browser)
+    await until_active(windows, "brave-browser")
+    assert windows.front is await windows.focus() and windows.front.app == "brave-browser"
+    desk.focus(None)
+    await until_active(windows, None)
+    assert windows.front is None
+
+
 async def test_waits_for_the_first_states(desk, windows):
     """COSMIC sends them up to a tenth of a second after the windows."""
     desk.late = 3

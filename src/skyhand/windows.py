@@ -307,6 +307,14 @@ class Windows:
     def close(self) -> None:
         self._listener.close()
 
+    @property
+    def front(self) -> object | None:
+        """The active window, as last told: fresh right after leave(). None if not known."""
+        wire = self._listener.wire
+        if not (wire and wire.described):
+            return None
+        return next((w for w in reversed(wire.windows) if w.is_active), None)
+
     async def active(self) -> Window | None:
         """The active window; None also where that cannot be known."""
         with suppress(Unknown):
