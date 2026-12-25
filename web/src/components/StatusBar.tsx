@@ -23,7 +23,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
     <header className="relative z-41 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 px-5 pt-3 min-[960px]:h-14 min-[960px]:grid-cols-[1fr_auto_1fr] min-[960px]:pt-0">
       <div className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink">
-          <img src="/favicon.svg" alt="" className="size-[18px]" />
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-[18px]" />
           skyhand
         </span>
         <span
