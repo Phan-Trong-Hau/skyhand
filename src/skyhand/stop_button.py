@@ -55,6 +55,7 @@ class _Button(Wire):
     def __init__(self, deadline: float, pressed: Callable[[], None]):
         super().__init__(deadline)
         self._pressed = pressed
+        self._image = draw()  # now, on the connecting thread: later the event loop would wait
         self.shown = self.gone = False
 
     def begin(self) -> None:
@@ -86,7 +87,7 @@ class _Button(Wire):
         self._send(self._surface, 6)
 
     def _draw(self) -> int:
-        image = draw()
+        image = self._image
         # Wayland wants the colours multiplied by the alpha.
         pixels = image.convert("RGBa").tobytes("raw", "BGRa")
         width, height = image.size
@@ -129,9 +130,12 @@ class StopButton:
         # The guard has no callbacks.
         try:
             while True:
-                if self._guard.armed and not self._listener.absent:
+                if self._guard.armed:
+                    self._listener.look_again()
                     await self._keep()
                 self._listener.close()
+                while self._guard.armed:  # on a desktop that has no such buttons
+                    await asyncio.sleep(_POLL)
                 await asyncio.sleep(_POLL)
         finally:
             self._listener.close()

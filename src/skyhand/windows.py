@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
-from .wayland import Unsupported, Wire, read_text
+from .wayland import Missing, Wire, read_text
 
 log = logging.getLogger(__name__)
 
@@ -117,7 +117,7 @@ class _Toplevels(Wire):
     def begin(self) -> None:
         super().begin()
         if self._globals[_INFO][1] < 2:
-            raise Unsupported("too old")
+            raise Missing("too old")
         self.round_trip()  # the windows; their states come when the compositor sees fit
 
     def ask(self, request: int, window: _Toplevel) -> None:
@@ -177,11 +177,14 @@ class Listener[W: Wire]:
         self._waiting: set[asyncio.Event] = set()
         self._opened = False  # once
         self.wire: W | None = None
+        # Whether this desktop does not have what is needed, as opposed to failing now. Only
+        # its own complete list says so: any other error may pass.
+        self.absent = path is None
 
-    @property
-    def absent(self) -> bool:
-        """Whether this desktop has never had what is needed, as opposed to failing now."""
-        return self._path is None
+    def look_again(self) -> None:
+        """Find out anew whether this desktop has what is needed."""
+        if not self.wire:
+            self.absent, self._opened = self._path is None, False
 
     async def open(self) -> bool:
         async with self._opening:
@@ -196,8 +199,7 @@ class Listener[W: Wire]:
                 raise
             except Exception as exc:  # noqa: BLE001 - whatever came may not even parse
                 log.debug("not available: %s", type(exc).__name__)
-                if isinstance(exc, Unsupported) and not self._opened:
-                    self._path = None
+                self.absent = isinstance(exc, Missing) and not self._opened
                 return False
             self.wire, self._loop, self._opened = wire, loop, True
             loop.add_reader(wire.fileno(), self._read)
@@ -272,8 +274,12 @@ class Windows:
         self._taken = False  # the user has gone to it, and has not handed over again
 
     async def open(self) -> None:
+        """At the start of each session."""
+        self._listener.look_again()
         with suppress(Unknown):
             await self._look()
+        if self._listener.absent:
+            log.warning("this desktop does not tell which window is active: keys are not checked")
 
     def close(self) -> None:
         self._listener.close()

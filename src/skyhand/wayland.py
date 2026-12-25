@@ -33,6 +33,10 @@ class Unsupported(CaptureError):
     """This compositor cannot give us pictures at all."""
 
 
+class Missing(Unsupported):
+    """The compositor has listed all that it offers, and what we need is not there."""
+
+
 class _Retry(Exception):
     """The output or its size has changed."""
 
@@ -207,7 +211,7 @@ class Wire:
         self._send(_DISPLAY, 1, struct.pack("=I", self._registry))
         self.round_trip()
         if missing := set(self.needed) - set(self._globals):
-            raise Unsupported(f"no {min(missing)}")
+            raise Missing(f"no {min(missing)}")
         for interface, version in self.needed.items():
             name, offered = self._globals[interface]
             self._bound[interface] = self._bind(name, interface, min(version, offered))

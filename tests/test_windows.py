@@ -1,6 +1,7 @@
 """The window client, against a compositor that exists only in the test."""
 
 import asyncio
+import socket
 import time
 from contextlib import nullcontext
 
@@ -250,12 +251,53 @@ async def test_a_compositor_without_the_protocol(desk, windows, missing):
     await windows.show()
 
 
-async def test_no_compositor(tmp_path):
-    for path in (None, tmp_path / "none"):
+async def test_no_wayland_session(caplog):
+    windows = Windows(None)
+    await windows.open()
+    await windows.leave()
+    assert not await windows.step_aside() and await windows.active() is None
+    assert "keys are not checked" in caplog.text
+
+
+async def test_a_socket_that_is_missing_or_refuses_lets_no_keys_through(tmp_path, caplog):
+    """It may be back in a moment, so it says nothing about what the desktop can do."""
+    refusing = tmp_path / "refusing"
+    with socket.socket(socket.AF_UNIX) as unheard:
+        unheard.bind(str(refusing))
+    for path in (tmp_path / "none", refusing):
         windows = Windows(path)
         await windows.open()
+        with pytest.raises(Unknown):
+            await windows.leave()
+    assert "keys are not checked" not in caplog.text
+
+
+async def test_a_protocol_error_at_first_does_not_turn_the_check_off(desk, windows):
+    desk.refuses_registry = True
+    await windows.open()
+    with pytest.raises(Unknown):
         await windows.leave()
-        assert not await windows.step_aside() and await windows.active() is None
+    desk.refuses_registry = False
+    await leaves(windows)
+
+
+async def test_what_was_missing_is_looked_for_again_in_the_next_session(desk, windows, caplog):
+    everything = desk.globals
+    desk.globals = {k: v for k, v in everything.items() if v != INFO}
+    await windows.open()
+    await windows.leave()
+    assert "keys are not checked" in caplog.text
+    desk.globals = everything
+    await windows.open()
+    await leaves(windows)
+
+
+async def test_once_there_it_is_not_taken_for_missing(desk, windows):
+    await windows.open()
+    desk.globals = {k: v for k, v in desk.globals.items() if v != INFO}
+    desk.hang_up()
+    with pytest.raises(Unknown):
+        await windows.leave()
 
 
 async def test_a_compositor_that_goes_lets_no_keys_through(desk, windows):

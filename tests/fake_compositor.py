@@ -57,7 +57,7 @@ class FakeCompositor:
         self.refuses_sessions = False
         self.connections = self.sessions = self.destroyed = self.captures = 0
         self.options, self.captured, self.buffers, self.top_id = [], [], [], 0
-        self.refuses_layers = False
+        self.refuses_layers = self.refuses_registry = False
         self.busy = threading.Event()  # set to have it answer nothing
         self.gone = threading.Event()  # a client has left
         self._registry = None
@@ -305,6 +305,8 @@ class FakeCompositor:
                 self._be_late()
             case "wl_display", 1:
                 self._registry = numbers[0]
+                if self.refuses_registry:
+                    self._refuse(1, 1, "no")
                 self._new(numbers[0], "registry")
                 for name, interface in self.globals.items():
                     self._announce(name, interface)
