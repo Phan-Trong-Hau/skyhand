@@ -5,8 +5,8 @@
 type Point = readonly [x: number, y: number];
 
 /** The deck is this much wider at the front than at the hinge, and this high on the page. The lid is 1000 wide. */
-const FRONT = 1.13;
-const HEIGHT = 212;
+const FRONT = 1.07;
+const HEIGHT = 150;
 const HINGE = 9;
 const LIP = 13;
 

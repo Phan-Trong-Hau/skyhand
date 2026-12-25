@@ -6,7 +6,7 @@ import type { Level } from "../lib/level";
 import { messageText, type ServerEvent, type Who } from "../lib/protocol";
 import { type AppState, initialState, type LocalEvent, reduce } from "../lib/store";
 import { type Desktop, EMPTY, type Lang, type Point } from "./desktop";
-import { asksFirst, type JobName, JOBS, type Step, understand } from "./script";
+import { asksFirst, type Job, JOB_NAMES, type JobName, JOBS, type Step, understand } from "./script";
 
 type Event = ServerEvent | LocalEvent;
 
@@ -20,27 +20,36 @@ export interface Host {
   armed: (armed: boolean) => void;
   /** `glide` is how long the pointer takes; `click` whether it presses as it gets there. */
   desktop: (desktop: Desktop, glide: number, click: boolean) => void;
+  /** Whether it plays by itself. */
+  tour: (state: Tour) => void;
+  /** While it does: what stands in the message box, and which button of the approval is pressed. */
+  type: (text: string) => void;
+  press: (allow: boolean) => void;
 }
+export type Tour = "playing" | "held" | "off";
 
 const TIMING = { glide: 700, settle: 650, word: 70, countdown: 3000, answer: 30_000 };
+/** When it plays by itself. `gap` is longer than the message box stays locked after an action. */
+const TOUR = { letter: 26, send: 450, arm: 700, read: 2600, press: 450, gap: 2800, again: 3000 };
+const SLICE = 100;
 
 const SAY = {
   hello: {
-    vi: "Chào bạn, đây là bản mô phỏng. Hãy chọn một việc, hoặc gõ vào đây.",
-    en: "Hello, this is a simulation. Pick a task, or type here.",
+    vi: "Chào bạn, đây là bản mô phỏng. Hãy chọn một gợi ý, hoặc gõ vào đây.",
+    en: "Hello, this is a simulation. Pick a suggestion, or type here.",
   },
   arm: {
     vi: "Điều khiển đang tắt nên mình chỉ xem được. Hãy bật “Cho phép điều khiển” nhé.",
     en: "Control is off, so I can only watch. Please turn on “Allow control”.",
   },
   unknown: {
-    vi: "Bản mô phỏng này chỉ biết ba việc: gõ lời chào, tìm món phở và xoá ghi chú cũ.",
-    en: "This simulation knows three tasks: type a greeting, search for pho, delete the old note.",
+    vi: "Bản mô phỏng này chỉ biết các việc trong phần gợi ý.",
+    en: "This simulation knows only the tasks in the suggestions.",
   },
   stop: { vi: "Mình dừng rồi.", en: "I have stopped." },
   noMic: {
-    vi: "Bản mô phỏng không dùng micro. Hãy gõ hoặc chọn một việc.",
-    en: "The simulation uses no microphone. Type, or pick a task.",
+    vi: "Bản mô phỏng không dùng micro. Hãy gõ hoặc chọn một gợi ý.",
+    en: "The simulation uses no microphone. Type, or pick a suggestion.",
   },
   noSound: { vi: "Bản mô phỏng không phát tiếng.", en: "The simulation plays no sound." },
 } satisfies Record<string, Record<Lang, string>>;
@@ -57,6 +66,10 @@ export class PlaygroundSession {
   private speakingUntil = 0;
   private pending: JobName | null = null;
   private answer: ((allow: boolean) => void) | null = null;
+  private task: Promise<void> = Promise.resolve(); // what it says or does now
+  private working = false;
+  private tours = 0; // changes whenever a tour must end
+  private tour: Tour = "off";
 
   constructor(
     private readonly lang: Lang,
@@ -72,7 +85,9 @@ export class PlaygroundSession {
   };
   getSnapshot = () => this.snapshot;
 
-  start = async (options?: { mic: boolean }) => {
+  start = (options?: { mic: boolean }) => (this.task = this.open(options));
+
+  private async open(options?: { mic: boolean }) {
     const run = this.begin();
     this.pending = null;
     this.apply({ type: "starting", mic: false });
@@ -86,7 +101,7 @@ export class PlaygroundSession {
     } catch (error) {
       if (!(error instanceof Ended)) throw error;
     }
-  };
+  }
 
   end = () => {
     this.begin();
@@ -102,7 +117,7 @@ export class PlaygroundSession {
     this.host.armed(true);
     const job = this.pending;
     this.pending = null;
-    if (job) void this.work(job);
+    if (job) this.task = this.work(job);
   };
 
   stop = (_by?: string) => {
@@ -136,7 +151,7 @@ export class PlaygroundSession {
     if (job === "stop") {
       this.stop();
       void this.reply(SAY.stop[this.lang]);
-    } else if (job) void this.work(job);
+    } else if (job) this.task = this.work(job);
     else {
       this.host.moment("unknown");
       void this.reply(SAY.unknown[this.lang]);
@@ -144,14 +159,38 @@ export class PlaygroundSession {
     return true;
   };
 
-  /** A task picked on the page around the demo. */
+  /** One of the suggestions. It may cut short what is under way. */
   pick = async (job: JobName) => {
-    if (this.state.confirm || this.state.acting) return;
+    if (this.state.confirm) return;
     if (this.state.phase !== "live") void this.start();
     while (this.state.phase === "starting") await new Promise((done) => setTimeout(done, 50));
     if (this.state.phase !== "live") return;
     this.hear(JOBS[job].ask[this.lang]);
-    await this.work(job);
+    await (this.task = this.work(job));
+  };
+
+  /** Plays by itself, from where it was held or from the start. */
+  play = () => {
+    if (this.tour === "off") void this.guide();
+    else this.setTour("playing");
+  };
+  hold = () => {
+    if (this.tour !== "off") this.setTour("held");
+  };
+  /** The visitor does something: from here on it is theirs. An approval that is open stays, for them to answer. */
+  takeOver = () => {
+    if (this.tour === "off") return;
+    this.tours++;
+    this.setTour("off");
+    this.host.type("");
+    const { confirm } = this.state;
+    if (confirm) return this.host.moment(confirm.decision === "countdown" ? "countdown" : "approve");
+    if (this.working) {
+      this.begin();
+      this.pending = null;
+      this.apply({ type: "acting", value: false }, { type: "turn_complete" });
+    }
+    this.host.moment("ready");
   };
 
   setMic = (on: boolean) => this.apply({ type: "mic", on: false, problem: on ? SAY.noMic[this.lang] : undefined });
@@ -172,9 +211,70 @@ export class PlaygroundSession {
     return this.snapshot.state;
   }
 
+  private setTour(tour: Tour) {
+    this.tour = tour;
+    this.host.tour(tour);
+  }
+
+  /** Every job in turn, again and again: typed, sent, and approved or refused as a user would. */
+  private async guide() {
+    const tour = ++this.tours;
+    const nap = (ms: number) => this.rest(tour, ms);
+    const { phase, lines } = this.state;
+    let fresh = (phase === "starting" || phase === "live") && !lines.some(({ who }) => who === "user");
+    this.setTour("playing");
+    try {
+      for (;;) {
+        if (!fresh) this.startAfresh();
+        fresh = false;
+        await this.task;
+        await nap(TOUR.send);
+        for (const name of JOB_NAMES) {
+          const text = JOBS[name].ask[this.lang];
+          for (let i = 1; i <= text.length; i++) {
+            this.host.type(text.slice(0, i));
+            await nap(TOUR.letter);
+          }
+          await nap(TOUR.send);
+          this.hear(text);
+          await (this.task = this.work(name));
+          if (this.pending) {
+            await nap(TOUR.arm);
+            this.arm();
+            await this.task;
+          }
+          await nap(TOUR.gap);
+        }
+        await nap(TOUR.again);
+      }
+    } catch (error) {
+      if (!(error instanceof Ended)) throw error;
+    }
+  }
+
+  private startAfresh() {
+    this.desktop = EMPTY;
+    this.host.desktop(EMPTY, 0, false);
+    this.host.armed(false);
+    void this.start();
+  }
+
+  private async answerSelf(id: string, allow: boolean) {
+    const tour = this.tours;
+    try {
+      await this.rest(tour, TOUR.read);
+      this.host.press(allow);
+      await this.rest(tour, TOUR.press);
+      this.confirm(id, allow);
+    } catch (error) {
+      if (!(error instanceof Ended)) throw error;
+    }
+  }
+
   private hear(text: string) {
     this.begin();
     this.apply(
+      { type: "acting", value: false },
       { type: "turn_complete" },
       { type: "sending", text },
       { type: "transcript", who: "user", text, typed: true },
@@ -184,10 +284,12 @@ export class PlaygroundSession {
 
   private async work(name: JobName) {
     const run = this.begin();
-    const job = JOBS[name];
+    const job: Job = JOBS[name];
+    this.pending = null;
+    this.working = true;
     try {
       await this.wait(run, 450);
-      if (!this.state.armed) {
+      if (!this.state.armed && job.steps.length) {
         this.pending = name;
         this.host.moment("arm");
         return await this.say(run, "model", SAY.arm[this.lang]);
@@ -201,9 +303,11 @@ export class PlaygroundSession {
         }
       }
       this.host.moment("done");
-      await this.say(run, "model", job.done[this.lang]);
+      await this.say(run, "model", (typeof job.done === "function" ? job.done(this.desktop) : job.done)[this.lang]);
     } catch (error) {
       if (!(error instanceof Ended)) throw error;
+    } finally {
+      if (run === this.run) this.working = false;
     }
   }
 
@@ -219,6 +323,8 @@ export class PlaygroundSession {
       this.host.moment("approve");
       const request = { type: "confirm_request", id, name, args, code: "7", voice: false } as const;
       this.apply(picture === undefined ? request : { ...request, picture });
+      // By itself it allows everything but deleting, to show both answers.
+      if (this.tour !== "off") void this.answerSelf(id, !(args.keys as string[] | undefined)?.includes("delete"));
       const allowed = await this.wait(run, TIMING.answer, true);
       this.answer = null;
       if (!allowed) {
@@ -232,14 +338,14 @@ export class PlaygroundSession {
       await this.wait(run, 400);
     }
     this.apply({ type: "acting", value: true });
-    if (name === "click") {
+    if (name === "click" || name === "scroll") {
       const cursor: Point = [args.x as number, args.y as number];
       this.desktop = { ...this.desktop, cursor };
-      this.host.desktop(this.desktop, TIMING.glide, true);
+      this.host.desktop(this.desktop, TIMING.glide, name === "click");
       await this.wait(run, TIMING.glide);
     }
     this.desktop = change(this.desktop, this.lang);
-    this.host.desktop(this.desktop, 0, false);
+    this.host.desktop(this.desktop, name === "scroll" ? TIMING.settle : 0, false);
     done({ ok: true });
     await this.wait(run, TIMING.settle);
     return true;
@@ -265,25 +371,44 @@ export class PlaygroundSession {
   }
 
   private begin() {
+    this.working = false;
     this.answer = null;
     return ++this.run;
   }
   private check(run: number) {
     if (run !== this.run) throw new Ended();
   }
-  /** Until the time is up, or with `asking` until the user has answered. */
   private async wait(run: number, ms: number, asking = false): Promise<boolean> {
     this.check(run);
-    const answer = await new Promise<boolean>((resolve) => {
-      const timer = setTimeout(resolve, ms, false);
+    const answer = await this.sleep(ms, asking);
+    this.check(run);
+    return answer;
+  }
+  private async rest(tour: number, ms: number) {
+    await this.sleep(ms);
+    if (tour !== this.tours) throw new Ended();
+  }
+  /** Until the time is up, which does not pass while a tour is held, or with `asking` until the user has answered. */
+  private sleep(ms: number, asking = false): Promise<boolean> {
+    return new Promise((resolve) => {
+      let left = ms;
+      let timer: ReturnType<typeof setTimeout>;
+      const tick = () => {
+        const held = this.tour === "held";
+        if (left <= 0 && !held) return resolve(false);
+        const slice = held ? SLICE : Math.min(left, SLICE);
+        timer = setTimeout(() => {
+          if (!held) left -= slice;
+          tick();
+        }, slice);
+      };
+      tick();
       if (!asking) return;
       this.answer = (allow) => {
         clearTimeout(timer);
         resolve(allow);
       };
     });
-    this.check(run);
-    return answer;
   }
 
   private apply(...events: Event[]) {

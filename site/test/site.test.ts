@@ -119,8 +119,8 @@ describe.each(pages)("the %s %s page", (lang, name) => {
   it("gives each button its own name", () => {
     const main = /<main[^]*<\/main>/.exec(html)![0];
     const buttons = all(main, /<button\b[^>]*>(.*?)<\/button>/g).map((text) => text.replace(/<[^>]+>/g, ""));
-    // The demo's three tasks and its STOP; the keyboard to try with its sound; the commands.
-    const expected: Partial<Record<PageName, number>> = { home: 4 + 1 + KEYS.length, install: 11 };
+    // The demo's play button and its STOP; the keyboard to try with its sound; the commands.
+    const expected: Partial<Record<PageName, number>> = { home: 2 + 1 + KEYS.length, install: 11 };
     expect(buttons).toHaveLength(expected[name] ?? 0);
     expect(new Set(buttons).size).toBe(buttons.length);
   });

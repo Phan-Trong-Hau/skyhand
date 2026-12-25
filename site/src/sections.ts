@@ -131,20 +131,18 @@ function tryIt(lang: Lang, root: string): string {
       ${sectionHead(t.title, t.text)}
       <div class="scene scene-studio">
         <div class="daylight" aria-hidden="true"></div>
-        <p class="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-ink-2"><span class="rounded-full bg-primary px-3 py-1 text-[13px] font-semibold text-primary-on">${t.badge}</span><span class="text-pretty">${t.note}</span></p>
+        <p class="sim-badge">${t.badge}</p>
         <div class="play">
           <div class="play-still window mx-auto w-full max-w-[360px] sm:max-w-[1040px]">
             ${shot(lang, "session-w", t.alt, [1120, 700], "session-n")}
           </div>
-          <div class="sim" hidden data-lang="${lang}" data-src="${root}/demo/index.html?lang=${lang}" data-copy="${attribute({ moments: t.moments, screen: t.screen })}">
-            <div class="sim-side">
-              <div role="group" aria-label="${t.pick}" class="flex flex-wrap gap-2">
-                ${each(Object.entries(t.jobs), ([job, label]) => `<button type="button" data-job="${job}" class="press sim-job">${label}</button>`)}
-              </div>
-              ${laptop(`<canvas role="img" aria-label="${t.screen.none}"></canvas><button type="button" class="sim-stop press" hidden><span aria-hidden="true">STOP</span><span class="sr-only">${t.stop}</span></button>`)}
+          <div class="sim" hidden data-lang="${lang}" data-src="${root}/demo/index.html?lang=${lang}" data-copy="${attribute({ moments: t.moments, screen: t.screen, auto: t.auto, play: t.play, pause: t.pause })}">
+            <div class="sim-head">
               <p class="sim-says" role="status">${t.moments.ready}</p>
+              <button type="button" class="sim-play press">${icon("Play", "off size-4")}${icon("Pause", "on size-4")}<span>${t.play}</span></button>
             </div>
-            <div class="sim-app window"><iframe title="${t.frame}" allow="microphone 'none'; display-capture 'none'; camera 'none'"></iframe></div>
+            ${laptop(`<div class="sim-desk"><canvas role="img" aria-label="${t.screen.none}"></canvas><button type="button" class="sim-stop press" hidden><span aria-hidden="true">STOP</span><span class="sr-only">${t.stop}</span></button></div>
+                  <div class="sim-app window"><iframe title="${t.frame}" allow="microphone 'none'; display-capture 'none'; camera 'none'"></iframe></div>`)}
           </div>
         </div>
       </div>

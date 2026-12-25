@@ -37,7 +37,8 @@ function Page({ restart }: { restart: () => void }) {
   );
 }
 
-export function Window({ session }: { session: Session }) {
+/** `suggestions` go above the message box; only the site's demo has any. */
+export function Window({ session, suggestions }: { session: Session; suggestions?: ReactNode }) {
   const { state, screen, stop, confirm, setLevel, pause, resume, loadKey } = session;
   const t = useText();
   const language = useLanguage();
@@ -113,7 +114,12 @@ export function Window({ session }: { session: Session }) {
   const transcript = (
     <Transcript lines={state.lines} dropped={state.dropped} spoken={state.speaker} />
   );
-  const composer = <Composer session={session} draft={draft} />;
+  const composer = (
+    <>
+      {suggestions}
+      <Composer session={session} draft={draft} />
+    </>
+  );
   return (
     <LazyMotion features={domAnimation} strict>
       <MotionConfig
