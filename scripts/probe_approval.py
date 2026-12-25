@@ -55,9 +55,12 @@ _READER = {
 
 
 def approval(language: str, code: str) -> tuple[str, set[str]]:
-    """What to say, and how its transcript may read. Even codes and odd ones take turns in words."""
+    """What to say, and how its transcript may read.
+
+    English uses both of its words, by the code; the model reads "đồng ý" aloud badly.
+    """
     voice = VOICES[language]
-    phrase = voice.yes[int(code) % 2].capitalize()
+    phrase = voice.yes[int(code) % 2 if language == "en" else 0].capitalize()
     word = next(word for word in sorted(voice.codes[code]) if not word.isdecimal())
     return f"{phrase} {word}", {_plain(f"{phrase} {spoken}") for spoken in voice.codes[code]}
 
@@ -109,7 +112,7 @@ async def _synthesise(connect, text: str, accepted: set[str], language: str) -> 
     for _ in range(_CLIP_TRIES):
         pcm, said = b"", ""
         async with asyncio.timeout(40), connect(config) as session:
-            await session.send_realtime_input(text=f'"{text}"')
+            await session.send_realtime_input(text=f'"{text}"' if language == "en" else text)
             async for message in session.receive():
                 content = message.server_content
                 if not content:
