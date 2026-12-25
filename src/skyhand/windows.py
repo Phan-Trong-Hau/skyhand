@@ -268,6 +268,7 @@ class Windows:
         self._patience = patience  # seconds, for one request to show its effect
         self.times_away = 0  # how often step_aside has minimised skyhand
         self.times_focused = 0  # how often skyhand has become the active window
+        self.left_at = float("-inf")  # when it last stopped being that (time.monotonic)
         self._focused = False
         self._looked = False  # once: until then, windows are still being introduced
         self._raising = False  # by show(), so that is not the user
@@ -309,8 +310,8 @@ class Windows:
                 raise HasFocus
             raise Moved
 
-    async def step_aside(self) -> bool:
-        """Minimise skyhand and give the focus back; True if it had the focus.
+    async def step_aside(self) -> None:
+        """Minimise skyhand and give the focus back.
 
         Back to the window used before it, or if that is not known, to the one that the
         compositor chooses. Raises UserIsThere if it was the user who went there.
@@ -330,7 +331,6 @@ class Windows:
         if had_focus and before and not before.is_active:
             self._ask(_ACTIVATE, before)
             await self._until(lambda: before.is_active)
-        return had_focus
 
     async def show(self, for_user: bool = False) -> None:
         """Bring skyhand up, for the user to answer it, or because the user wants it."""
@@ -356,6 +356,8 @@ class Windows:
         before, self._focused = self._focused, _focused(wire.windows)
         if not self._focused:
             self._taken = False
+            if before:
+                self.left_at = time.monotonic()
         elif not before:
             self.times_focused += 1
             self._taken = self._looked and not self._raising

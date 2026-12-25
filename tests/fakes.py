@@ -39,11 +39,24 @@ class FakeWindows:
 
     def __init__(self):
         self.asked: list[str] = []
-        self.in_sight = self.has_focus = self.stuck = False
+        self.clock = lambda: 0.0
+        self.left_at = float("-inf")
+        self._has_focus = False
+        self.in_sight = self.stuck = False
         self.times_away = self.times_focused = 0
         self.taken = False  # the user has gone to it
         self.exists = False  # else show() has nothing to show
         self.under = None  # the active window, when skyhand's is not
+
+    @property
+    def has_focus(self) -> bool:
+        return self._has_focus
+
+    @has_focus.setter
+    def has_focus(self, value: bool) -> None:
+        if self._has_focus and not value:
+            self.left_at = self.clock()
+        self._has_focus = value
 
     async def open(self) -> None:
         self.asked.append("open")
@@ -65,16 +78,14 @@ class FakeWindows:
     def hand_over(self) -> None:
         self.taken = False
 
-    async def step_aside(self) -> bool:
+    async def step_aside(self) -> None:
         if self.taken:
             raise UserIsThere
         if self.stuck or not self.in_sight:
-            return False
-        had_focus = self.has_focus
+            return
         self.asked.append("aside")
         self.times_away += 1
         self.in_sight = self.has_focus = False
-        return had_focus
 
     async def show(self, for_user: bool = False) -> None:
         self.asked.append("show")

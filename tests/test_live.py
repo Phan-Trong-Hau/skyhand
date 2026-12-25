@@ -188,6 +188,7 @@ class Bench:
             clock=lambda: self.now,
             sleep=self.sleep,
         )
+        rig.windows.clock = lambda: self.now
         if blind:  # most tests send no pictures, without which no click is allowed
             self.bridge._refuse_blind_click = lambda *_: None
             self.bridge._refuse_covered_click = allow
@@ -4123,6 +4124,7 @@ async def test_keys_wait_until_the_model_has_seen_where_they_go(bench, rig, leve
     assert moved["active_window"] == {"app": "editor", "untrusted_title": "Notes"}
     assert pictures(session) == [[("image/jpeg", b"notes")]]
     assert not rig.log and not b.of("confirm_request")
+    b.now += 2  # no model answers sooner
     session.say(calls(("b", *call)))
     assert (await answer(session, 2)).response == SENT and rig.log
 
@@ -4130,6 +4132,40 @@ async def test_keys_wait_until_the_model_has_seen_where_they_go(bench, rig, leve
 EVERY_CALL = pytest.mark.parametrize(
     "call", [move("a"), click("a"), ("a", "type_text", {"text": "x"})], ids=lambda call: call[1]
 )
+
+
+async def test_a_second_key_call_in_the_same_message_waits_too(bench, rig):
+    """It was made before the model could see where the keys go."""
+    b, session = await watching(bench, level="full")
+    rig.windows.in_sight = rig.windows.has_focus = True
+    b.now += 1
+    session.say(calls(("a", "type_text", {"text": "x"}), ("b", "press_keys", {"keys": ["enter"]})))
+    for count in (1, 2):
+        assert "nothing was sent" in (await answer(session, count)).response["error"]
+    assert not rig.log
+
+
+async def test_keys_after_another_call_that_moved_the_focus_wait_too(bench, rig):
+    b, session = await watching(bench, level="full")
+    rig.windows.in_sight = rig.windows.has_focus = True
+    b.now += 1
+    session.say(calls(move("a"), ("b", "type_text", {"text": "x"})))
+    assert (await answer(session)).response == SENT
+    assert "nothing was sent" in (await answer(session, 2)).response["error"]
+    assert not any(kind == ecodes.EV_KEY for kind, *_ in rig.log)
+
+
+async def test_no_word_of_a_change_that_was_skyhand_going(bench, rig):
+    b, session = await watching(bench, level="full")
+    rig.windows.in_sight = True  # over the window that has the focus
+    b.frame_timeout.clear()
+    session.say(calls(("a", "press_keys", {"keys": ["down"]})))
+    while not session.responses:
+        b.now += 0.3
+        await show_screen(b, b"without skyhand", screen(255))
+    b.frame_timeout.set()
+    told = (await answer(session)).response
+    assert told == SENT and "screen_changed" not in told
 
 
 async def user_arrives(bench, rig, call, level="full"):
@@ -4153,8 +4189,11 @@ async def test_an_action_waits_while_the_user_is_in_skyhand(bench, rig, call):
     assert "aside" not in rig.windows.asked and not rig.log and not b.of("acting")
     assert not b.bridge.may_be_the_model()  # so that the user can write
     user_leaves(rig)
-    assert (await answer(session)).response == SENT
-    assert rig.log
+    response = (await answer(session)).response
+    if call[1] == "type_text":  # not seen by the model, the window that the user went to
+        assert "nothing was sent" in response["error"] and not rig.log
+    else:
+        assert response == SENT and rig.log
 
 
 @EVERY_CALL
@@ -4168,7 +4207,7 @@ async def test_the_model_hears_that_the_user_is_there_and_when_they_left(bench, 
     user_leaves(rig)
     await until(lambda: session.texts)
     assert "has left skyhand's window" in session.texts[0]
-    session.say(calls(call))
+    session.say(calls(move("m")))
     assert (await answer(session, 3)).response == SENT
 
 

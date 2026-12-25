@@ -181,7 +181,7 @@ async def test_steps_aside_though_another_window_is_active(desk, windows):
     await windows.open()
     desk.focus(desk.terminal)
     await until_active(windows, "terminal")
-    assert not await windows.step_aside()  # it had no focus to give
+    await windows.step_aside()  # it had no focus to give
     assert desk.asked == [("minimise", APP_ID)] and windows.times_away == 1
     await windows.step_aside()  # already
     assert desk.asked == [("minimise", APP_ID)]
@@ -194,7 +194,7 @@ async def test_shows_itself_and_leaves_for_the_same_window(desk, windows):
     await windows.step_aside()
     await windows.show()
     assert (await windows.active())[0] == APP_ID
-    assert await windows.step_aside()
+    await windows.step_aside()
     assert (await windows.active())[0] == "terminal"
 
 
@@ -216,6 +216,19 @@ async def test_the_user_who_goes_to_skyhand_is_not_disturbed(desk, windows):
     await windows.leave()
 
 
+async def test_notes_when_skyhand_stops_being_active(desk, windows):
+    await windows.open()
+    assert windows.left_at == float("-inf")
+    before = time.monotonic()
+    await windows.step_aside()
+    gone = windows.left_at
+    assert before <= gone <= time.monotonic()
+    desk.focus(desk.mine)
+    assert await windows.user_is_there()
+    desk.focus(desk.browser)
+    assert not await windows.user_is_there() and windows.left_at > gone
+
+
 async def test_the_user_may_hand_over_from_skyhands_window(desk, windows):
     await windows.open()
     await windows.step_aside()
@@ -223,7 +236,7 @@ async def test_the_user_may_hand_over_from_skyhands_window(desk, windows):
     assert await windows.user_is_there()
     windows.hand_over()
     assert not await windows.user_is_there()
-    assert await windows.step_aside()
+    await windows.step_aside()
 
 
 @pytest.mark.parametrize("for_user", [True, False])
@@ -247,7 +260,7 @@ async def test_a_compositor_without_the_protocol(desk, windows, missing):
     await windows.open()
     assert await windows.active() is None
     await windows.leave()
-    assert not await windows.step_aside()
+    await windows.step_aside()
     await windows.show()
 
 
@@ -255,7 +268,8 @@ async def test_no_wayland_session(caplog):
     windows = Windows(None)
     await windows.open()
     await windows.leave()
-    assert not await windows.step_aside() and await windows.active() is None
+    await windows.step_aside()
+    assert await windows.active() is None
     assert "keys are not checked" in caplog.text
 
 

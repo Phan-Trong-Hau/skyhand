@@ -131,6 +131,10 @@ _CHANGED = {
 }
 _NO_FRAME = {"error": "not clicked: no current picture of the screen, try again"}
 _USER_THERE = {"error": str(UserIsThere())}
+_UNSEEN = {
+    "error": "nothing was sent: the focus has moved to the window named here, and there is no "
+    "current picture of the screen. If this goes on, ask the user to share the screen again"
+}
 _OVERTAKEN = {"error": "not done: the user has just written to you; act on that instead"}
 _LEFT = (
     f"{_NOTE} The user has left skyhand's window. Look at the screen, and go on with what they "
@@ -997,7 +1001,7 @@ class LiveBridge:
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
-                told = result | _name(window)
+                told = (_UNSEEN if result is MOVED and not picture else result) | _name(window)
                 if "ok" in result:
                     told = self._report(call, picture) | _name(window)
                 used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
@@ -1016,6 +1020,8 @@ class LiveBridge:
         """What the model is told of input that was sent: "ok" it would take for success."""
         told = {"sent": True, "verified": False, "note": _LOOK}
         before = self._at_start
+        if before and before.after < self._clear_from:
+            before = None  # it may show skyhand's own window, so any going would be a change
         if call.name == "move" or not (picture and picture.overview and before and before.overview):
             return told
         told["screen_changed"] = changed(before.overview, picture.overview)
@@ -1136,8 +1142,9 @@ class LiveBridge:
             return {"error": "control is off"}
         if refusal := await self._wait_for_user(link, call, generation):
             return refusal
-        if await self._step_aside(call, generation) and call.name in _KEY_TOOLS:
-            return self._refused(MOVED)
+        await self._step_aside(call, generation)
+        if refusal := self._refuse_unseen_keys(call, generation, seen):
+            return refusal
         if asked:
             if not self._still_allowed(generation):
                 return _DENIED
@@ -1230,19 +1237,31 @@ class LiveBridge:
             self._asked_at = self._clock()
             await self._send_text(link, _LEFT)
 
-    async def _step_aside(self, call: types.FunctionCall, generation: int) -> bool:
-        """Get skyhand's window off the screen before the call; True if it had the focus."""
+    def _refuse_unseen_keys(
+        self, call: types.FunctionCall, generation: int, seen: Shot | None
+    ) -> dict | None:
+        """No keys into a window that got the focus from skyhand after the model last looked.
+
+        Whichever call or person it was that moved it: more calls may have been waiting.
+        """
+        if call.name not in _KEY_TOOLS or checked(call.name, call.args) is None:
+            return None
+        left_at = self._desktop.windows.left_at
+        if not self._still_allowed(generation) or left_at == float("-inf"):
+            return None
+        return None if seen and seen.after >= left_at else self._refused(MOVED)
+
+    async def _step_aside(self, call: types.FunctionCall, generation: int) -> None:
+        """Get skyhand's window off the screen before the call."""
         if not self._still_allowed(generation) or checked(call.name, call.args) is None:
-            return False
-        moved = await self._put_away()
+            return
+        await self._put_away()
         if self._note_going() and call.name in ("click", "drag"):
             await self._unless_stopped(self._sheet_gone(), generation)
-        return moved
 
-    async def _put_away(self) -> bool:
+    async def _put_away(self) -> None:
         with suppress(Unknown):  # then no keys are sent
-            return await self._desktop.windows.step_aside()
-        return False
+            await self._desktop.windows.step_aside()
 
     def _note_going(self) -> bool:
         """Whether skyhand's window has come or gone since the last call, whoever did it."""
