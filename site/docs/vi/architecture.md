@@ -1,0 +1,50 @@
+---
+title: Kiến trúc
+description: Các tiến trình, đường đi của một thao tác, và các công cụ mà model gọi được.
+group: reference
+order: 1
+---
+
+```text Các tiến trình
+page (web/), in the Electron app or a browser
+  |  WebSocket /ws
+server (src/skyhand/)  <-->  Gemini Live
+  |-- /dev/uinput, wl-copy   mouse, keyboard, paste
+  |-- Wayland socket         capture, active window, STOP
+  `-- home folder            key, level, language, history
+```
+
+- **Máy chủ**: Python, FastAPI, ở `127.0.0.1:8765`. Nó giữ phiên Gemini, việc duyệt và các thiết bị ảo, và phục vụ trang. Mỗi lúc chỉ một trang kết nối được.
+- **Trang**: React. Trang phát và thu tiếng, hiện yêu cầu duyệt và xin hình. Trong trình duyệt, trang còn tự chụp màn hình.
+- **Ứng dụng**: Electron. Nó chạy máy chủ như tiến trình con, đọc link từ đầu ra của máy chủ, và thêm cửa sổ cùng biểu tượng trên khay.
+
+## Đường đi của một thao tác {#action}
+
+1. Trang gửi tiếng thành từng đoạn khoảng 40 ms. Gemini nhận tối đa một hình mỗi giây.
+2. Gemini gọi một [công cụ](#tools). Các lệnh gọi chạy lần lượt.
+3. `live.py` quyết định lệnh gọi có cần duyệt không (`_is_risky`) và hỏi qua trang.
+4. Cửa sổ của skyhand tránh ra. Cú bấm cần một hình hiện tại; cú bấm đã duyệt còn cần đích không đổi.
+5. `tools.py` kiểm tra tham số; `safety.py` kiểm tra phím bị chặn, điều khiển và giới hạn thao tác.
+6. `input.py` gửi thao tác qua uinput. Chữ được dán bằng `wl-copy` và Ctrl+V. STOP cắt ngang được.
+7. Sau 0,2 đến 0,6 giây, kết quả quay lại cùng hình mới. Kết quả chỉ nói là đã gửi, không bao giờ nói là đã thành công.
+
+## Công cụ {#tools}
+
+Toạ độ là số nguyên từ 0 đến 1000 trên cả màn hình, tính từ góc trên bên trái.
+
+| Công cụ | Tham số |
+| --- | --- |
+| `move` | `x`, `y` |
+| `click` | `x`, `y`, `button` (`left`, `right`, `middle`), `count` (1 hoặc 2) |
+| `drag` | `x1`, `y1`, `x2`, `y2` |
+| `scroll` | `x`, `y`, `dy` (-10 đến 10, số dương cuộn xuống) |
+| `type_text` | `text` (tối đa 2.000 ký tự) |
+| `press_keys` | `keys` (1 đến 4 tên phím, như `["ctrl", "c"]`) |
+
+## Chụp màn hình {#capture}
+
+Máy chủ chụp qua `ext-image-copy-capture-v1` nếu compositor có, như COSMIC, và không có hộp thoại. Nếu không, trang dùng `getDisplayMedia`. Trang xin từng hình một, nên khi trang treo thì model cũng không thấy gì.
+
+## Kết nối {#connection}
+
+Khi mất kết nối, máy chủ nối lại phiên Gemini, chờ 1, 2, 4 rồi 8 giây giữa các lần thử. Khoá không hợp lệ hoặc hết hạn mức thì phiên kết thúc ngay.

@@ -167,14 +167,13 @@ describe.each(langs)("the %s page", (lang) => {
 
   it("leads to the documentation, in its language", () => {
     expect(html.match(/href="\.\/docs\/"/g)!.length).toBeGreaterThanOrEqual(2); // the header and the footer
-    expect(html).toContain('href="./docs/#trouble"');
+    expect(html).toContain('href="./docs/troubleshooting/"');
   });
 });
 
 it("is in English by default, and in Vietnamese under /vi/", () => {
   const config = read("site/vite.config.ts");
-  expect(config).toContain('["/index.html", () => renderPage("en")]');
-  expect(config).toContain('["/vi/index.html", () => renderPage("vi")]');
+  expect(config).toContain('["/index.html", "en"], ["/vi/index.html", "vi"]');
   expect(read("web/src/playground/main.tsx")).toContain('get("lang") === "vi" ? "vi" : "en"');
 });
 

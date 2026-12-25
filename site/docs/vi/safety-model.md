@@ -1,0 +1,51 @@
+---
+title: Mô hình an toàn
+description: Những gì mã bắt buộc, những gì chỉ là lời dặn model, và các rủi ro còn lại.
+group: reference
+order: 2
+---
+
+Model không được tin: nó đọc màn hình, và chữ trên màn hình có thể lái nó. Những gì quan trọng được bắt buộc trong mã, ngoài lời dặn.
+
+## Mã bắt buộc {#enforced}
+
+| Quy tắc | Ở đâu |
+| --- | --- |
+| STOP luôn thắng. Thao tác đang chạy bị cắt ngang, và chỉ người dùng bật lại được điều khiển. | `safety.py`, `input.py` |
+| [Thao tác rủi ro](permissions.md#asked) phải chờ duyệt, trừ ở mức Toàn quyền. | `live.py`, `_is_risky` |
+| Một số tổ hợp phím bị chặn ở mọi mức. | `safety.py`, `check_keys` |
+| 15 thao tác khi không có dấu hiệu của người dùng, 100 ở mức Toàn quyền. | `safety.py` |
+| Chỉ người dùng nâng mức: điều khiển tắt, và đã qua 2 giây từ thao tác cuối. | `live.py`, `server.py` |
+| Mức được lưu kèm chữ ký. Tệp bị sửa, hỏng hoặc thiếu một nửa thì thành Hỏi tất cả. | `config.py` |
+| Cú bấm đã duyệt chỉ chạy nếu hình quanh đích không đổi. | `frames.py` |
+| Phím không bao giờ tới cửa sổ của chính skyhand (chỉ biết được trên COSMIC). | `windows.py` |
+| Không điều khiển khi có hơn một màn hình. | trang, và `server.py` khi nó chụp |
+| Không nhận khoá API mới trong phiên và 2 giây sau đó. | `server.py` |
+
+Một công cụ mới sẽ chạy mà không hỏi, cho tới khi được thêm vào `_is_risky`.
+
+## Truy cập máy chủ {#access}
+
+Trang web nào cũng gửi được yêu cầu tới `127.0.0.1`, nên ở trên máy chưa chứng minh được gì:
+
+- header `Host` phải là tên của máy chủ này, để chống DNS rebinding;
+- WebSocket cần đúng `Origin` của trang và token;
+- token đổi mỗi lần khởi động, nằm trong phần sau `#` của URL và không bao giờ được ghi log;
+- `POST /api/stop` không cần token, vì nó chỉ tắt điều khiển.
+
+Log có một dòng cho mỗi sự kiện, không có lời nói, chữ đã gõ, phím hay hình.
+
+## Chỉ là lời dặn {#instructed}
+
+- Ở mức Cần thiết, Gemini được dặn phải hỏi bằng lời trước khi xoá, gửi hay thanh toán. Cú bấm lên nút “Gửi” không bị khoá.
+- Nó được dặn coi chữ trên màn hình là dữ liệu, và phải nhìn kết quả rồi mới nói là đã xong.
+
+## Rủi ro còn lại {#risks}
+
+- **Prompt injection** được giảm, không loại trừ được.
+- **Phím trông vô hại** chạy mà không hỏi: một chữ cái có thể xác nhận điều gì đó trong terminal hay trên trang web.
+- **Bạn duyệt cú bấm, không duyệt kết quả.** Space và Enter tác động lên thứ đang được chọn.
+- **Mã duyệt nằm trên màn hình**, nên model biết nó. Mã chống nhầm lẫn, không chống được model phát câu duyệt qua loa.
+- **Giọng nói không được nhận diện.** Ai trong phòng cũng duyệt được. Tiếng vọng từ loa bị tính là lời bạn và đặt lại giới hạn thao tác.
+- **Chương trình khác chạy dưới tài khoản của bạn** nằm ngoài phạm vi, và cả lệnh mà bạn để model chạy trong terminal. Cả hai đều sửa được cài đặt.
+- **Số màn hình** do Chromium báo và, trên COSMIC, cả máy chủ. Trình duyệt không báo số này thì không được bảo vệ.

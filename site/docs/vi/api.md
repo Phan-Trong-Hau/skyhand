@@ -1,0 +1,42 @@
+---
+title: HTTP API
+description: Mọi endpoint của máy chủ trên máy, kèm quy tắc truy cập và câu trả lời.
+group: reference
+order: 3
+---
+
+Máy chủ nghe ở `http://127.0.0.1:8765`. Cổng này cố định. API được làm cho trang của chính skyhand: không hứa là ổn định.
+
+## Truy cập {#access-rules}
+
+- `Host` phải là `127.0.0.1:8765` hoặc `localhost:8765`, nếu không thì nhận 400.
+- Endpoint ghi “có” ở cột token cần header `X-Skyhand-Token`, nếu không thì nhận 401. Token là phần sau `#` trong link mà skyhand in ra.
+- `Origin` lạ nhận 403.
+- Lỗi có dạng `{"ok": false}`.
+
+## Endpoint {#endpoints}
+
+| Yêu cầu | Token | Trả lời |
+| --- | --- | --- |
+| `GET /healthz` | không | `{"ok": true}` |
+| `POST /api/stop` | không | Tắt điều khiển. `{"ok": true}` |
+| `GET /api/level` | có | `{"level": "needed", "stops": 0}`; `stops` đếm số lần người dùng đã bấm STOP |
+| `PUT /api/level` | có | Body `{"level": "ask"}`, `needed` hoặc `full`. `{"level": "ask", "saved": true}`; 409 nếu lúc này không nâng được |
+| `GET /api/key` | có | `{"set": true, "locked": false}`; không bao giờ có khoá |
+| `PUT /api/key` | có | Body `{"key": "…"}`. `{"set": true}`; 409 khi đang khoá, 503 nếu không lưu được |
+| `GET /api/language` | có | `{"language": "en"}` |
+| `POST /api/language` | có | Body `{"language": "vi"}` hoặc `en`. 409 khi đang có phiên, 503 nếu không lưu được |
+| `GET /api/screen` | có | `{"server": true}` nếu máy chủ chụp được màn hình |
+| `POST /api/show` | có | Đưa cửa sổ skyhand lên. `{"ok": true}` |
+| `GET /api/sessions` | có | `{"sessions": […]}`, 100 phiên mới nhất: `id`, `started_at`, `ended_at`, `title`, `count` |
+| `GET /api/sessions/{id}` | có | `{"id": 1, "entries": […]}`: `at`, `kind`, `data`; 404 nếu không có |
+| `DELETE /api/sessions/{id}` | có | `{"ok": true}`; 409 khi điều khiển đang bật, 404 nếu không có |
+| `DELETE /api/sessions` | có | Xoá tất cả. 409 khi điều khiển đang bật |
+
+Body sai nhận 400. Không đọc được lịch sử thì nhận 503.
+
+## Ví dụ {#example}
+
+```sh Đọc mức quyền
+curl -H "X-Skyhand-Token: $TOKEN" http://127.0.0.1:8765/api/level
+```

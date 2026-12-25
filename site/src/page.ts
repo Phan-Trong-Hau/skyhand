@@ -103,7 +103,7 @@ export function renderPage(lang: Lang, release = RELEASE): string {
       (item, i) => `<li class="flex gap-3">${icon(name(i), `mt-[3px] size-[18px] shrink-0 ${color}`)}<span>${item}</span></li>`,
     )}</ul>`;
 
-  return layout({ lang, title: t.title, description: t.description, script: "main.ts" }, `    <section class="hero">
+  return layout({ lang, title: t.title, description: t.description, script: "src/main.ts" }, `    <section class="hero">
       ${heroStill()}
       <canvas id="hero" aria-hidden="true"></canvas>
       <div class="hero-copy">

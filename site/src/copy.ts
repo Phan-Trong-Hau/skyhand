@@ -204,9 +204,9 @@ const vi = {
     more: {
       title: "Tài liệu",
       links: [
-        ["start", "Bắt đầu", "Từ lúc cài tới việc đầu tiên."],
-        ["update", "Cập nhật và gỡ", "Bản mới, và những gì còn lại sau khi gỡ."],
-        ["trouble", "Xử lý sự cố", "Các lỗi thường gặp và cách sửa."],
+        ["#start", "Bắt đầu", "Từ lúc cài tới việc đầu tiên."],
+        ["update/", "Cập nhật và gỡ", "Bản mới, và những gì còn lại sau khi gỡ."],
+        ["troubleshooting/", "Xử lý sự cố", "Các lỗi thường gặp và cách sửa."],
       ],
     },
     command: "lệnh",
@@ -439,9 +439,9 @@ const en: Copy = {
     more: {
       title: "Documentation",
       links: [
-        ["start", "Getting started", "From installing to the first task."],
-        ["update", "Update and uninstall", "New versions, and what stays after removal."],
-        ["trouble", "Troubleshooting", "Likely problems and how to fix them."],
+        ["#start", "Getting started", "From installing to the first task."],
+        ["update/", "Update and uninstall", "New versions, and what stays after removal."],
+        ["troubleshooting/", "Troubleshooting", "Likely problems and how to fix them."],
       ],
     },
     command: "commands",

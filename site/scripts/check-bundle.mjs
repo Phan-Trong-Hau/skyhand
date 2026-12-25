@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 const BUDGETS = {
   start: 4, // the orb and the copy buttons
   page: 66, // with all that comes later: GSAP and ScrollTrigger (46), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
-  docs: 1, // all that the documentation loads: the copy buttons and the mark in its contents
+  docs: 3, // all that the documentation loads: the search, copying and the theme
   demo: 152, // in its own frame, when the reader comes near: the app's own window, with React and both languages
 };
 const dist = join(import.meta.dirname, "../dist");
@@ -41,7 +41,12 @@ for (const [part, names] of Object.entries(parts)) {
 const counted = new Set(Object.values(parts).flat());
 for (const name of scripts.keys()) if (!counted.has(name)) problems.push(`${name} is in no budget`);
 
-for (const page of ["index.html", "vi/index.html", "docs/index.html", "vi/docs/index.html", "demo/index.html"]) {
+const docs = ["en", "vi"].flatMap((lang) =>
+  readdirSync(join(import.meta.dirname, "../docs", lang)).flatMap((file) => {
+    const path = join(lang === "vi" ? "vi" : "", "docs", file);
+    return [path, path.replace(/index\.md$/, "index.html").replace(/\.md$/, "/index.html")];
+  }));
+for (const page of ["index.html", "vi/index.html", "demo/index.html", "llms.txt", "llms-full.txt", ...docs]) {
   if (!files.includes(page)) problems.push(`${page} is missing`);
 }
 for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {
@@ -50,6 +55,14 @@ for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {
   const loads = /(?:url\(|@import|\b(?:src|srcset)=|<link\b[^>]*\bhref=)\s*["']?(?:https?:)?\/\//;
   if (loads.test(text)) problems.push(`${file} loads from another host`);
   if (file.endsWith(".html") && /<script(?![^>]*\bsrc=)/.test(text)) problems.push(`${file} has an inline script`);
+}
+
+/** The documentation's search index, in KB, gzipped. It is fetched when the reader goes to the search box. */
+const SEARCH = 20;
+for (const file of files.filter((file) => file.endsWith("search.json"))) {
+  const size = gzipSync(read(file)).length / 1024;
+  console.log(`${file}: ${size.toFixed(1)} KB gzipped of ${SEARCH} KB`);
+  if (size > SEARCH) problems.push(`${file} is over ${SEARCH} KB gzipped`);
 }
 
 /** The sounds of the keys and the mouse, in KB. They are fetched at the first press, so no page or style may name them. */

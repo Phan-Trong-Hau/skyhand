@@ -17,7 +17,7 @@ export function installSection(lang: Lang, release: string | null): string {
   const t = copy.install;
   const { commands, links } = downloads(release);
   const code = (command: Command, name: string) => codeBox(commands[command], name, copy);
-  const docs = (id: string) => `./docs/#${id}`;
+  const docs = (id: string) => `./docs/${id}`;
 
   const step = (title: string, text: string, i: number, rest: string) => `<li class="install-step">
               <span aria-hidden="true">${i + 1}</span>
@@ -84,7 +84,7 @@ export function installSection(lang: Lang, release: string | null): string {
         <h3 class="mt-14 text-[20px] font-semibold tracking-[-.016em]">${t.next.title}</h3>
         <ol class="mt-5 grid gap-4 md:grid-cols-2">
           ${card(key[0]!, key[1]!, link(KEY_PAGE, key[2]!, "mt-3"))}
-          ${card(level[0]!, level[1]!, link(docs("levels"), level[2]!, "mt-3"))}
+          ${card(level[0]!, level[1]!, link(docs("permissions/"), level[2]!, "mt-3"))}
           ${card(stop[0]!, stop[1]!, `<div class="way way-deb">${code("stopDeb", `${t.ways.deb.name}, ${stop[0]}`)}</div><div class="way way-appImage way-source">${code("stopOther", `${t.ways.appImage.name}, ${t.ways.source.name}, ${stop[0]}`)}</div>`)}
           ${card(start[0]!, start[1]!, `<p class="way way-source mt-2 text-pretty text-[15px] text-ink-2">${start[2]}</p>`)}
         </ol>

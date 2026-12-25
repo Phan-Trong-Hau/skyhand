@@ -6,7 +6,7 @@ export const REPO = "https://github.com/Phan-Trong-Hau/skyhand";
 export const RELEASE: string | null = null;
 
 /** What `make package` builds, as in desktop/package.json. */
-const VERSION = "0.1.0";
+export const VERSION = "0.1.0";
 
 const BUILD = "make package CHECK_FLAGS=--without-input";
 const SOURCE = `git clone ${REPO}.git\ncd skyhand\nmake setup`;

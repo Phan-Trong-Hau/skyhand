@@ -11,7 +11,7 @@ English by default and in Vietnamese if they choose it; code, comments and commi
 | `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process; `text.ts` has its words |
-| `site/` | the landing page, in English at `/` and Vietnamese at `/vi/`: `src/gl/` the 3D scenes, `src/motion.ts` what follows the scroll, and a demo made of the app's own window over a made-up session (`web/src/playground/`). The documentation is at `/docs/` and `/vi/docs/` (`docs.ts`, its words in `docs-copy.ts`); `release.ts` holds every command shown, and `RELEASE`, which switches the downloads on |
+| `site/` | the landing page, in English at `/` and Vietnamese at `/vi/`: `src/gl/` the 3D scenes, `src/motion.ts` what follows the scroll, and a demo made of the app's own window over a made-up session (`web/src/playground/`). The documentation is in `site/docs/`, apart from the rest: a Markdown file for each page and language, see its `README.md`. `release.ts` holds every command shown, and `RELEASE`, which switches the downloads on |
 | `docs/design/` | `DESIGN.md`, and `tokens.css`, which `web/` and `site/` import |
 | `assets/logo/` | two SVGs and `render.py`, which draws every PNG |
 | `scripts/`, `eval/` | checks and the evaluation; some move the real mouse, see below |
@@ -70,7 +70,7 @@ cd web && npm test                            # also in desktop/ and site/
   sounds like one ("four" is transcribed as "for"), no "?" or "%", and the model may say no form of "allow" or "approve", nor read them in what we tell it.
 - The error strings of an action's result (`control is off`, `user did not approve`, ...) are looked up by the page: do not translate or reword them.
 - A new text for the user needs both languages. `README.md` and `README.vi.md` say the same.
-- Claims in both READMEs, `site/src/copy.ts` and `site/src/docs-copy.ts` must match the code; `site/test/` checks some of them.
+- Claims in both READMEs, `site/src/copy.ts` and `site/docs/` must match the code; `site/test/` and `site/docs/test/` check some of them. A new endpoint, message, tool, make target or variable goes into the reference pages in both languages.
 
 ## Style
 

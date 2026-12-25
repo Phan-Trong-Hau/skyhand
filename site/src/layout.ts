@@ -23,24 +23,28 @@ interface Page {
   lang: Lang;
   title: string;
   description: string;
-  script: string; // in src/
-  docs?: boolean; // the documentation, or else the landing page
+  path?: string; // under the language's top, such as "docs/install/"; the landing page is at the top
+  script: string; // from site/, as the styles are
+  styles?: string[]; // besides style.css
 }
 
-/** `after` follows the footer. English is at the top, Vietnamese in vi/, each with its docs/. */
-export function layout({ lang, title, description, script, docs = false }: Page, main: string, after = ""): string {
+/** The way up from a path such as "vi/docs/", without the last slash. */
+const up = (path: string) => path.replace(/[^/]+\//g, "../").slice(0, -1) || ".";
+
+/** `after` follows the footer. English is at the top, Vietnamese in vi/, and links are relative, so the site works in any folder. */
+export function layout({ lang, title, description, path = "", script, styles = [] }: Page, main: string, after = ""): string {
   const t = COPY[lang];
-  const root = [".", "..", "../.."][Number(lang === "vi") + Number(docs)]!;
-  const home = docs ? "../" : "./";
+  const root = up(`${lang === "vi" ? "vi/" : ""}${path}`);
+  const home = `${up(path)}/`;
   const logo = `${root}/../assets/logo/skyhand.svg`;
   const language = (code: Lang, label: string, name: string) => {
     const current = code === lang;
-    const href = current ? "./" : `${root}/${code === "vi" ? "vi/" : ""}${docs ? "docs/" : ""}`;
+    const href = current ? "./" : `${root}/${code === "vi" ? "vi/" : ""}${path}`;
     return `<a href="${href}" lang="${code}" hreflang="${code}" aria-label="${label}, ${name}" ${current ? 'aria-current="page"' : ""}
       class="grid h-9 min-w-9 place-items-center rounded-full px-2 text-[13px] font-semibold text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control">${label}</a>`;
   };
-  const anchor = (id: string) => `${docs ? home : ""}#${id}`;
-  const guide = docs ? "./" : "./docs/";
+  const anchor = (id: string) => `${path ? home : ""}#${id}`;
+  const guide = path === "docs/" ? "./" : `${home}docs/`;
   const item = "flex h-10 items-center rounded-full px-3 text-[14px] font-medium text-ink-2 hover:text-ink";
 
   return `<!doctype html>
@@ -57,8 +61,8 @@ export function layout({ lang, title, description, script, docs = false }: Page,
   <meta property="og:title" content="${title}" />
   <meta property="og:description" content="${description}" />
   <link rel="icon" type="image/svg+xml" href="${logo}" />
-  <link rel="stylesheet" href="/src/style.css" />
-  <script type="module" src="/src/${script}"></script>
+  ${each(["src/style.css", ...styles], (file) => `<link rel="stylesheet" href="/${file}" />`)}
+  <script type="module" src="/${script}"></script>
 </head>
 <body>
   <a href="#main" class="skip">${t.skip}</a>
@@ -69,7 +73,7 @@ export function layout({ lang, title, description, script, docs = false }: Page,
         <img src="${logo}" alt="" width="24" height="24" />skyhand
       </a>
       ${each(t.nav.items, ([id, label]) => `<a href="${anchor(id!)}" class="${item} max-lg:hidden">${label}</a>`)}
-      <a href="${guide}" ${docs ? 'aria-current="page"' : ""} class="${item} aria-[current]:text-ink">${t.nav.docs}</a>
+      <a href="${guide}" ${path === "docs/" ? 'aria-current="page"' : path ? 'aria-current="true"' : ""} class="${item} aria-[current]:text-ink">${t.nav.docs}</a>
       <a href="${REPO}" class="press ml-1 flex h-10 items-center rounded-full bg-ink px-4 text-[14px] font-semibold text-canvas max-sm:hidden">GitHub</a>
     </nav>
     <nav aria-label="${t.nav.language}" class="glass pointer-events-auto flex h-13 items-center rounded-full p-2 lg:absolute lg:right-4">
