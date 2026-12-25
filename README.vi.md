@@ -19,26 +19,40 @@ chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 > **Chỉ hỗ trợ Wayland.** Trên X11 không có hộp thoại chọn màn hình: ứng dụng có thể chia sẻ màn
 > hình mà không hỏi bạn. Đừng dùng skyhand trong phiên X11; hiện chương trình chưa tự chặn việc này.
 
-## Cài ứng dụng
+## Cài đặt
 
-Chưa có bản phát hành để tải: hãy tự dựng gói bằng `make package` (xem [Phát triển](#phát-triển)). Gói chỉ
-dành cho máy x86-64 và mới thử trên Pop!_OS 24.04. Máy cài gói không cần Python hay Node.js.
+> **Chưa có bản phát hành.** [Trang Releases](https://github.com/Phan-Trong-Hau/skyhand/releases) còn trống cho tới bản đầu tiên. Trong lúc chờ,
+> hãy [tự dựng gói](#tự-dựng-gói): bạn nhận được đúng hai file đó trong `dist/packages`, và phần còn lại dưới đây vẫn dùng được nguyên như vậy.
+
+| Cách | Dành cho | Cần |
+| --- | --- | --- |
+| [`.deb`](#deb-nên-dùng) (nên dùng) | Pop!_OS 24.04 | quyền quản trị một lần |
+| [AppImage](#appimage) | dùng thử mà không cài gói | hai lệnh `sudo`, nếu máy còn thiếu gì |
+| [Mã nguồn](#chạy-từ-mã-nguồn) | sửa mã, hoặc chạy trong trình duyệt | git, make, uv, Node.js |
+
+**Yêu cầu:** máy x86-64, phiên Wayland, một màn hình, có mạng, và một [Gemini API key](#api-key). Không bắt buộc có micro: bạn gõ chữ cũng được.
+Các gói mới thử trên Pop!_OS 24.04 (COSMIC), và không cần Python hay Node.js.
+
+### Tải về và kiểm tra
+
+Ở [trang Releases](https://github.com/Phan-Trong-Hau/skyhand/releases), tải file `.deb` **hoặc** AppImage cùng với `SHA256SUMS` vào một thư mục. Rồi trong thư mục đó:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+Lệnh phải in ra tên file của bạn kèm `OK`. Nếu không, hãy xóa file rồi tải lại. Bước này cho biết file tải về nguyên vẹn; các gói không có chữ ký số.
 
 ### `.deb` (nên dùng)
 
 ```sh
-sudo apt install ./dist/packages/skyhand_0.1.0_amd64.deb
+sudo apt install ./skyhand_0.1.0_amd64.deb
 ```
+
+Sau đó mở **skyhand** từ trình mở ứng dụng, hoặc chạy `skyhand`, rồi làm tiếp phần [lần chạy đầu](#lần-chạy-đầu).
 
 Gói tự cài `wl-clipboard` và luật udev cho uinput. **Lưu ý:** từ đó *mọi* chương trình trong phiên
 đăng nhập của bạn đều giả lập được chuột và bàn phím, không riêng skyhand.
-
-Gỡ bằng `sudo apt remove skyhand`, rồi **khởi động lại máy**: gói thu lại quyền dùng uinput, nhưng chương
-trình nào đã mở nó thì vẫn giữ quyền tới khi tắt. Nếu bạn (hoặc gói khác, như Steam) có luật udev riêng cho
-uinput thì quyền vẫn còn; lệnh gỡ in ra file luật đó. Hai thư mục còn lại trong thư mục cá nhân, xóa tay nếu muốn:
-
-- `~/.config/skyhand`: API key, mức quyền (`settings.json`, `settings.key`), ngôn ngữ (`language`) và dữ liệu của cửa sổ ứng dụng;
-- `~/.local/share/skyhand`: lịch sử phiên.
 
 ### AppImage
 
@@ -52,7 +66,83 @@ và in ra terminal các lệnh cần chạy. Trên hệ thống chặn user name
 định), nó không chạy, vì khi đó Chromium mất sandbox: hãy dùng `.deb`. Với xdg-desktop-portal từ 1.21, chia sẻ màn hình có thể bị từ chối vì
 AppImage không cài file `.desktop`; việc này chưa được thử.
 
-### Dùng ứng dụng
+### Tự dựng gói
+
+Cần các công cụ ở phần [Chạy từ mã nguồn](#chạy-từ-mã-nguồn), thêm `binutils`. Hãy thoát skyhand trước: bước kiểm tra cuối dùng cổng của nó.
+
+```sh
+git clone https://github.com/Phan-Trong-Hau/skyhand.git
+cd skyhand
+make setup
+make package CHECK_FLAGS=--without-input
+cd dist/packages
+```
+
+Tùy chọn đó để bước kiểm tra cuối vẫn đạt trên máy chưa có quyền dùng uinput.
+
+### Lần chạy đầu
+
+1. Tạo một [Gemini API key](#api-key), mở **Cài đặt** (nút bánh răng ở góc trên bên phải) rồi dán vào.
+2. Chọn [mức quyền](#mức-quyền) bằng nút bên cạnh. Mặc định là **Cần thiết**; mới dùng mà muốn cẩn thận nhất thì chọn **Hỏi tất cả**.
+3. Gán [phím tắt dừng khẩn cấp](#phím-tắt-dừng-khẩn-cấp).
+4. Đóng những gì Google không nên thấy, rồi bấm **Bắt đầu** và nói hoặc gõ việc cần làm. Khi muốn skyhand dùng chuột và bàn phím, bật **Cho phép điều khiển**.
+
+### Kiểm tra máy
+
+| Cài bằng | Lệnh |
+| --- | --- |
+| `.deb` | `skyhand --doctor` |
+| AppImage | `./skyhand-0.1.0.AppImage --doctor` |
+| mã nguồn | `make doctor` |
+
+Mỗi mục kiểm tra in một dòng, `ok` hoặc `FAIL` kèm việc cần làm. Lệnh không khởi động gì và không bao giờ in API key. Riêng `make doctor`
+báo lỗi mục `port` khi skyhand đang chạy.
+
+### Cập nhật
+
+skyhand không tự tìm bản mới. Trước tiên chọn **Thoát** ở biểu tượng trên khay, rồi:
+
+- `.deb`: tải bản mới và cài bằng `sudo apt install` như trên;
+- AppImage: thay file cũ bằng file mới;
+- mã nguồn: `git pull`, rồi `make setup`.
+
+Key, cài đặt và lịch sử vẫn còn.
+
+### Gỡ cài đặt
+
+- `.deb`: `sudo apt remove skyhand`, rồi **khởi động lại máy**: gói thu lại quyền dùng uinput, nhưng chương
+  trình nào đã mở nó thì vẫn giữ quyền tới khi tắt. Nếu bạn (hoặc gói khác, như Steam) có luật udev riêng cho
+  uinput thì quyền vẫn còn; lệnh gỡ in ra file luật đó.
+- AppImage: xóa file. Nếu đã thêm luật udev, xóa nó bằng `sudo rm /etc/udev/rules.d/60-skyhand-uinput.rules` rồi khởi động lại máy.
+- Mã nguồn: xóa thư mục, và luật udev như trên. Nếu đã cài [dịch vụ](#chạy-như-dịch-vụ-tùy-chọn), trước đó hãy chạy
+  `systemctl --user disable --now skyhand` và xóa `~/.config/systemd/user/skyhand.service`.
+
+Hai thư mục còn lại trong thư mục cá nhân, xóa tay nếu muốn:
+
+- `~/.config/skyhand`: API key, mức quyền (`settings.json`, `settings.key`), ngôn ngữ (`language`) và dữ liệu của cửa sổ ứng dụng;
+- `~/.local/share/skyhand`: lịch sử phiên.
+
+### Xử lý sự cố
+
+Trước hết hãy chạy [lệnh kiểm tra](#kiểm-tra-máy).
+
+| Bạn thấy | Cách xử lý |
+| --- | --- |
+| "skyhand cần thêm một bước" | Chạy các lệnh nó hiện, rồi bấm **Thử lại**. Các lệnh cũng được in ra terminal. |
+| Không dùng được `/dev/uinput` dù đã có luật | Khởi động lại máy. |
+| "Cổng 8765 đang được dùng" | Một skyhand khác đang chạy, có thể là dịch vụ: `systemctl --user stop skyhand`. |
+| AppImage báo không dùng được sandbox của Chromium | Cài bản `.deb`. |
+| "Thiếu khoá API, hoặc Gemini từ chối khoá này" | Dán lại key trong **Cài đặt**, sau khi phiên đã kết thúc. |
+| "Đã hết hạn mức miễn phí của Gemini" | Đợi rồi thử lại sau. |
+| Không bật được điều khiển vì có nhiều màn hình | Chỉ để lại một màn hình. |
+| skyhand không gõ phím | Nó không biết cửa sổ nào đang được chọn. Hãy chắc rằng đây là phiên Wayland. |
+| skyhand tự nghe tiếng của nó | Đeo tai nghe. |
+| `make setup` báo Node.js không hợp | Cài Node.js 22.22.2+, 24.15+ hoặc 26+; bản trong kho gói của Ubuntu 24.04 cũ hơn. |
+| `make package` lỗi ở `/dev/uinput is missing or not writable` | Gói đã dựng xong, chỉ bước kiểm tra là lỗi. Thêm `CHECK_FLAGS=--without-input`. |
+
+Vẫn chưa được? [Mở một issue](https://github.com/Phan-Trong-Hau/skyhand/issues) kèm kết quả kiểm tra. Đừng bao giờ gửi API key hay link mà skyhand in ra.
+
+## Dùng ứng dụng
 
 - Thêm hay đổi [API key](#api-key) trong **Cài đặt** (nút bánh răng ở góc trên bên phải), hoặc bằng mục **Đổi khoá API…** ở biểu
   tượng trên khay. Chưa có key thì bấm **Bắt đầu** sẽ được nhắc.
@@ -66,7 +156,6 @@ AppImage không cài file `.desktop`; việc này chưa được thử.
   hiện lại khi cần bạn duyệt. Muốn mở lại, bấm biểu tượng ở khay hoặc trên dock. Trong lúc bật điều khiển, một nút **DỪNG** đỏ nằm ở góc dưới bên phải màn hình.
 - Nếu đang chạy skyhand như dịch vụ, hãy tắt dịch vụ trước vì cả hai dùng chung cổng 8765:
   `systemctl --user stop skyhand`.
-- Gán [phím tắt dừng khẩn cấp](#phím-tắt-dừng-khẩn-cấp) trước khi bật điều khiển.
 
 ## Ngôn ngữ
 
@@ -79,9 +168,11 @@ Ngôn ngữ cũng quyết định câu duyệt: chỉ câu của ngôn ngữ đa
 
 ## Chạy từ mã nguồn
 
-Cần [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ hoặc 24.15+ và npm.
+Cần git, make, [uv](https://docs.astral.sh/uv/) (nó tự tải Python), và [Node.js](https://nodejs.org/) 22.22.2+, 24.15+ hoặc 26+ kèm npm.
 
 ```sh
+git clone https://github.com/Phan-Trong-Hau/skyhand.git
+cd skyhand
 make setup    # cài thư viện, dựng trang web, in các lệnh cần sudo
 make doctor   # kiểm tra máy đã sẵn sàng chưa (không in API key)
 ```
@@ -357,6 +448,8 @@ make package  # dựng .deb và AppImage vào dist/packages, rồi kiểm tra ch
 
 `make app` không đọc `.env` của repo: như bản đã cài, ứng dụng dùng `~/.config/skyhand/.env`,
 nơi Cài đặt lưu API key.
+
+Muốn đóng góp, xem [CONTRIBUTING.md](CONTRIBUTING.md); báo lỗi bảo mật, xem [SECURITY.md](SECURITY.md); các thay đổi nằm trong [CHANGELOG.md](CHANGELOG.md) (đều bằng tiếng Anh).
 
 `make package` cần `make setup` trước. Bước kiểm tra mở cả hai gói, tìm `.env`, API key, lịch sử lọt
 vào, và chạy máy chủ trong gói vài giây (không bật điều khiển). Máy không có `/dev/uinput` thì bước này báo lỗi;

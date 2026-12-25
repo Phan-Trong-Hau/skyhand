@@ -19,26 +19,40 @@ It moves the mouse and presses keys through virtual uinput devices.
 > **Wayland only.** X11 has no dialog for choosing a screen, so the app may share your screen
 > without asking. Do not use skyhand in an X11 session; it does not yet prevent this itself.
 
-## Install the app
+## Install
 
-There is no release to download yet: build the packages with `make package` (see [Development](#development)). They are
-for x86-64 only and have been tried only on Pop!_OS 24.04. The computer that installs them needs neither Python nor Node.js.
+> **No release yet.** The [Releases page](https://github.com/Phan-Trong-Hau/skyhand/releases) is empty until the first one is out. Until then,
+> [build the packages yourself](#build-the-packages-yourself): you get the same two files, in `dist/packages`, and the rest below applies as it is.
+
+| Way | For whom | Needs |
+| --- | --- | --- |
+| [`.deb`](#deb-recommended) (recommended) | Pop!_OS 24.04 | administrator rights once |
+| [AppImage](#appimage) | to try it without installing a package | two commands with `sudo`, if something is missing |
+| [Source](#run-from-source) | to change the code, or run it in a browser | git, make, uv, Node.js |
+
+**Requirements:** an x86-64 computer with a Wayland session and one monitor, internet, and a [Gemini API key](#api-key). A microphone is optional: you can type.
+The packages have been tried only on Pop!_OS 24.04 (COSMIC), and need neither Python nor Node.js.
+
+### Download and verify
+
+From the [Releases page](https://github.com/Phan-Trong-Hau/skyhand/releases) take the `.deb` **or** the AppImage, and `SHA256SUMS`, into one folder. Then, in that folder:
+
+```sh
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+It must print the name of your file and `OK`. Otherwise delete the file and download it again. This shows that the file arrived whole; the packages are not signed.
 
 ### `.deb` (recommended)
 
 ```sh
-sudo apt install ./dist/packages/skyhand_0.1.0_amd64.deb
+sudo apt install ./skyhand_0.1.0_amd64.deb
 ```
+
+Then open **skyhand** from the app launcher, or run `skyhand`, and go on with the [first run](#first-run).
 
 The package also installs `wl-clipboard` and a udev rule for uinput. **Note:** from then on *every* program in your
 login session can simulate a mouse and keyboard, not just skyhand.
-
-Remove it with `sudo apt remove skyhand`, then **restart the computer**: the package takes the access to uinput back, but a
-program that has already opened it keeps it until it ends. If you (or another package, such as Steam) have a udev rule of your own for
-uinput, the access stays; the removal prints that rule's file. Two folders stay in your home folder. Delete them yourself if you want:
-
-- `~/.config/skyhand`: the API key, the permission level (`settings.json`, `settings.key`), the language (`language`) and the data of the app's window;
-- `~/.local/share/skyhand`: the session history.
 
 ### AppImage
 
@@ -52,7 +66,83 @@ commands to run and prints them in the terminal. On a system that blocks user na
 default) it does not run, because Chromium would lose its sandbox: use the `.deb`. With xdg-desktop-portal 1.21 or newer, screen sharing may be refused, because the
 AppImage installs no `.desktop` file; this has not been tried.
 
-### Use the app
+### Build the packages yourself
+
+You need the tools of [Run from source](#run-from-source), and `binutils`. Quit skyhand first: the check at the end uses its port.
+
+```sh
+git clone https://github.com/Phan-Trong-Hau/skyhand.git
+cd skyhand
+make setup
+make package CHECK_FLAGS=--without-input
+cd dist/packages
+```
+
+The flag lets the check at the end pass on a computer that does not have access to uinput yet.
+
+### First run
+
+1. Create a [Gemini API key](#api-key), open **Settings** (the gear at the top right) and paste it.
+2. Choose the [permission level](#permission-levels) with the button beside it. **When needed** is the default; **Ask for everything** is the most careful one to begin with.
+3. Set up the [emergency stop shortcut](#emergency-stop-shortcut).
+4. Close what Google must not see, then press **Start** and say or type what you want. Turn on **Allow control** when skyhand may use the mouse and keyboard.
+
+### Check the computer
+
+| Installed as | Command |
+| --- | --- |
+| `.deb` | `skyhand --doctor` |
+| AppImage | `./skyhand-0.1.0.AppImage --doctor` |
+| source | `make doctor` |
+
+It prints one line for each check, `ok` or `FAIL` with what to do. It starts nothing and never prints the API key. `make doctor` also
+fails its `port` check while skyhand is running.
+
+### Update
+
+skyhand does not look for new versions. Choose **Quit** in the tray menu first, then:
+
+- `.deb`: download the new one and install it with `sudo apt install` as above;
+- AppImage: replace the file with the new one;
+- source: `git pull`, then `make setup`.
+
+Your key, settings and history stay.
+
+### Uninstall
+
+- `.deb`: `sudo apt remove skyhand`, then **restart the computer**: the package takes the access to uinput back, but a
+  program that has already opened it keeps it until it ends. If you (or another package, such as Steam) have a udev rule of your own for
+  uinput, the access stays; the removal prints that rule's file.
+- AppImage: delete the file. If you added the udev rule, remove it with `sudo rm /etc/udev/rules.d/60-skyhand-uinput.rules` and restart the computer.
+- Source: delete the folder, and the udev rule as above. If you installed the [service](#run-as-a-service-optional), first run
+  `systemctl --user disable --now skyhand` and delete `~/.config/systemd/user/skyhand.service`.
+
+Two folders stay in your home folder. Delete them yourself if you want:
+
+- `~/.config/skyhand`: the API key, the permission level (`settings.json`, `settings.key`), the language (`language`) and the data of the app's window;
+- `~/.local/share/skyhand`: the session history.
+
+### Troubleshooting
+
+Start with the [check](#check-the-computer).
+
+| What you see | What to do |
+| --- | --- |
+| "skyhand needs one more step" | Run the commands it shows, then **Try again**. They are also printed in the terminal. |
+| No access to `/dev/uinput`, though the rule is installed | Restart the computer. |
+| "Port 8765 is in use" | Another skyhand is running, perhaps the service: `systemctl --user stop skyhand`. |
+| The AppImage says that it cannot use Chromium's sandbox | Install the `.deb`. |
+| "The API key is missing, or Gemini refused it" | Paste a key again in **Settings**, after the session has ended. |
+| "The free Gemini quota is used up" | Wait, and try again later. |
+| Control stays off: more than one screen | Leave only one screen on. |
+| skyhand types no keys | It cannot tell which window is focused. Make sure that this is a Wayland session. |
+| skyhand hears itself | Wear headphones. |
+| `make setup` says that Node.js does not fit | Install Node.js 22.22.2+, 24.15+ or 26+; the one that Ubuntu 24.04 packages is older. |
+| `make package` fails at `/dev/uinput is missing or not writable` | The packages are built; only the check failed. Add `CHECK_FLAGS=--without-input`. |
+
+Still stuck? [Open an issue](https://github.com/Phan-Trong-Hau/skyhand/issues) with the output of the check. Never post your API key or the link that skyhand prints.
+
+## Use the app
 
 - Add or change the [API key](#api-key) in **Settings** (the gear at the top right), or with **Change the API key…** in the menu of the
   tray icon. Without a key, **Start** reminds you.
@@ -66,7 +156,6 @@ AppImage installs no `.desktop` file; this has not been tried.
   only when it needs your approval. To open it, click the icon in the tray or the dock. While control is on, a red **STOP** button is at the bottom right of the screen.
 - If skyhand is running as a service, stop the service first, because both use port 8765:
   `systemctl --user stop skyhand`.
-- Set up the [emergency stop shortcut](#emergency-stop-shortcut) before you turn control on.
 
 ## Language
 
@@ -78,9 +167,11 @@ The language also decides what [approves an action](#approve-a-request): only th
 
 ## Run from source
 
-You need [uv](https://docs.astral.sh/uv/), Node.js 22.22.2+ or 24.15+, and npm.
+You need git, make, [uv](https://docs.astral.sh/uv/) (it fetches Python by itself), and [Node.js](https://nodejs.org/) 22.22.2+, 24.15+ or 26+ with npm.
 
 ```sh
+git clone https://github.com/Phan-Trong-Hau/skyhand.git
+cd skyhand
 make setup    # installs the libraries, builds the page, prints the commands that need sudo
 make doctor   # checks that the computer is ready (does not print the API key)
 ```
@@ -360,6 +451,8 @@ make package  # builds the .deb and the AppImage into dist/packages, then checks
 
 `make app` does not read the repo's `.env`: like the installed app, it uses `~/.config/skyhand/.env`,
 where Settings saves the API key.
+
+To contribute, see [CONTRIBUTING.md](CONTRIBUTING.md); for a security problem, [SECURITY.md](SECURITY.md); for what has changed, [CHANGELOG.md](CHANGELOG.md).
 
 `make package` needs `make setup` first. The check opens both packages, looks for a stray `.env`, API key or
 history, and runs the packaged server for a few seconds (without turning control on). On a computer without `/dev/uinput` it fails;
