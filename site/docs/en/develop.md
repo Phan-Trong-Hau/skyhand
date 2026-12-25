@@ -36,6 +36,14 @@ cd web && npm test
 2. Run `scripts/check_grounding.py`, open `http://127.0.0.1:8766/` in full screen, and tell skyhand to click the buttons from 1 to 10 in order. At least 8 must be right.
 3. Open an empty text editor, say “Press the Enter key”, then “allow” and the number. The cursor must go to a new line.
 
+## Check the dependencies {#audit}
+
+```sh Audit
+for dir in web desktop site; do (cd $dir && npm audit --audit-level=high); done
+uv export --no-hashes --no-emit-project --all-groups -q > requirements.audit.txt
+uvx pip-audit -r requirements.audit.txt; rm requirements.audit.txt
+```
+
 ## More {#more}
 
 [CONTRIBUTING.md](../../../CONTRIBUTING.md) has the release steps, [SECURITY.md](../../../SECURITY.md) how to report a security problem, and [CHANGELOG.md](../../../CHANGELOG.md) what has changed.

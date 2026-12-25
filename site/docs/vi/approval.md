@@ -15,6 +15,7 @@ Nói “cho phép 7” hoặc “đồng ý 7”, thay 7 bằng mã đang hiện
 - Đừng nói thêm gì khác: “hãy cho phép 7” hay một câu hỏi thì không duyệt được gì.
 - Đợi skyhand nói xong, nếu không nó sẽ nhắc bạn nói lại.
 - Sau 2 lần đọc sai mã thì chỉ còn duyệt được bằng nút, cho tới khi khởi động lại skyhand.
+- Nếu chính skyhand nói “cho phép” hay “đồng ý” quanh lúc hỏi, yêu cầu đó chỉ duyệt được bằng nút.
 
 ## Duyệt bằng nút {#button}
 

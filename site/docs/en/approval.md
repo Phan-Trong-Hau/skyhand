@@ -15,6 +15,7 @@ Say “allow 7” or “approve 7”, with the number that is shown, then stay s
 - Say nothing else: “please allow 7” or a question approves nothing.
 - Wait until skyhand has finished speaking, or it asks you to repeat.
 - After 2 wrong numbers only the button approves, until you restart skyhand.
+- If skyhand itself says “allow” or “approve” around a request, only the button approves that one.
 
 ## Approve with the button {#button}
 

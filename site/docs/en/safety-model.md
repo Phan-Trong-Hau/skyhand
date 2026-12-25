@@ -45,6 +45,7 @@ The log has one line per event, without speech, typed text, keys or pictures.
 - **Prompt injection** is reduced, not ruled out.
 - **Harmless-looking keys** run unasked: a single letter can confirm something in a terminal or on a web page.
 - **You approve a click, not its result.** Space and Enter act on whatever has the focus.
+- **Clicks that are not asked for are checked less.** At When needed skyhand holds back once if something quite different now covers the target, but does not notice a button whose text has changed. At Full it checks only a place that its own window has just covered.
 - **The approval number is on the screen**, so the model knows it. It guards against accidents, not against a model that plays the phrase through the speakers.
 - **Voices are not recognised.** Anyone in the room can approve. Echo from the speakers counts as your speech and resets the action limit.
 - **Other programs that run as you** are out of scope, and so is a command that you let the model run in a terminal. Either can edit the settings.

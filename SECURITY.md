@@ -20,7 +20,7 @@ For example, a way to:
 
 ## What is already known
 
-These are limits of the design. The README lists them under [Remaining risks](README.md#remaining-risks):
+These are limits of the design. The documentation lists them under [Remaining risks](site/docs/en/safety-model.md#risks):
 
 - the model can be talked into things by text on the screen, and at the Full level nobody approves what it does;
 - programs that run as you can read the history and the key, and change the settings;

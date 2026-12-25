@@ -36,6 +36,14 @@ cd web && npm test
 2. Chạy `scripts/check_grounding.py`, mở `http://127.0.0.1:8766/` toàn màn hình, rồi bảo skyhand bấm các nút từ 1 đến 10 theo thứ tự. Phải đúng ít nhất 8 nút.
 3. Mở một trình soạn thảo trống, nói “Nhấn phím Enter”, rồi “cho phép” kèm mã số. Con trỏ phải xuống dòng.
 
+## Kiểm tra thư viện {#audit}
+
+```sh Kiểm tra thư viện
+for dir in web desktop site; do (cd $dir && npm audit --audit-level=high); done
+uv export --no-hashes --no-emit-project --all-groups -q > requirements.audit.txt
+uvx pip-audit -r requirements.audit.txt; rm requirements.audit.txt
+```
+
 ## Thêm {#more}
 
 [CONTRIBUTING.md](../../../CONTRIBUTING.md) có các bước phát hành, [SECURITY.md](../../../SECURITY.md) có cách báo lỗi bảo mật, và [CHANGELOG.md](../../../CHANGELOG.md) ghi các thay đổi. Các tệp này viết bằng tiếng Anh.
