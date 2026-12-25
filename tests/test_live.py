@@ -5066,16 +5066,23 @@ async def hears(b, session, *deltas):
     await until(lambda: len(b.of("transcript")) == count + len(deltas))
 
 
-QUESTION = "I found the report. ", "Shall I open the file and do it now?"
+QUESTION = "I found the report. ", "Shall I open the file and start at two?"
+
+
+async def pauses(b):
+    b.quiet.set()
+    await asyncio.sleep(0.01)
 
 
 @pytest.mark.parametrize(
     "deltas",
-    [["yes, do it"], ["Y", "es"], ["okay"], ["close that window please"], ["wait, not that one"]],
+    [["yes"], ["Y", "es."], ["close that window please"], ["Skip it, ", "close that window"]],
 )
 async def test_a_quick_answer_releases_the_action_that_waits(bench, rig, deltas):
     b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
     await hears(b, session, *deltas)
+    assert rig.windows.taken  # not before the pause: more may come
+    await pauses(b)
     assert "spoken" in (await answer(session)).response["error"]
     assert not rig.windows.taken
 
@@ -5083,60 +5090,91 @@ async def test_a_quick_answer_releases_the_action_that_waits(bench, rig, deltas)
 async def test_a_quick_vietnamese_answer_releases_it_too(bench, rig):
     question = "Mình thấy tệp báo cáo rồi, mở nhé?"
     b, session = await asks_the_user_in_skyhand(bench, rig, question, language="vi")
-    await hears(b, session, "ừ mở đi")
+    await hears(b, session, "vâng")
+    await pauses(b)
     assert "spoken" in (await answer(session)).response["error"]
 
 
 @pytest.mark.parametrize(
     "deltas",
     [
-        ["Shall I open the file and do it now?"],
+        ["Shall I open the file and start at two?"],
         ["open the", " file"],
-        ["op", "en the vial and"],  # misheard
-        ["shell I open the while"],
+        ["op", "en the vial and"],  # misheard, as are the next ones
+        ["shell eye open the while"],
+        ["start at 2"],
+        ["start at too"],
+        ["star tat to", " 2"],
+        ["Dan"],
+        ["yes open the file"],
+        ["window"],
+        ["window please"],
+        ["okay"],
         ["report"],
-        ["reports"],
         ["... "],
     ],
 )
-async def test_the_models_own_echo_releases_nothing(bench, rig, deltas):
+async def test_what_may_be_the_models_echo_releases_nothing(bench, rig, deltas):
     b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
     await hears(b, session, *deltas)
-    b.quiet.set()
-    await asyncio.sleep(0.01)
+    await pauses(b)
     assert b.holds and rig.windows.taken
 
 
-async def test_a_reply_that_the_model_has_said_itself_is_not_told_from_its_echo(bench, rig):
-    b, session = await asks_the_user_in_skyhand(bench, rig, "Shall I open it, yes or no?")
-    await hears(b, session, "yes")
-    b.quiet.set()
-    await asyncio.sleep(0.01)
+@pytest.mark.parametrize(
+    "question,reply",
+    [
+        ("Shall I open it, yes or no?", "yes"),
+        ("Do you know the name?", "no"),
+        ("Was that yesterday?", "yes"),
+        ("Say it yet again?", "yes"),
+    ],
+)
+async def test_a_reply_like_something_the_model_said_releases_nothing(bench, rig, question, reply):
+    b, session = await asks_the_user_in_skyhand(bench, rig, f"I found the report. {question}")
+    await hears(b, session, reply)
+    await pauses(b)
     assert b.holds and rig.windows.taken
 
 
 async def test_audio_without_a_transcript_may_be_the_echo_of_anything(bench, rig):
     b, session = await asks_the_user_in_skyhand(bench, rig)
-    await hears(b, session, "yes, do it")
+    await hears(b, session, "yes")
+    await pauses(b)
     assert b.holds and rig.windows.taken
 
 
-async def test_a_word_cut_short_is_judged_at_the_pause(bench, rig):
-    """ "no" may be the beginning of "notes", until nothing follows."""
-    b, session = await asks_the_user_in_skyhand(bench, rig, "Shall I open the notes?")
-    await hears(b, session, "no")
-    assert rig.windows.taken
-    b.quiet.set()
-    assert "spoken" in (await answer(session)).response["error"]
+@pytest.mark.parametrize("how", ["later audio", "much audio"])
+async def test_audio_that_the_transcript_does_not_cover_yet(bench, rig, how):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    more = audio_out(1), *([content(turn_complete=True)] if how == "much audio" else [])
+    count = len(b.events)
+    session.say(*more * (20 if how == "much audio" else 1))
+    await until(lambda: len(b.events) >= count + len(more) * (20 if how == "much audio" else 1))
+    await hears(b, session, "yes")
+    await pauses(b)
+    assert b.holds and rig.windows.taken
+
+
+async def test_new_audio_is_not_judged_by_what_was_said_long_ago(bench, rig):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    b.now += 60
+    session.say(audio_out(1), content(turn_complete=True))  # its transcript is late
+    await until(lambda: len(b.of("turn_complete")) == 2)
+    b.now += 1.5
+    await hears(b, session, "yes")
+    await pauses(b)
+    assert b.holds and rig.windows.taken
 
 
 async def test_what_the_model_said_long_ago_has_no_echo(bench, rig):
-    b, session = await asks_the_user_in_skyhand(bench, rig, "The window is closed.")
+    b, session = await asks_the_user_in_skyhand(bench, rig, "Yes, the window is closed.")
     b.now += 60
-    session.say(said("Anything else?"), audio_out(1))
-    await until(lambda: len(b.of("transcript")) == 2)
+    session.say(said("Anything more?"), audio_out(1), content(turn_complete=True))
+    await until(lambda: len(b.of("turn_complete")) == 2)
     b.now += 1.5
-    await hears(b, session, "close the window")
+    await hears(b, session, "yes")
+    await pauses(b)
     assert not rig.windows.taken
 
 

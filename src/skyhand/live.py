@@ -176,8 +176,10 @@ _PCM_BYTES_PER_SECOND = 48_000  # the model's audio: 24 kHz, 16 bit, mono
 _ECHO_MARGIN = 1.0
 _TRANSCRIPT_DELAY = 3.0  # speech is transcribed up to this long after it began
 _MAX_SAID = 2_000  # characters of what the model has said, to know its echo by
-_LONG_WORD = 4
-_ALIKE = 0.6  # this much of two words, and of their lengths: one may be the other, misheard
+_CLEAR_WORD = 3  # letters: a shorter word is too easily misheard to prove anything
+_CLEAR_WORDS = 3  # so many that the model did not say show that it is not its echo
+_ALIKE = 0.5  # this much of two words: one may be the other, misheard
+_SLOW_SPEECH = 6  # characters a second; with fewer, some of the transcript is still to come
 _GUARD_POLL = 0.05
 _ABNORMAL_CLOSURE = 1006  # how the SDK reports a dropped network connection
 # Keys that can submit or destroy. Compared as codes, so every spelling counts.
@@ -508,7 +510,10 @@ class LiveBridge:
         self._countdown: asyncio.Event | None = None  # after the button; set to refuse
         self._code = ""  # of the latest request, so the next one differs
         self._model_text = ""  # the end of what the model has said
-        self._said, self._said_at = "", float("-inf")  # what may still echo, and its latest
+        # What the model has said that may still echo, when that last came, how many seconds
+        # of audio go with it, and whether any of those came after it.
+        self._said, self._said_at = "", float("-inf")
+        self._said_seconds, self._said_all = 0.0, False
         self._model_said_yes = False  # an approval phrase, since the latest request
         # The last unasked click refused as covered, the guard's generation, and until
         # when the same click goes ahead.
@@ -554,7 +559,6 @@ class LiveBridge:
         self._phrase = ""
         self._phrase_answers: asyncio.Future | None = None
         self._phrase_echo = False  # some of it arrived while the model was audible
-        self._phrase_handed_over = False  # it was surely the user's, and has been acted on
         self._pause: asyncio.Task | None = None
 
     async def run(self) -> None:
@@ -874,16 +878,26 @@ class LiveBridge:
             await self._watch_model_speech(said.text)
             await self._emit(protocol.transcript("model", said.text))
         if content.turn_complete:
+            self._said_all = bool(self._said)
             link.in_turn = False
             self._end_utterance()
             await self._emit(protocol.turn_complete())
 
     def _track_playback(self, pcm: bytes) -> None:
+        self._forget_said()
+        self._said_seconds += len(pcm) / _PCM_BYTES_PER_SECOND
+        self._said_all = False
         # Audio arrives faster than it plays, so chunks queue up after each other.
         start = max(self._playing_until, self._clock())
         self._playing_until = start + len(pcm) / _PCM_BYTES_PER_SECOND
         if self._clock() < self._yes_at + _ECHO_MARGIN:  # audio may follow its transcript
             self._yes_until = self._playing_until
+
+    def _forget_said(self) -> None:
+        """Before the model says more: what it said earlier can no longer be heard."""
+        silent_from = max(self._playing_until, self._said_at) + _ECHO_MARGIN
+        if self._clock() >= silent_from + _TRANSCRIPT_DELAY:
+            self._said, self._said_seconds, self._said_all = "", 0.0, False
 
     def _speech_began(self) -> None:
         """Note a cancellation or interruption: it comes soon after speech starts."""
@@ -908,10 +922,9 @@ class LiveBridge:
 
     async def _watch_model_speech(self, delta: str) -> None:
         """Note an approval phrase the model completes: the microphone may hear it."""
-        now = self._clock()
-        if now >= max(self._playing_until, self._said_at) + _ECHO_MARGIN + _TRANSCRIPT_DELAY:
-            self._said = ""
-        self._said, self._said_at = (self._said + delta)[-_MAX_SAID:], now
+        self._forget_said()
+        self._said, self._said_at = (self._said + delta)[-_MAX_SAID:], self._clock()
+        self._said_all = True
         before = self._model_text
         text = before + delta
         self._model_text = text[-_MAX_PHRASE:]
@@ -933,7 +946,7 @@ class LiveBridge:
         """Collect microphone speech up to a pause, to read it as a whole."""
         if not self._phrase:
             self._phrase_answers = self._confirming[1] if self._confirming else None
-            self._phrase_echo = self._phrase_handed_over = False
+            self._phrase_echo = False
         if self._may_be_echo():
             self._phrase_echo = True
         self._phrase = (self._phrase + delta)[: _MAX_PHRASE + 1]
@@ -943,7 +956,7 @@ class LiveBridge:
 
     async def _end_phrase(self, link: _Link) -> None:
         await self._sleep(_PHRASE_GAP)
-        if not self._phrase_handed_over and self._is_users_phrase(ended=True):
+        if self._phrase_echo and self._is_surely_the_user():
             self.hand_over()
         phrase, self._phrase = self._phrase, ""
         # Only speech begun after the request can answer it.
@@ -973,19 +986,15 @@ class LiveBridge:
         elif link.awaited is None and not self._phrase_echo and re.search(r"\w", phrase):
             answers.set_result(None)  # the user and the model have both moved on
 
-    def _is_users_phrase(self, ended: bool = False) -> bool:
-        """Whether what is being said is surely not the model's own voice.
+    def _is_surely_the_user(self) -> bool:
+        """Whether a finished phrase, by its time perhaps an echo, cannot be one by its words.
 
-        By the time, or else by the words: an echo has those that the model has just said.
-        That is not enough to approve anything, as an echo may be misheard.
+        Whatever is in doubt is an echo. Even so this approves nothing.
         """
-        if not re.search(r"\w", self._phrase):
-            return False
-        if not self._phrase_echo:
-            return True
         if self._clock() < self._message_at + _TRANSCRIPT_DELAY:
             return False
-        return _differs(self._phrase, self._said, self._voice.replies, ended)
+        covered = self._said_all and len(self._said) >= _SLOW_SPEECH * self._said_seconds
+        return covered and _differs(self._phrase, self._said, self._voice)
 
     async def _heard(self, link: _Link, delta: str) -> None:
         self._guard.user_spoke()
@@ -1004,8 +1013,7 @@ class LiveBridge:
             utterance = utterance[-_MAX_UTTERANCE // 2 :]
             stops = _count_stops(utterance)
         self._utterance, self._stops_seen = utterance, stops
-        if re.search(r"\w", delta) and self._is_users_phrase():
-            self._phrase_handed_over = True
+        if not self._phrase_echo and re.search(r"\w", delta):
             self.hand_over()
         await self._emit(protocol.transcript("user", delta))
         if disarmed:
@@ -1709,32 +1717,32 @@ def _equals_run(message: str, typed: list[str]) -> bool:
     )
 
 
-def _sounds_like(word: str, other: str) -> bool:
-    shorter, longer = sorted((len(word), len(other)))
-    alike = shorter >= _ALIKE * longer
-    return alike and SequenceMatcher(None, word, other).ratio() >= _ALIKE
+def _differs(phrase: str, said: str, voice: Voice) -> bool:
+    """Whether a phrase cannot be an echo of what the model said, even if misheard.
 
-
-def _differs(phrase: str, said: str, replies: frozenset[str], ended: bool) -> bool:
-    """Whether a phrase cannot be an echo of what the model said, even if somewhat misheard.
-
-    Unless it has ended, its last word may be only the beginning of one.
+    It takes a bare yes or no unlike any word of the model's, or several clear words that are
+    mostly new. Numbers prove nothing, as "two" may come back as "2", "to" or "too".
     """
     spoken, source = words(phrase), words(said)
     if not source:
         return False
-    joined = "".join(source)
+    if len(spoken) == 1 and spoken[0] in voice.replies:
+        return not _was_said(spoken[0], source)
+    new = [
+        word
+        for word in spoken
+        if len(word) >= _CLEAR_WORD
+        and not voice.may_be_number(word)
+        and not _was_said(word, source)
+    ]
+    return len(new) >= _CLEAR_WORDS and len(new) * 2 > len(spoken)
 
-    def is_known(word: str, cut: bool) -> bool:
-        return (
-            (len(word) >= _LONG_WORD and word in joined)  # a transcript may drop spaces
-            or any(cut and other.startswith(word) for other in source)
-            or any(_sounds_like(word, other) for other in source)
-        )
 
-    last = len(spoken) - 1
-    new = [not is_known(word, n == last and not ended) for n, word in enumerate(spoken)]
-    return (new[0] and spoken[0] in replies) or sum(new) * 2 > len(new)
+def _was_said(word: str, source: list[str]) -> bool:
+    """Whether the word, or one that sounds like it, is among those, or runs across them."""
+    return word in "".join(source) or any(
+        SequenceMatcher(None, word, other).ratio() >= _ALIKE for other in source
+    )
 
 
 def _count_stops(utterance: str) -> int:

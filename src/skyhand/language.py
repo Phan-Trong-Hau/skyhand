@@ -54,8 +54,7 @@ class Voice:
     ban: str  # the same for the model
     sure: str  # the question it asks before it deletes or sends
     denied: str  # what it is told of a refusal, without those words: it repeats what it reads
-    # Short answers, which start a sentence of the user's rather than an echo of the model's.
-    replies: frozenset[str]
+    replies: frozenset[str]  # each a whole answer, which tells the user from an echo
     stop: str  # on the button on the screen, as stop_button.py draws it
     other_numbers: frozenset[str] = frozenset()  # never the code, but a guess all the same
     # What an answer may be written with; other signs make it an amount or a question.
@@ -82,12 +81,19 @@ class Voice:
         joined = "".join(words(speech))
         return sum(joined.count(phrase) for phrase in self.unsayable)
 
+    def may_be_number(self, word: str) -> bool:
+        """Whether it is a number, or sounds like one."""
+        return any(c.isdigit() for c in word) or self._is_code(word) or word in _LIKE_NUMBERS
+
     def _is_code(self, word: str) -> bool:
         return (
             word.isdecimal()
             or word in self.other_numbers
             or any(word in spoken for spoken in self.codes.values())
         )
+
+
+_LIKE_NUMBERS = {"won", "to", "too", "tree", "free", "for", "sex", "ate", "tin", "zero"}
 
 
 def words(speech: str) -> list[str]:
@@ -121,7 +127,7 @@ VOICES = {
         ),
         sure="Are you sure?",
         denied="the user said no, or did not answer",
-        replies=frozenset({"yes", "yeah", "yep", "ok", "okay", "sure", "no", "nope"}),
+        replies=frozenset({"yes", "yeah", "no", "nope"}),
         stop="STOP",
         plain=re.compile(r"[\w\s.,!…]*"),
     ),
@@ -146,7 +152,7 @@ VOICES = {
         ),
         sure="Bạn có chắc không?",
         denied="user did not approve",
-        replies=frozenset({"có", "ừ", "ừm", "vâng", "dạ", "rồi", "đúng", "ok", "okay", "không"}),
+        replies=frozenset({"có", "ừ", "vâng", "dạ", "không"}),
         stop="DỪNG",
     ),
 }
