@@ -9,7 +9,7 @@ const vi = {
   nav: { label: "Các trang", language: "Ngôn ngữ", install: "Cài đặt", docs: "Tài liệu" },
   pages: {
     home: {
-      title: "Skyhand: điều khiển máy tính Linux bằng lời nói",
+      title: "Skyhand",
       description: "Ứng dụng mã nguồn mở cho Linux: bạn nói hoặc gõ, Skyhand dùng chuột và bàn phím giúp bạn.",
     },
     install: {
@@ -226,7 +226,7 @@ const en: Copy = {
   nav: { label: "Pages", language: "Language", install: "Install", docs: "Docs" },
   pages: {
     home: {
-      title: "Skyhand: control your Linux computer by voice",
+      title: "Skyhand",
       description: "An open-source Linux app: you speak or type, and Skyhand uses the mouse and keyboard for you.",
     },
     install: {
