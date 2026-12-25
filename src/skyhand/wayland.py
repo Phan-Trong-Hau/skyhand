@@ -120,6 +120,8 @@ class Screen:
             return wire
         if self._path is None:
             raise Unsupported("no Wayland session")
+        if self._ended:
+            raise CaptureError("ended")
         wire = _Wire(deadline)
         try:
             wire.connect(self._path)
