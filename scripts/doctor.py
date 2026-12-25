@@ -69,7 +69,11 @@ def run_checks(probe: Probe) -> list[Check]:
             probe.python_version() >= _PYTHON,
             "Python 3.12 or newer is needed: run `uv sync`",
         ),
-        Check("api-key", probe.has_key(), "put it in the page's settings, or in .env as GEMINI_API_KEY"),
+        Check(
+            "api-key",
+            probe.has_key(),
+            "put it in the page's settings, or in .env as GEMINI_API_KEY",
+        ),
         Check(
             "uinput",
             probe.writable(Path("/dev/uinput")),
