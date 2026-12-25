@@ -34,7 +34,7 @@ Gỡ bằng `sudo apt remove skyhand`, rồi **khởi động lại máy**: gói
 trình nào đã mở nó thì vẫn giữ quyền tới khi tắt. Nếu bạn (hoặc gói khác, như Steam) có luật udev riêng cho
 uinput thì quyền vẫn còn; lệnh gỡ in ra file luật đó. Hai thư mục còn lại trong thư mục cá nhân, xóa tay nếu muốn:
 
-- `~/.config/skyhand`: API key và dữ liệu của cửa sổ ứng dụng;
+- `~/.config/skyhand`: API key, mức quyền (`settings.json`) và dữ liệu của cửa sổ ứng dụng;
 - `~/.local/share/skyhand`: lịch sử phiên.
 
 ### AppImage
@@ -54,6 +54,9 @@ AppImage không cài file `.desktop`; việc này chưa được thử.
 - Lần đầu mở, ứng dụng hỏi [API key](#api-key) và lưu vào `~/.config/skyhand/.env` (chỉ bạn đọc
   được). Đổi key bằng mục **Đổi khoá API…** ở biểu tượng trên khay.
 - Đóng cửa sổ là kết thúc phiên và tắt điều khiển, nhưng ứng dụng còn ở khay. Chọn **Thoát** để tắt hẳn.
+- Mỗi lần mở ứng dụng, bạn chỉ phải chọn màn hình một lần. Màn hình **vẫn được chia sẻ giữa các phiên**, kể cả khi cửa sổ đã đóng;
+  khi không có phiên thì không hình nào được gửi đi. Muốn ngừng thì bấm **Ngừng chia sẻ** trong cửa sổ hoặc
+  **Ngừng chia sẻ màn hình** ở biểu tượng trên khay. Đổi khoá API hoặc mở lại ứng dụng thì phải chọn lại.
 - Nếu đang chạy skyhand như dịch vụ, hãy tắt dịch vụ trước vì cả hai dùng chung cổng 8765:
   `systemctl --user stop skyhand`.
 - Gán [phím tắt dừng khẩn cấp](#phím-tắt-dừng-khẩn-cấp) trước khi bật điều khiển.
@@ -114,18 +117,18 @@ Mở đúng link được in ra (có mã truy cập sau dấu `#`; đừng gửi
 
 Bấm **Bắt đầu**, cho phép micro và chia sẻ **toàn màn hình** (không chọn cửa sổ hay tab, vì
 tọa độ bấm sẽ sai; nếu trình duyệt không cho biết bạn chọn gì, trang sẽ cảnh báo và bạn tự
-kiểm tra). Khi công tắc **Cho phép điều khiển** tắt, skyhand chỉ xem và trả lời. Khi bật, skyhand hỏi bạn trước
-mỗi cú bấm chuột (xem [Chế độ bấm](#chế-độ-bấm)).
+kiểm tra). Khi công tắc **Cho phép điều khiển** tắt, skyhand chỉ xem và trả lời. Khi bật, nó hỏi bạn
+nhiều hay ít là tùy [mức quyền](#mức-quyền).
 
 Dừng bằng một trong các cách: nút **STOP**, phím `Esc` (khi trang skyhand đang được chọn),
 nói "dừng" hoặc "stop", hoặc phím tắt ở trên. **Khi trang báo "Đang kết nối lại", nói "dừng"
 không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc phím tắt.
 
-- Nếu chỗ sắp bấm đã khác với hình mà model thấy lần cuối, skyhand không bấm và cho model xem lại hình mới. Vì
-  vậy nó khó bấm vào chỗ có video hay hoạt hình đang chạy, kể cả khi bạn đã duyệt: hãy tạm dừng video, hoặc tự bấm.
+- Với cú bấm bạn duyệt, nếu phần hình bạn đã xem thay đổi thì skyhand không bấm và cho model xem lại hình mới. Vì
+  vậy nó khó bấm vào chỗ có video hay hoạt hình đang chạy: hãy tạm dừng video, hoặc tự bấm.
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
-- Sau 15 thao tác mà bạn không nói, không nhắn và không bấm **Cho phép**, skyhand bị chặn cho tới khi bạn nói hoặc nhắn tiếp.
+- Sau 15 thao tác mà bạn không nói, không nhắn và không bấm **Cho phép**, skyhand bị chặn cho tới khi bạn nói hoặc nhắn tiếp. Ở mức Toàn quyền, giới hạn là 100 thao tác.
 
 ### Gõ thay vì nói
 
@@ -153,17 +156,17 @@ tiếng, hình hay chữ đã gõ. `GET /healthz` trả `{"ok":true}`.
 ### Lịch sử phiên
 
 skyhand lưu chữ của mỗi phiên vào `$XDG_DATA_HOME/skyhand/history.db` (mặc định
-`~/.local/share/skyhand/history.db`, chỉ bạn đọc được): lời bạn nói, lời model, thao tác và
-kết quả duyệt. Tiếng, hình, API key và mã truy cập không được lưu. **Chữ mà model đã gõ vào
+`~/.local/share/skyhand/history.db`, chỉ bạn đọc được): lời bạn nói, lời model, thao tác,
+kết quả duyệt, và điều khiển được bật hay tắt bởi cái gì. Tiếng, hình, API key và mã truy cập không được lưu. **Chữ mà model đã gõ vào
 ứng dụng khác cũng nằm trong đó**, và file không được mã hóa. Đọc và xóa
 bằng nút **Lịch sử**; chỉ xóa được khi điều khiển đang tắt.
 
 ## Duyệt thao tác rủi ro
 
-Các thao tác sau phải được bạn duyệt, do mã chương trình ép buộc chứ không phải do model tự
+Trừ mức Toàn quyền, các thao tác sau phải được bạn duyệt, do mã chương trình ép buộc chứ không phải do model tự
 giác:
 
-- ở chế độ An toàn (mặc định): mọi cú bấm chuột (trái, phải, giữa, bấm đúp), kéo thả, phím Space và phím `menu` (kể cả trong tổ hợp),
+- chỉ ở mức Hỏi tất cả: mọi cú bấm chuột (trái, phải, giữa, bấm đúp), kéo thả, phím Space và phím `menu` (kể cả trong tổ hợp),
   phím Alt một mình hay cùng Shift, và mọi tổ hợp có Alt với phím chữ, số hoặc dấu (như Alt+S);
 - phím Enter, Delete (kể cả dấu chấm ở bàn phím số), Shift+Insert;
 - phím F1 đến F12, một mình hay trong tổ hợp (như Alt+F4, Alt+F2);
@@ -174,28 +177,34 @@ giác:
 - bấm chuột giữa;
 - gõ đoạn chữ có xuống dòng hoặc ký tự điều khiển khác (trừ tab).
 
-Một số phím bị chặn hẳn, không duyệt được: SysRq, các phím nguồn/ngủ, Alt+PrintScreen, và
+Một số phím bị chặn hẳn ở mọi mức, không duyệt được: SysRq, các phím nguồn/ngủ, Alt+PrintScreen, và
 Ctrl+Alt cộng Delete, Backspace hoặc F1 đến F12.
 
-### Chế độ bấm
+### Mức quyền
 
-Nút ở góc trên bên phải cho biết chế độ đang dùng và để đổi chế độ.
+Nút ở góc trên bên phải cho biết mức đang dùng và để đổi mức. Mức được nhớ cho các lần sau.
 
-- **An toàn**: mặc định, và là chế độ của mọi phiên mới. skyhand hỏi trước mỗi cú bấm chuột, kéo thả, và các phím làm được việc như bấm chuột: Space, `menu`, Alt một mình hoặc cộng chữ, số, dấu.
-- **Nhanh**: những thao tác đó chạy luôn, trừ bấm chuột giữa; các thao tác còn lại trong danh sách trên vẫn hỏi. Model có thể bấm
-  nhầm, hoặc bị chữ trên màn hình lừa bấm "Gửi", "Xóa", "Thanh toán" mà bạn không kịp ngăn.
+| Mức | Hỏi trước | Bật điều khiển |
+| --- | --- | --- |
+| **Hỏi tất cả** | mọi thao tác trong danh sách trên | bạn tự bật |
+| **Cần thiết** (mặc định) | như trên, nhưng bấm chuột, kéo thả, Space, `menu`, Alt một mình hoặc cộng chữ, số, dấu thì chạy luôn (bấm chuột giữa vẫn hỏi) | bạn tự bật |
+| **Toàn quyền** | không hỏi gì, kể cả Enter, phím tắt và đoạn chữ nhiều dòng | tự bật khi bắt đầu phiên; bạn vẫn tắt được, và đã tắt thì không tự bật lại trong phiên đó |
 
-Chỉ bạn chuyển sang Nhanh được, do máy chủ kiểm tra: điều khiển phải đang tắt (lúc đó model không bấm được gì) và đã qua 2 giây từ thao tác cuối.
-Vì vậy bấm vào nút khi đang điều khiển sẽ tắt điều khiển; đổi xong hãy bật lại. Về An toàn thì lúc nào cũng được.
-Chế độ Nhanh không được lưu: nó hết khi phiên kết thúc hoặc khi tải lại trang.
+Ở Cần thiết và Toàn quyền, model có thể bấm nhầm, hoặc bị chữ trên màn hình lừa bấm "Gửi", "Xóa", "Thanh toán" mà bạn không kịp ngăn.
+Các cú bấm không hỏi cũng ít được kiểm tra hơn: ở Cần thiết, skyhand chỉ dừng lại một lần nếu chỗ sắp bấm đã bị một thứ khác hẳn che mất;
+nút đổi chữ mà vẫn ở chỗ cũ thì nó không nhận ra. Ở Toàn quyền không có kiểm tra này.
+
+Chỉ bạn nâng mức được, do máy chủ kiểm tra: điều khiển phải đang tắt (lúc đó model không bấm được gì) và đã qua 2 giây từ thao tác cuối.
+Vì vậy bảng chọn mức tạm dừng điều khiển khi mở, và bật lại khi bạn chọn xong. Hạ mức thì lúc nào cũng được.
+
+Mức nằm trong `$XDG_CONFIG_HOME/skyhand/settings.json` (mặc định `~/.config/skyhand/settings.json`), dạng
+`{"level": "ask"}`, `"needed"` hoặc `"full"`. Chưa có file thì là Cần thiết; file hỏng hoặc không đọc được thì là Hỏi tất cả.
 
 ### Duyệt một yêu cầu
 
 Với bấm chuột và kéo thả, trang cắt từ hình màn hình ra chỗ sắp bấm và đánh dấu đúng điểm đó (kéo thả thì cả hai đầu); không có
-hình thì không duyệt được. Ngay trước khi bấm, skyhand so cả phần hình bạn đã xem với màn hình lúc đó: nếu có gì khác, nó không bấm.
-Vì vậy cửa sổ skyhand, đồng hồ hay hoạt hình nằm trong phần hình đó cũng làm nó không bấm.
-Con trỏ chuột cũng nằm trong hình: nếu nó đang ở gần chỗ sắp bấm mà bạn đưa đi để bấm nút **Cho phép**, thường skyhand sẽ không bấm và
-phải hỏi lại. Duyệt bằng giọng nói thì không cần động vào chuột.
+hình thì không duyệt được. Trước khi bấm, skyhand ẩn bảng hỏi rồi so đúng phần hình bạn đã xem với màn hình lúc đó: nếu có gì khác, nó không bấm.
+Vì vậy đồng hồ, hoạt hình, con trỏ chuột hay chính cửa sổ skyhand nằm trong phần hình đó cũng có thể làm nó không bấm và phải hỏi lại.
 
 Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Trang hiện cả chữ mà skyhand đã gõ từ lần
 Enter trước, và riêng phần gõ trước lần đó (tối đa 2.000 ký tự cuối, vì Enter có thể đã vào một cửa sổ khác), để bạn biết thao tác sẽ gửi gì (chữ nhấn từng phím được ghi theo bàn phím kiểu Mỹ, và trang báo khi các phím sửa chữ có thể đã làm nó khác đi; skyhand không biết bạn tự gõ thêm gì hay con trỏ đang ở cửa sổ nào). Không trả lời trong 30
@@ -237,7 +246,7 @@ uv run python scripts/check_grounding.py
 ```
 
 Mở <http://127.0.0.1:8766/> trong một cửa sổ riêng, nhấn F11. Trong skyhand (đã bật điều
-khiển, ở chế độ **Nhanh** để không phải duyệt 10 lần) nói: "Bấm lần lượt các nút từ 1 đến 10". Đừng tự bấm vào trang: mỗi cú bấm được tính
+khiển, ở mức **Cần thiết** để không phải duyệt 10 lần) nói: "Bấm lần lượt các nút từ 1 đến 10". Đừng tự bấm vào trang: mỗi cú bấm được tính
 là một lượt. **Đạt khi đúng ít nhất 8/10.**
 
 ### 3. Duyệt bằng giọng nói
@@ -265,7 +274,7 @@ Chạy 30 việc (`eval/tasks.json`) trên một trang đo toàn màn hình và 
 thời gian. Script **điều khiển chuột và bàn phím thật**, gửi hình màn hình có trang đo cho
 Gemini (tốn hạn mức API) và ghi đè clipboard. Tắt skyhand trước, vì script dùng cùng cổng,
 và bật Không làm phiền (Do Not Disturb) để không có thông báo nào che trang.
-Thêm `--only click-save,type-name` để chỉ chạy vài việc. Script chạy ở chế độ Nhanh, vì trang đo tự xác nhận từng chỗ bấm.
+Thêm `--only click-save,type-name` để chỉ chạy vài việc. Script chạy ở mức Cần thiết, vì trang đo tự xác nhận từng chỗ bấm.
 
 Dừng bằng cách nhấn phím bất kỳ, bấm chuột, hoặc gọi `/api/stop`. Script cũng tự dừng khi trang
 đo không xác nhận được là con trỏ hay bàn phím đang ở trong trang. Wayland không cho biết cửa
@@ -280,13 +289,15 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
   muộn hoặc vô tình, không chống được một model biết mã rồi phát ra câu duyệt qua loa.
 - **Không phải thao tác nguy hiểm nào cũng bị hỏi.** Phím chữ, số và mũi tên đứng một mình, Alt+Tab, Alt cộng mũi tên,
   cuộn, và gõ chữ không xuống dòng thì không hỏi, dù một số ứng dụng làm việc ngay khi nhận các phím đó (ví dụ `y` để đồng ý
-  trong terminal, hay phím tắt một chữ cái của trang web). Ở An toàn, model được dặn
-  gọi thao tác ngay và để skyhand hỏi; vì vậy với các phím không bị hỏi này nó cũng không hỏi bằng lời. Ở chế độ Nhanh, model được dặn hỏi
+  trong terminal, hay phím tắt một chữ cái của trang web). Ở Hỏi tất cả, model được dặn
+  gọi thao tác ngay và để skyhand hỏi; vì vậy với các phím không bị hỏi này nó cũng không hỏi bằng lời. Ở Cần thiết, model được dặn hỏi
   bằng lời trước khi xóa, gửi hay thanh toán, nhưng đó chỉ là lời dặn: Alt cộng chữ, phím `menu`, và bấm chuột lên "Gửi", "Xóa", "Thanh toán" thì skyhand không chặn lại để hỏi.
+- **Toàn quyền là không có ai duyệt.** Model nhấn Enter, xóa, gửi, thanh toán, chạy lệnh trong terminal mà không hỏi, kể cả khi nó hiểu sai
+  hoặc bị chữ trên màn hình lừa. Mức này được nhớ, nên phiên sau cũng vậy và điều khiển tự bật. Chỉ còn STOP, `Esc`, "dừng", phím tắt và giới hạn 100 thao tác.
 - **Duyệt là duyệt cú bấm, không phải kết quả.** Hình chỉ cho thấy chỗ sẽ bấm; nút có thể ghi một đằng làm một nẻo. Phím Space và Enter
   tác động lên ô đang được chọn, mà skyhand không biết đó là ô nào.
 - **Tiếng vọng từ loa.** Micro có thể thu lại giọng model. Ngoài việc ảnh hưởng tới duyệt
-  bằng giọng nói, tiếng vọng được tính là lời bạn nói nên đặt lại giới hạn 15 thao tác. Hãy
+  bằng giọng nói, tiếng vọng được tính là lời bạn nói nên đặt lại giới hạn số thao tác. Hãy
   đeo tai nghe.
 - **Prompt injection chỉ được giảm bớt, không bị loại trừ.** Chữ trên màn hình (trang web,
   email, tài liệu) có thể xúi model làm việc bạn không yêu cầu.

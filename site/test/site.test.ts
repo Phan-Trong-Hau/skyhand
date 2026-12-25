@@ -95,12 +95,16 @@ describe.each(langs)("the %s page", (lang) => {
 
   it("says when clicks are asked for, as the code does", () => {
     const { asked, open, points } = COPY[lang].safety;
-    const fast = lang === "vi" ? /chế độ Nhanh/i : /Fast mode/;
-    for (const items of [asked.items, open.items]) {
-      expect(items.filter((item) => fast.test(item) && /Space/.test(item))).toHaveLength(1);
-    }
-    expect(points.flat().join(" ")).toMatch(fast);
-    expect(read("src/skyhand/safety.py")).toContain("self.fast = False");
+    const [ask, needed, full] =
+      lang === "vi" ? ["Hỏi tất cả", "Cần thiết", "Toàn quyền"] : ["Ask for everything", "When needed", "Full"];
+    const only = (items: string[], name: string) => items.filter((item) => item.includes(name!));
+    expect(only(asked.items, ask!)).toEqual([expect.stringContaining("Space")]);
+    expect(only(open.items, needed!)).toEqual([expect.stringContaining("Space")]);
+    expect(only(open.items, full!)).toEqual([expect.stringContaining("Enter")]);
+    for (const name of [ask, needed, full]) expect(points.flat().join(" ")).toContain(name);
+    const safety = read("src/skyhand/safety.py");
+    expect(safety).toContain('DEFAULT_LEVEL = "needed"');
+    expect(points.flat().join(" ")).toContain(` ${/_FULL_ACTIONS = (\d+)/.exec(safety)![1]} `);
     expect(read("src/skyhand/live.py")).toContain("_PRESSING_KEYS = {ecodes.KEY_SPACE, ecodes.KEY_COMPOSE}");
   });
 
