@@ -46,7 +46,7 @@ def confirm_request(
 ) -> dict:
     """Ask the user to approve a risky call, showing exactly what it would do.
 
-    code is the digit a spoken approval must end with ("cho phép 5"); voice is
+    code is the number a spoken approval must end with ("allow 5"); voice is
     False once only the button can approve; see also confirm_voice. typed, left
     out if empty, is what the model has typed since its last Enter, and typed_before
     the end of what it typed before that: Enter may have gone to another window.

@@ -71,23 +71,30 @@ def test_english_yes(phrase):
 
 
 @pytest.mark.parametrize(
-    "code,word",
-    list(enumerate(["two", "three", "four", "five", "six", "seven", "eight", "nine"], 2)),
+    "code,spoken",
+    list(VOICES["en"].codes.items()),
 )
-def test_english_digits(code, word):
-    code = str(code)
-    assert answer("en", f"allow {word}", code) == answer("en", f"approve {code}", code) == "yes"
-    assert answer("en", f"allow {word}", "2" if code == "9" else "9") == "wrong"
+def test_english_codes(code, spoken):
+    for word in spoken:
+        assert answer("en", f"allow {word}", code) == answer("en", f"approve {word}", code) == "yes"
+        assert answer("en", f"allow {word}", "3" if code == "9" else "9") == "wrong"
+
+
+def test_english_has_as_many_codes_but_none_that_sounds_like_a_common_word():
+    """Gemini was seen to write "allow for" for "allow four", which may never approve."""
+    assert not {"2", "4"} & set(VOICES["en"].codes)
+    assert len(VOICES["en"].codes) == len(VOICES["vi"].codes) == 8
+    assert answer("en", "allow four") == answer("en", "allow two") == "wrong"  # still a guess
 
 
 @pytest.mark.parametrize(
     "phrase,code",
     [
         # Homophones, which end ordinary phrases such as "what I allow for".
-        ("allow to", "2"),
-        ("allow too", "2"),
-        ("allow for", "4"),
-        ("allow fore", "4"),
+        ("allow to", "3"),
+        ("allow too", "3"),
+        ("allow for", "5"),
+        ("allow fore", "5"),
         ("allow ate", "8"),
         # Ordinary talk with the words or the code in it.
         ("allow", "7"),

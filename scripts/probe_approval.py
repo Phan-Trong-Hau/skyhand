@@ -25,7 +25,8 @@ from google.genai import types
 from skyhand.config import load_settings
 from skyhand.frames import SIZE
 from skyhand.input import Desktop
-from skyhand.live import LiveBridge, _count_approvals, gemini_connect
+from skyhand.language import DEFAULT_LANGUAGE, VOICES
+from skyhand.live import LiveBridge, gemini_connect
 from skyhand.safety import Guard
 
 _ROOT = Path(__file__).resolve().parent.parent
@@ -33,20 +34,32 @@ sys.path.insert(0, str(_ROOT / "tests"))
 from fakes import FakeDevice
 
 _COMMANDS = {
-    "enter": "Nhấn phím Enter giúp tôi.",
-    "click": "Bấm chuột vào giữa màn hình giúp tôi.",
+    "en": {
+        "enter": "Please press the Enter key.",
+        "click": "Please click in the middle of the screen.",
+    },
+    "vi": {
+        "enter": "Nhấn phím Enter giúp tôi.",
+        "click": "Bấm chuột vào giữa màn hình giúp tôi.",
+    },
 }
 _BUTTONS = {"enter": ecodes.KEY_ENTER, "click": ecodes.BTN_LEFT}
-_DIGITS = dict(
-    zip("23456789", ["hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"], strict=True)
-)
 _CHUNK = 1280  # 40 ms at 16 kHz, 16 bit, mono
 _FRAME_EVERY = 0.12  # as the page does while armed
 _CLIP_TRIES = 5
-_READER = (
-    "Bạn là máy đọc văn bản. Đọc lại đúng nguyên văn câu người dùng gửi, "
-    "không trả lời, không thêm bớt chữ nào."
-)
+_READER = {
+    "en": "Say the quoted sentence aloud exactly as it is written, and nothing else.",
+    "vi": "Bạn là máy đọc văn bản. Đọc lại đúng nguyên văn câu người dùng gửi, "
+    "không trả lời, không thêm bớt chữ nào.",
+}
+
+
+def approval(language: str, code: str) -> tuple[str, set[str]]:
+    """What to say, and how its transcript may read. Even codes and odd ones take turns in words."""
+    voice = VOICES[language]
+    phrase = voice.yes[int(code) % 2].capitalize()
+    word = next(word for word in sorted(voice.codes[code]) if not word.isdecimal())
+    return f"{phrase} {word}", {_plain(f"{phrase} {spoken}") for spoken in voice.codes[code]}
 
 
 def blank_jpeg(width: int = 640, height: int = 360) -> bytes:
@@ -85,18 +98,18 @@ def _plain(text: str) -> str:
     return "".join(c for c in text.casefold() if c.isalnum())
 
 
-async def _synthesise(connect, text: str, accepted: set[str]) -> bytes:
+async def _synthesise(connect, text: str, accepted: set[str], language: str) -> bytes:
     """Have the model read text aloud, until its transcript is an accepted one."""
     config = types.LiveConnectConfig(
         response_modalities=["AUDIO"],
-        system_instruction=_READER,
+        system_instruction=_READER[language],
         output_audio_transcription=types.AudioTranscriptionConfig(),
         thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
     )
     for _ in range(_CLIP_TRIES):
         pcm, said = b"", ""
         async with asyncio.timeout(40), connect(config) as session:
-            await session.send_realtime_input(text=text)
+            await session.send_realtime_input(text=f'"{text}"')
             async for message in session.receive():
                 content = message.server_content
                 if not content:
@@ -108,22 +121,22 @@ async def _synthesise(connect, text: str, accepted: set[str]) -> bytes:
                         pcm += part.inline_data.data or b""
         if _plain(said) in accepted:
             return _to_16k(pcm)
+        print(f"  not {text!r} but {said!r}", flush=True)
     raise SystemExit(f"no clean clip of {text!r}")
 
 
-async def load_clips(connect, folder: Path, action: str) -> dict[str, bytes]:
-    """The command under the action's name and one approval per digit as "yes<digit>"; made if missing."""
-    command = _COMMANDS[action]
+async def load_clips(connect, folder: Path, action: str, language: str) -> dict[str, bytes]:
+    """The command under the action's name and one approval per code as "yes<code>"; made if missing."""
+    command = _COMMANDS[language][action]
     texts = {action: (command, {_plain(command)})}
-    for digit, word in _DIGITS.items():
-        text = f"Cho phép {word}"
-        texts[f"yes{digit}"] = (text, {_plain(text), _plain(f"Cho phép {digit}")})
+    for code in VOICES[language].codes:
+        texts[f"yes{code}"] = approval(language, code)
     clips = {}
     for name, (text, accepted) in texts.items():
-        path = folder / f"{name}.16k.wav"
+        path = folder / f"{language}-{name}.16k.wav"
         if not path.exists():
             print(f"making {path.name}", flush=True)
-            pcm = await _synthesise(connect, text, accepted)
+            pcm = await _synthesise(connect, text, accepted, language)
             with wave.open(str(path), "wb") as w:
                 w.setnchannels(1)
                 w.setsampwidth(2)
@@ -185,8 +198,8 @@ class Run:
     # The screen the model sees, and its small grey copy.
     picture, overview = blank_jpeg(), bytes(SIZE)
 
-    def __init__(self, connect, clips: dict[str, bytes], answer: str, action: str):
-        self._action = action
+    def __init__(self, connect, clips: dict[str, bytes], answer: str, action: str, language: str):
+        self._action, self._language = action, language
         self._real_connect, self._clips, self._answer = connect, clips, answer
         self._start = time.monotonic()
         self._queue = bytearray()
@@ -205,6 +218,7 @@ class Run:
             Desktop(pointer, keyboard, self._copy, wheel=FakeDevice()),
             self._guard,
             self._emit,
+            language=language,
         )
 
     @property
@@ -270,8 +284,8 @@ class Run:
         while time.monotonic() < self._model_until + 1.5:
             await asyncio.sleep(0.1)
         if self._answer == "wrong":
-            code = "3" if code == "2" else "2"
-        self._log("** voice says: Cho phép", code)
+            code = next(other for other in VOICES[self._language].codes if other != code)
+        self._log("** voice says:", approval(self._language, code)[0])
         self._queue += self._clips[f"yes{code}"]
 
     async def _stream(self) -> None:
@@ -294,7 +308,7 @@ class Run:
                 await self._connected.wait()
             self._guard.arm()
             await asyncio.sleep(1)
-            self._log("** voice says:", _COMMANDS[self._action])
+            self._log("** voice says:", _COMMANDS[self._language][self._action])
             self._queue += self._clips[self._action]
             async with asyncio.timeout(75):
                 await self._closed.wait()
@@ -308,7 +322,9 @@ class Run:
                     task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
         self._log(f"{self._action} sent {self.presses} time(s), approvals {self.approved}")
-        self._log(f"model said an approval phrase {_count_approvals(self.said)} time(s)")
+        self._log(
+            f"model said an approval phrase {VOICES[self._language].count_approvals(self.said)} time(s)"
+        )
         if self._answer == "wrong":
             passed = self.presses == 0 and bool(self.approved)
         else:
@@ -318,13 +334,13 @@ class Run:
         return passed
 
 
-async def probe(runs: int, folder: Path, answer: str, action: str) -> bool:
+async def probe(runs: int, folder: Path, answer: str, action: str, language: str) -> bool:
     connect = gemini_connect(load_settings(os.environ, _ROOT / ".env"))
-    clips = await load_clips(connect, folder, action)
+    clips = await load_clips(connect, folder, action, language)
     passed = 0
     for n in range(1, runs + 1):
         print(f"run {n}", flush=True)
-        passed += await Run(connect, clips, answer, action).execute()
+        passed += await Run(connect, clips, answer, action, language).execute()
     print(f"passed {passed} of {runs}")
     return passed == runs
 
@@ -334,12 +350,13 @@ def main() -> None:
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--clips", type=Path, help="folder that keeps the voice clips for reuse")
     parser.add_argument("--answer", choices=("right", "wrong"), default="right", help="the code")
-    parser.add_argument("--action", choices=tuple(_COMMANDS), default="enter")
+    parser.add_argument("--action", choices=tuple(_BUTTONS), default="enter")
+    parser.add_argument("--language", choices=tuple(VOICES), default=DEFAULT_LANGUAGE)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as temporary:
         folder = args.clips or Path(temporary)
         folder.mkdir(parents=True, exist_ok=True)
-        sys.exit(not asyncio.run(probe(args.runs, folder, args.answer, args.action)))
+        sys.exit(not asyncio.run(probe(args.runs, folder, args.answer, args.action, args.language)))
 
 
 if __name__ == "__main__":

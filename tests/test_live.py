@@ -1641,7 +1641,7 @@ async def say_and_pause(b, session, *deltas):
     if b.of("confirm_request"):
         code = code_of(b)
         wrong = "3" if code == "2" else "2"
-        deltas = [d.format(c=code, w=WORDS[code], wrong=wrong) for d in deltas]
+        deltas = [d.format(c=code, w=WORDS.get(code, code), wrong=wrong) for d in deltas]
     seen = len(b.of("transcript"))
     for delta in deltas:
         session.say(heard(delta))

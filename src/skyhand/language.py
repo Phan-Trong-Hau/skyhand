@@ -47,7 +47,7 @@ class Voice:
     name: str  # for the model
     yes: tuple[str, ...]  # one of them and the code, and nothing else, approve
     no: tuple[str, ...]
-    # The digit a spoken approval must carry, and the ways it may be transcribed.
+    # The number a spoken approval must carry, and the ways it may be transcribed.
     codes: Mapping[str, set[str]]
     # What the model must not say: the microphone may hear it, with an ending lost.
     unsayable: tuple[str, ...]
@@ -55,6 +55,7 @@ class Voice:
     sure: str  # the question it asks before it deletes or sends
     denied: str  # what it is told of a refusal, without those words: it repeats what it reads
     stop: str  # on the button on the screen, as stop_button.py draws it
+    other_numbers: frozenset[str] = frozenset()  # never the code, but a guess all the same
     # What an answer may be written with; other signs make it an amount or a question.
     plain: re.Pattern = re.compile(r".*", re.DOTALL)
 
@@ -80,7 +81,11 @@ class Voice:
         return sum(joined.count(phrase) for phrase in self.unsayable)
 
     def _is_code(self, word: str) -> bool:
-        return word.isdecimal() or any(word in spoken for spoken in self.codes.values())
+        return (
+            word.isdecimal()
+            or word in self.other_numbers
+            or any(word in spoken for spoken in self.codes.values())
+        )
 
 
 def words(speech: str) -> list[str]:
@@ -93,17 +98,19 @@ VOICES = {
         name="English",
         yes=("allow", "approve"),
         no=("no",),
-        # Not "to", "for" or "ate": "allow for" is ordinary talk, and the digit can be repeated.
+        # Neither 2 nor 4: "allow four" was seen transcribed as "allow for", and that is
+        # ordinary talk, which must not approve.
         codes={
-            "2": {"2", "two"},
             "3": {"3", "three"},
-            "4": {"4", "four"},
             "5": {"5", "five"},
             "6": {"6", "six"},
             "7": {"7", "seven"},
             "8": {"8", "eight"},
             "9": {"9", "nine"},
+            "10": {"10", "ten"},
+            "11": {"11", "eleven"},
         },
+        other_numbers=frozenset({"one", "two", "four", "twelve"}),
         unsayable=("allow", "approv"),
         ban=(
             'Never say the words "allow" or "approve" in any form, such as "allowed" or '
