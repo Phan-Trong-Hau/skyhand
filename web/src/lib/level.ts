@@ -1,36 +1,16 @@
 /** The permission level, kept by the server; see /api/level in src/skyhand/server.py. */
 
+import { text } from "./language";
 import { takeToken } from "./token";
 
 /** From the least to the most that runs without asking. */
-export const LEVELS = [
-  {
-    id: "ask",
-    name: "Hỏi tất cả",
-    text: "Hỏi trước mỗi cú bấm chuột, kéo thả và các phím có tác dụng như vậy.",
-  },
-  {
-    id: "needed",
-    name: "Cần thiết",
-    text: "Tự bấm chuột và gõ chữ. Vẫn hỏi trước Enter, Delete, phần lớn phím tắt và đoạn chữ nhiều dòng.",
-  },
-  {
-    id: "full",
-    name: "Toàn quyền",
-    text: "Không hỏi gì cả. Điều khiển tự bật khi bắt đầu phiên.",
-  },
-] as const;
+export const LEVELS = ["ask", "needed", "full"] as const;
 
-export type Level = (typeof LEVELS)[number]["id"];
+export type Level = (typeof LEVELS)[number];
 
-export const levelOf = (id: Level) => LEVELS.find((level) => level.id === id)!;
-export const isLevel = (value: unknown): value is Level => LEVELS.some(({ id }) => id === value);
+export const isLevel = (value: unknown): value is Level => LEVELS.some((level) => level === value);
 export const raises = (from: Level, to: Level): boolean =>
-  LEVELS.indexOf(levelOf(to)) > LEVELS.indexOf(levelOf(from));
-
-const REFUSED = "Chưa đổi được mức quyền: skyhand vừa thao tác. Đợi vài giây rồi thử lại.";
-const FAILED = "Chưa đổi được mức quyền: không kết nối được với skyhand.";
-const UNSAVED = "Đã đổi mức quyền, nhưng không lưu được: lần mở sau có thể là mức khác.";
+  LEVELS.indexOf(to) > LEVELS.indexOf(from);
 
 async function request(init: RequestInit): Promise<{ status: number; body: Record<string, unknown> }> {
   const response = await fetch("/api/level", {
@@ -56,10 +36,10 @@ export async function readLevel(): Promise<{ level: Level; stops: number } | nul
 export async function writeLevel(level: Level): Promise<{ level?: Level; problem?: string }> {
   try {
     const { status, body } = await request({ method: "PUT", body: JSON.stringify({ level }) });
-    if (status === 409) return { problem: REFUSED };
-    if (!isLevel(body.level)) return { problem: FAILED };
-    return { level: body.level, problem: body.saved === true ? undefined : UNSAVED };
+    if (status === 409) return { problem: text().levels.refused };
+    if (!isLevel(body.level)) return { problem: text().levels.failed };
+    return { level: body.level, problem: body.saved === true ? undefined : text().levels.unsaved };
   } catch {
-    return { problem: FAILED };
+    return { problem: text().levels.failed };
   }
 }

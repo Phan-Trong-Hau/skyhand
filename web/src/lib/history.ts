@@ -1,7 +1,7 @@
 /** The saved sessions, over the REST API of src/skyhand/server.py. */
 
+import { text } from "./language";
 import type { ToolResult, Who } from "./protocol";
-import { NO_TOKEN } from "./session";
 import { takeToken } from "./token";
 
 export interface Summary {
@@ -26,8 +26,6 @@ type Fields = Record<string, any>; // what the file holds is checked before use
 const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
-const UNREADABLE = "Không đọc được lịch sử trên máy.";
-
 /** Throws an Error whose message is for the user. */
 async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<Fields> {
   let response: Response;
@@ -38,27 +36,27 @@ async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<
       cache: "no-store",
     });
   } catch {
-    throw new Error("Không kết nối được với skyhand.");
+    throw new Error(text().past.unreachable);
   }
   if (response.status === 404) {
     if (method === "DELETE") return {}; // already gone
-    throw new Error("Phiên này không còn nữa.");
+    throw new Error(text().past.gone);
   }
   if (response.status === 401) {
-    throw new Error(NO_TOKEN);
+    throw new Error(text().session.noToken);
   }
   if (response.status === 409) {
-    throw new Error("skyhand đang được phép điều khiển. Tắt điều khiển rồi thử lại.");
+    throw new Error(text().past.refused);
   }
-  if (!response.ok) throw new Error(UNREADABLE);
+  if (!response.ok) throw new Error(text().past.unreadable);
   return response.json().catch(() => {
-    throw new Error(UNREADABLE);
+    throw new Error(text().past.unreadable);
   });
 }
 
 export async function listSessions(): Promise<Summary[]> {
   const { sessions } = await request("");
-  if (!Array.isArray(sessions)) throw new Error(UNREADABLE);
+  if (!Array.isArray(sessions)) throw new Error(text().past.unreadable);
   return sessions.flatMap(parseSummary).sort((a, b) => b.startedAt - a.startedAt);
 }
 
@@ -79,7 +77,7 @@ function parseSummary(session: unknown): Summary[] {
 
 export async function readSession(id: number): Promise<Entry[]> {
   const { entries } = await request(`/${id}`);
-  if (!Array.isArray(entries)) throw new Error(UNREADABLE);
+  if (!Array.isArray(entries)) throw new Error(text().past.unreadable);
   return entries.flatMap(parseEntry);
 }
 

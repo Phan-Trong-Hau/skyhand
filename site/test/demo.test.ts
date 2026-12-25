@@ -15,7 +15,7 @@ it("asks for the same calls as the server", () => {
   expect(/_SUBMIT_KEYS = \{([^}]*)\}/.exec(live)![1]).toMatch(/KEY_ENTER[^]*KEY_DELETE/);
   const asked = (level: Level) =>
     Object.values(JOBS).map(({ steps }) => steps.filter((s) => asksFirst(level, s.name, s.args("vi"))).length);
-  expect(LEVELS.map(({ id }) => asked(id))).toEqual([[3, 3, 3], [1, 1, 1], [0, 0, 0]]);
+  expect(LEVELS.map((id) => asked(id))).toEqual([[3, 3, 3], [1, 1, 1], [0, 0, 0]]);
 });
 
 it("reaches nothing outside the page", () => {

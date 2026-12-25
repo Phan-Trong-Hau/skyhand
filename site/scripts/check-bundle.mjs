@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 const BUDGETS = {
   start: 4, // the orb and the copy buttons
   page: 62, // with all that comes later: GSAP and ScrollTrigger (46), the 3D scenes, the demo's desktop
-  demo: 145, // in its own frame, when the reader comes near: the app's own window, with React
+  demo: 152, // in its own frame, when the reader comes near: the app's own window, with React and both languages
 };
 const dist = join(import.meta.dirname, "../dist");
 const files = readdirSync(dist, { recursive: true });

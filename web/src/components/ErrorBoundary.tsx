@@ -1,4 +1,5 @@
 import { Component, type ReactNode, useCallback, useEffect, useState } from "react";
+import { useText } from "../lib/language";
 import { Button } from "./ui/button";
 
 interface Props {
@@ -25,14 +26,10 @@ export class ErrorBoundary extends Component<Props, { failed: boolean }> {
   }
 }
 
-const OUTCOME = {
-  stopped: "Đã dừng.",
-  failed: "Không gọi được skyhand. Hãy tắt hẳn chương trình.",
-};
-
 // Uses as little as it can of what may just have failed.
 function Broken({ restart }: { restart: () => void }) {
-  const [outcome, setOutcome] = useState<keyof typeof OUTCOME | null>(null);
+  const { broken } = useText();
+  const [outcome, setOutcome] = useState<"stopped" | "failed" | null>(null);
   // Not over the session's socket, which is closed by now.
   const stop = useCallback(() => {
     setOutcome(null);
@@ -49,16 +46,16 @@ function Broken({ restart }: { restart: () => void }) {
   return (
     <main className="flex h-dvh flex-col items-center justify-center gap-4 px-6 text-center">
       <p role="alert" className="max-w-[420px] text-pretty text-[14px] text-ink">
-        Giao diện gặp lỗi nên phiên đã kết thúc và điều khiển đã tắt.
+        {broken.text}
       </p>
       <div className="flex flex-wrap justify-center gap-2">
-        <Button onClick={restart}>Mở lại giao diện</Button>
+        <Button onClick={restart}>{broken.reopen}</Button>
         <Button variant="danger" onClick={stop} aria-keyshortcuts="Escape" className="font-bold">
           STOP
         </Button>
       </div>
       <p role="status" className="min-h-5 text-[13px] text-ink-2">
-        {outcome && OUTCOME[outcome]}
+        {outcome && broken[outcome]}
       </p>
     </main>
   );

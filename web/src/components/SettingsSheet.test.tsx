@@ -2,15 +2,17 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { domAnimation, LazyMotion } from "motion/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { language, setLanguage } from "../lib/language";
 import { SettingsSheet } from "./SettingsSheet";
 
 const KEY = "AIzaFake-key_for.tests0123456789";
 let server: { set: boolean; locked: boolean };
 let status: number;
 let sent: string[];
+let languageStatus: number;
 const saved = vi.fn();
 
-const field = () => screen.queryByLabelText<HTMLInputElement>(/^Khoá API/);
+const field = () => screen.queryByLabelText<HTMLInputElement>(/API key$/);
 const type = (value: string) => fireEvent.change(field()!, { target: { value } });
 const submit = () => act(async () => fireEvent.submit(document.querySelector("form")!));
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
@@ -21,7 +23,13 @@ beforeEach(() => {
   status = 200;
   sent = [];
   saved.mockClear();
-  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+  setLanguage("en");
+  languageStatus = 200;
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    if (url === "/api/language") {
+      sent.push(`${init.method} ${init.body as string}`);
+      return { status: languageStatus, json: async () => JSON.parse(init.body as string) };
+    }
     if (init.method !== "PUT") return { status: 200, json: async () => ({ ...server }) };
     sent.push(init.body as string);
     if (status === 200) server.set = true;
@@ -45,14 +53,14 @@ async function open() {
 
 test("saves a key, forgets it, and then only says that there is one", async () => {
   await open();
-  expect(screen.getByText("Chưa có khoá.")).toBeTruthy();
+  expect(screen.getByText("There is no key yet.")).toBeTruthy();
   expect(field()!.type).toBe("password");
   type(` ${KEY} `);
   await submit();
   expect(sent).toEqual([JSON.stringify({ key: KEY })]);
   expect(saved).toHaveBeenCalledOnce();
-  expect(screen.getByText("Đã có khoá.")).toBeTruthy();
-  expect(screen.getByText(/Đã lưu/)).toBeTruthy();
+  expect(screen.getByText("There is a key.")).toBeTruthy();
+  expect(screen.getByText(/Saved/)).toBeTruthy();
   expect(field()!.value).toBe("");
   expect(document.body.innerHTML).not.toContain(KEY);
 });
@@ -77,10 +85,10 @@ test("the field goes with what was typed when a session begins elsewhere", async
 });
 
 test.each([
-  [400, /không hợp lệ/],
-  [409, /đang có phiên/],
-  [503, /không ghi được/],
-  [401, /không kết nối được/],
+  [400, /not valid/],
+  [409, /there is a session/],
+  [503, /cannot write/],
+  [401, /cannot reach/],
 ])("says why a key was not saved: %i", async (code, words) => {
   await open();
   status = code;
@@ -89,4 +97,39 @@ test.each([
   expect(screen.getByRole("alert").textContent).toMatch(words);
   expect(saved).not.toHaveBeenCalled();
   expect(field()!.value).toBe("");
+});
+
+const choice = (name: string) => screen.getByRole<HTMLInputElement>("radio", { name });
+
+test("the language is chosen here, and holds at once", async () => {
+  await open();
+  expect(screen.getByRole("radiogroup", { name: "Language" })).toBeTruthy();
+  expect(choice("English").checked).toBe(true);
+  await act(async () => fireEvent.click(choice("Tiếng Việt")));
+  expect(sent).toEqual(['POST {"language":"vi"}']);
+  expect(choice("Tiếng Việt").checked).toBe(true);
+  expect(screen.getByRole("radiogroup", { name: "Ngôn ngữ" })).toBeTruthy();
+  expect(screen.getByText("Chưa có khoá.")).toBeTruthy();
+  await act(async () => fireEvent.click(choice("English")));
+  expect(screen.getByText("There is no key yet.")).toBeTruthy();
+});
+
+test("the language is fixed during a session", async () => {
+  server.locked = true;
+  await open();
+  expect(choice("English").disabled).toBe(true);
+  expect(choice("Tiếng Việt").disabled).toBe(true);
+  expect(screen.getByText(/language cannot be changed during a session/)).toBeTruthy();
+});
+
+test.each([
+  [409, /there is a session/],
+  [404, /cannot reach/],
+])("the old language stays when the server answers %i", async (code, words) => {
+  await open();
+  languageStatus = code;
+  await act(async () => fireEvent.click(choice("Tiếng Việt")));
+  expect(language()).toBe("en");
+  expect(choice("English").checked).toBe(true);
+  expect(screen.getByText(words).closest("[role=status]")).toBeTruthy();
 });

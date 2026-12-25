@@ -2,7 +2,8 @@ import clsx from "clsx";
 import { Eye, History, MousePointer2, Settings, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
 import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
-import { levelOf } from "../lib/level";
+import { useText } from "../lib/language";
+import type { Text } from "../lib/text/en";
 import type { AppState } from "../lib/store";
 
 const ICONS = { ask: ShieldQuestion, needed: ShieldCheck, full: ShieldOff };
@@ -20,14 +21,15 @@ interface Props {
 }
 
 export function StatusBar({ state, browsing, browse, choosing, openLevels, setting, openSettings }: Props) {
-  const [label, dot] = connection(state);
+  const t = useText();
+  const [label, dot] = connection(state, t);
   const LevelIcon = ICONS[state.level ?? "needed"];
   return (
     <header className="relative z-41 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 px-5 pt-3 min-[960px]:h-14 min-[960px]:grid-cols-[1fr_auto_1fr] min-[960px]:pt-0">
       <div className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-[18px]" />
-          <span className="max-[400px]:sr-only">skyhand</span>
+          <span className="max-[560px]:sr-only">skyhand</span>
         </span>
         <span
           role="status"
@@ -44,7 +46,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
         {state.watching && (
           <span className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-well px-3 text-[13px] font-medium text-ink max-[959px]:mt-2">
             <Eye className="size-3.5" aria-hidden />
-            Đang xem màn hình
+            {t.bar.watching}
           </span>
         )}
         {state.armed && (
@@ -54,7 +56,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
             className="flex h-7 items-center gap-1.5 rounded-full bg-amber px-3.5 text-[13px] font-semibold text-amber-on max-[959px]:mt-2"
           >
             <MousePointer2 className="size-3.5" fill="currentColor" aria-hidden />
-            Đang cho phép điều khiển
+            {t.bar.armed}
           </m.span>
         )}
       </div>
@@ -65,16 +67,16 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
             type="button"
             onClick={openLevels}
             disabled={choosing || setting || state.confirm !== null || state.phase === "starting"}
-            aria-label={`Mức quyền: ${levelOf(state.level).name}. Đổi`}
+            aria-label={t.bar.level(t.levels[state.level].name)}
             aria-haspopup="dialog"
-            title={levelOf(state.level).text}
+            title={t.levels[state.level].text}
             className={clsx(
               "press flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium disabled:text-ink-3",
               state.level === "full" ? "bg-amber-soft text-amber-ink" : "bg-well text-ink-2 hover:text-ink",
             )}
           >
             <LevelIcon className="size-3.5" aria-hidden />
-            {levelOf(state.level).name}
+            <span className="max-[500px]:hidden">{t.levels[state.level].name}</span>
           </button>
         )}
         {/* This bar is above the approval sheet, so the button waits for its answer. */}
@@ -82,7 +84,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
           type="button"
           onClick={browse}
           disabled={choosing || setting || state.confirm !== null}
-          aria-label="Lịch sử"
+          aria-label={t.history}
           aria-expanded={browsing}
           aria-controls={browsing ? "history" : undefined}
           className={clsx(
@@ -91,15 +93,15 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
           )}
         >
           <History className="size-3.5" aria-hidden />
-          <span className="max-sm:hidden">Lịch sử</span>
+          <span className="max-sm:hidden">{t.history}</span>
         </button>
         <button
           type="button"
           onClick={openSettings}
           disabled={choosing || setting || state.confirm !== null || state.phase === "starting"}
-          aria-label="Cài đặt"
+          aria-label={t.settings}
           aria-haspopup="dialog"
-          title="Cài đặt"
+          title={t.settings}
           className="press grid size-7 place-items-center rounded-full bg-well text-ink-2 hover:text-ink disabled:text-ink-3"
         >
           <Settings className="size-3.5" aria-hidden />
@@ -109,19 +111,20 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
   );
 }
 
-function connection({ phase, status }: AppState): [label: string, dot: string] {
-  if (phase === "idle") return ["Chưa kết nối", "bg-ink-3"];
+function connection({ phase, status }: AppState, { bar }: Text): [label: string, dot: string] {
+  if (phase === "idle") return [bar.idle, "bg-ink-3"];
   if (phase === "ended") {
-    return status === "error" ? ["Lỗi", "bg-stop"] : ["Đã kết thúc", "bg-ink-3"];
+    return status === "error" ? [bar.error, "bg-stop"] : [bar.ended, "bg-ink-3"];
   }
-  if (phase === "starting" || !status) return ["Đang bắt đầu", "bg-accent"];
-  if (status === "connected") return ["Đã kết nối", "bg-ok"];
-  if (status === "error") return ["Lỗi", "bg-stop"];
-  return [status === "connecting" ? "Đang kết nối" : "Đang kết nối lại", "bg-amber"];
+  if (phase === "starting" || !status) return [bar.starting, "bg-accent"];
+  if (status === "connected") return [bar.connected, "bg-ok"];
+  if (status === "error") return [bar.error, "bg-stop"];
+  return [status === "connecting" ? bar.connecting : bar.reconnecting, "bg-amber"];
 }
 
 /** Counts from when it appears, so a new session starts at zero. */
 function SessionTimer() {
+  const t = useText();
   const [start] = useState(Date.now);
   const [now, setNow] = useState(start);
   useEffect(() => {
@@ -132,7 +135,7 @@ function SessionTimer() {
   const pad = (n: number) => String(n).padStart(2, "0");
   return (
     <span
-      aria-label="Thời gian phiên"
+      aria-label={t.bar.timer}
       className="text-[13px] max-[440px]:hidden font-medium leading-6 tabular-nums text-ink-2"
     >
       {pad(Math.floor(seconds / 60))}:{pad(seconds % 60)}

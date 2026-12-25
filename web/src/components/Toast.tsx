@@ -2,20 +2,15 @@ import { TriangleAlert, X } from "lucide-react";
 import { AnimatePresence, useIsPresent } from "motion/react";
 import * as m from "motion/react-m";
 import { useState } from "react";
+import { useText } from "../lib/language";
 import type { AppState } from "../lib/store";
-
-const UNSAVED =
-  "Phiên này không được lưu vào lịch sử nữa. Hãy kiểm tra dung lượng ổ đĩa. Bạn vẫn dùng tiếp được.";
-
-const NO_KEYS = "Không biết cửa sổ nào đang được chọn, nên skyhand không gõ phím. skyhand cần phiên Wayland.";
-const NO_BUTTON =
-  "Không hiện được nút STOP trên màn hình. Để dừng, hãy nói “dừng”, dùng biểu tượng trên khay hoặc nút STOP trong cửa sổ này.";
 
 /**
  * Held back while a request is open: they must not cover what is being
  * approved. The layer is under the sheet's, for one that is still fading out.
  */
 export function Toasts({ state }: { state: AppState }) {
+  const t = useText();
   const { warning, failures, unsaved, keysRefused, stopMissing, refusal, armProblem, micProblem, speakerProblem, levelProblem, confirm } = state;
   const held = confirm !== null;
   return (
@@ -25,9 +20,9 @@ export function Toasts({ state }: { state: AppState }) {
       className="pointer-events-none absolute inset-x-3 top-16 z-30 flex flex-col items-center gap-2 max-md:top-24"
     >
       <Toast text={warning} about={`${failures} ${warning}`} held={held} />
-      <Toast text={unsaved ? UNSAVED : null} about={unsaved} held={held} />
-      <Toast text={keysRefused ? NO_KEYS : null} about={keysRefused} held={held} />
-      <Toast text={stopMissing ? NO_BUTTON : null} about={stopMissing} held={held} />
+      <Toast text={unsaved ? t.toast.unsaved : null} about={unsaved} held={held} />
+      <Toast text={keysRefused ? t.toast.noKeys : null} about={keysRefused} held={held} />
+      <Toast text={stopMissing ? t.toast.noStopButton : null} about={stopMissing} held={held} />
       <Toast text={armProblem?.text} about={armProblem} held={held} />
       <Toast text={micProblem?.text} about={micProblem} held={held} />
       <Toast text={speakerProblem?.text} about={speakerProblem} held={held} />
@@ -56,6 +51,7 @@ function Toast({ text, about, held }: ToastProps) {
 }
 
 function Message({ text, close }: { text: string; close: () => void }) {
+  const t = useText();
   const present = useIsPresent();
   return (
     <m.div
@@ -70,7 +66,7 @@ function Message({ text, close }: { text: string; close: () => void }) {
       <span className="text-balance">{text}</span>
       <button
         type="button"
-        aria-label="Đóng thông báo"
+        aria-label={t.toast.close}
         onClick={close}
         className="press grid size-7 shrink-0 place-items-center rounded-full text-ink-2 hover:bg-well"
       >

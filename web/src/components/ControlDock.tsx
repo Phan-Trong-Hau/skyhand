@@ -1,10 +1,12 @@
 import clsx from "clsx";
 import { Keyboard, Mic, X } from "lucide-react";
+import { useText } from "../lib/language";
 import type { Session } from "../lib/useSkyhand";
 import { Button } from "./ui/button";
 import { Switch } from "./ui/switch";
 
 export function ControlDock({ session }: { session: Session }) {
+  const t = useText();
   const { state, start, end, arm, stop } = session;
   const { phase, armed } = state;
   const running = phase === "starting" || phase === "live";
@@ -13,13 +15,13 @@ export function ControlDock({ session }: { session: Session }) {
     <div className="pointer-events-none absolute inset-x-0 bottom-4 z-50 flex justify-center px-3">
       <div
         role="toolbar"
-        aria-label="Điều khiển phiên"
+        aria-label={t.dock.label}
         className="glass pointer-events-auto flex items-center gap-1.5 rounded-full p-2 sm:gap-2"
       >
         {running ? (
           <Button onClick={end} className="max-sm:px-4">
             <X className="size-4 max-sm:hidden" aria-hidden />
-            {phase === "live" ? "Kết thúc" : "Huỷ"}
+            {phase === "live" ? t.dock.end : t.cancel}
           </Button>
         ) : (
           <>
@@ -29,16 +31,16 @@ export function ControlDock({ session }: { session: Session }) {
               className="max-sm:px-4"
             >
               <Mic className="size-4 max-sm:hidden" aria-hidden />
-              Bắt đầu
+              {t.start}
             </Button>
             <Button
               onClick={() => void start({ mic: false })}
-              aria-label="Chỉ gõ chữ, không dùng micro"
-              title="Bắt đầu mà không dùng micro"
+              aria-label={t.dock.typeOnlyLabel}
+              title={t.dock.typeOnlyTitle}
               className="max-md:w-11 max-md:px-0"
             >
               <Keyboard className="size-4 shrink-0" aria-hidden />
-              <span className="max-md:hidden">Chỉ gõ chữ</span>
+              <span className="max-md:hidden">{t.dock.typeOnly}</span>
             </Button>
           </>
         )}
@@ -54,13 +56,13 @@ export function ControlDock({ session }: { session: Session }) {
             disabled={phase !== "live"}
             onCheckedChange={(on) => (on ? arm() : stop("switch"))}
           />
-          Cho phép điều khiển
+          {t.dock.allowControl}
         </label>
         <Button
           variant={running ? "danger" : "dangerQuiet"}
           onClick={() => stop()}
           aria-keyshortcuts="Escape"
-          title="Dừng ngay mọi thao tác"
+          title={t.dock.stopTitle}
           className="text-[15px] font-bold sm:min-w-[132px]"
         >
           STOP

@@ -5,6 +5,7 @@ import { Window } from "../App";
 import type { Session } from "../lib/useSkyhand";
 import { drawDesktop, HEIGHT, type Lang, paints, WIDTH } from "./desktop";
 import { fakeHistory } from "./history";
+import { setLanguage } from "../lib/language";
 import { isJob } from "./script";
 import { PlaygroundSession } from "./session";
 
@@ -55,5 +56,6 @@ HTMLElement.prototype.focus = function (options) {
   if (document.hasFocus()) focus.call(this, options);
 };
 
+setLanguage(lang);
 fakeHistory(null);
 createRoot(document.getElementById("root")!).render(<Playground />);
