@@ -135,6 +135,11 @@ _UNSEEN = {
     "error": "nothing was sent: the focus has moved to the window named here, and there is no "
     "current picture of the screen. If this goes on, ask the user to share the screen again"
 }
+_ELSEWHERE = {
+    "error": "nothing was sent: the window that the user approved the keys for is no longer the "
+    "active one, or it was a menu or launcher, which closes when the user is asked. Look at the "
+    "screen, and click what you need there if keys cannot reach it"
+}
 _OVERTAKEN = {"error": "not done: the user has just written to you; act on that instead"}
 _LEFT = (
     f"{_NOTE} The user has left skyhand's window. Look at the screen, and go on with what they "
@@ -990,11 +995,11 @@ class LiveBridge:
                 picture = await self._see_result(link)
             elif result is _CHANGED:
                 picture = self._newest
-            elif result is MOVED:
+            elif result is MOVED or result is _ELSEWHERE:
                 await self._sheet_gone()
                 picture = await self._see_result(link)
             window = None
-            if "ok" in result or result is MOVED:
+            if "ok" in result or result is MOVED or result is _ELSEWHERE:
                 window = await self._desktop.windows.active()
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
@@ -1124,6 +1129,8 @@ class LiveBridge:
             return await self._attempt(link, call, generation, seen)
         except UserIsThere:
             return self._leave_to_user(link, generation)
+        except Unknown as exc:
+            return {"error": str(exc)}
         finally:
             if self._announced:
                 self._announced = False
@@ -1142,7 +1149,11 @@ class LiveBridge:
             return {"error": "control is off"}
         if refusal := await self._wait_for_user(link, call, generation):
             return refusal
-        await self._step_aside(call, generation)
+        aims_keys = asked and call.name in _KEY_TOOLS
+        # Raising skyhand to ask would close a menu or launcher that waits for the keys.
+        in_place = aims_keys and await self._desktop.windows.beside()
+        if not in_place:
+            await self._step_aside(call, generation)
         if refusal := self._refuse_unseen_keys(call, generation, seen):
             return refusal
         if asked:
@@ -1152,7 +1163,9 @@ class LiveBridge:
             if refusal := self._refuse_blind_click(call, asked, seen):
                 return refusal
             shown = self._newest
-            approval = await self._ask(call, generation)
+            target = await self._desktop.windows.focus() if aims_keys else None
+            focused = self._desktop.windows.times_focused
+            approval = await self._ask(call, generation, in_place)
             link.unanswered = False
             if not approval:
                 return _DENIED
@@ -1165,7 +1178,9 @@ class LiveBridge:
                 if approval == "button":
                     await _first_of(self._sleep(_BUTTON_DELAY), refused.wait(), ended())
                     await self._emit(protocol.confirm_done(call.id))
-                await self._put_away()
+                came = self._desktop.windows.times_focused != focused
+                if came or not in_place:
+                    await self._put_away()
                 self._note_going()
                 if call.name in ("click", "drag"):
                     await _first_of(self._sheet_gone(), refused.wait(), ended())
@@ -1173,6 +1188,11 @@ class LiveBridge:
                 self._countdown = None
             if refused.is_set():
                 return _DENIED
+            if aims_keys:
+                now = await self._desktop.windows.focus()
+                came = self._desktop.windows.times_focused != focused
+                if now is not target or (target is None and came):
+                    return self._refused(_ELSEWHERE)
             await self._announce()
             # STOP may have come since the answer. No await before dispatch.
             if not self._still_allowed(generation):
@@ -1344,7 +1364,9 @@ class LiveBridge:
         """Wait for it, but no longer than control stays allowed."""
         await _first_of(awaitable, self._until_stopped(generation))
 
-    async def _ask(self, call: types.FunctionCall, generation: int) -> str | None:
+    async def _ask(
+        self, call: types.FunctionCall, generation: int, in_place: bool = False
+    ) -> str | None:
         """Wait for "voice" or "button" approval. Everything else is a refusal."""
         answer = asyncio.get_running_loop().create_future()
         self._code = secrets.choice([code for code in _CODES if code != self._code])
@@ -1368,8 +1390,9 @@ class LiveBridge:
                 frame=self._frames if aimed and not self.sends_pictures else None,
                 jpeg=newest.jpeg if aimed and self.sends_pictures and newest else None,
             )
-            with suppress(Unknown):
-                await self._desktop.windows.show()  # after the picture: it may cover the target
+            if not in_place:
+                with suppress(Unknown):  # after the picture: it may cover the target
+                    await self._desktop.windows.show()
             await self._emit(request)
             await self._unless_stopped(
                 asyncio.wait([answer, timeout], return_when=asyncio.FIRST_COMPLETED), generation

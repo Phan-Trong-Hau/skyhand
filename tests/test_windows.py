@@ -229,6 +229,24 @@ async def test_notes_when_skyhand_stops_being_active(desk, windows):
     assert not await windows.user_is_there() and windows.left_at > gone
 
 
+async def test_tells_whether_the_same_window_is_active_again(desk, windows):
+    await windows.open()
+    await windows.step_aside()
+    before = await windows.focus()
+    assert before and not await windows.beside()
+    await windows.show()
+    assert await windows.focus() is not before and not await windows.beside()
+    await windows.step_aside()
+    assert await windows.focus() is before
+    desk.rename(desk.browser, "another tab")
+    assert await windows.focus() is before
+    desk.focus(None)
+    assert await windows.focus() is None
+    desk.mine.states = set()
+    desk._tell_states(desk.mine)
+    assert await windows.beside()
+
+
 async def test_the_user_may_hand_over_from_skyhands_window(desk, windows):
     await windows.open()
     await windows.step_aside()

@@ -72,6 +72,12 @@ class FakeWindows:
                 raise HasFocus
             raise Moved
 
+    async def focus(self):
+        return self if self.has_focus else self.under
+
+    async def beside(self) -> bool:
+        return self.in_sight and not self.has_focus
+
     async def user_is_there(self) -> bool:
         return self.taken
 
@@ -89,6 +95,8 @@ class FakeWindows:
 
     async def show(self, for_user: bool = False) -> None:
         self.asked.append("show")
+        if self.exists and not self.has_focus:
+            self.times_focused += 1
         self.in_sight = self.has_focus = self.exists
 
     def close(self) -> None:

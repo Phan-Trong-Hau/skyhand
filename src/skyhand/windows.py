@@ -288,9 +288,18 @@ class Windows:
     async def active(self) -> Window | None:
         """The active window; None also where that cannot be known."""
         with suppress(Unknown):
-            now = next((w for w in reversed(await self._look()) if w.is_active), None)
+            now = await self.focus()
             return Window(now.app, now.title) if now else None
         return None
+
+    async def focus(self) -> object | None:
+        """What tells the active window from all others, or None if none is. Raises Unknown."""
+        return next((w for w in reversed(await self._look()) if w.is_active), None)
+
+    async def beside(self) -> bool:
+        """Whether skyhand is in sight without being active. Raises Unknown."""
+        ours = [w for w in await self._look() if w.is_ours and not w.is_minimized]
+        return bool(ours) and not _focused(ours)
 
     async def user_is_there(self) -> bool:
         """Whether the user has gone to skyhand's window by themselves, and is still in it."""

@@ -17,7 +17,7 @@ from skyhand.frames import HEIGHT, WIDTH
 from skyhand.live import SYSTEM_INSTRUCTION, LiveBridge, build_config, gemini_connect
 from skyhand.safety import Guard
 from skyhand.tools import SETTLE
-from skyhand.windows import Window
+from skyhand.windows import Unknown, Window
 
 
 class Sent:
@@ -4375,20 +4375,85 @@ async def test_no_click_on_a_picture_from_before_the_request_went(bench, rig):
     assert not rig.log
 
 
-@pytest.mark.parametrize("answered", ["voice", "button"])
-async def test_comes_up_to_ask_and_goes_before_acting(bench, rig, answered):
-    session = FakeSession([calls(("1", "press_keys", {"keys": ["enter"]}))])
+async def asked_for_keys(bench, rig, call=("press_keys", {"keys": ["enter"]})):
+    session = FakeSession([calls(("1", *call))])
     b = bench(session, level="ask")
-    rig.windows.in_sight = rig.windows.exists = True
     await b.start()
     await until(lambda: b.of("confirm_request"))
-    assert rig.windows.asked == ["open", "aside", "show"] and not rig.log
-    if answered == "voice":
+    return b, session
+
+
+def approve(b, how="button"):
+    if how == "voice":
         b.bridge._confirming[1].set_result("voice")
     else:
         b.bridge.confirm("1", True)
+
+
+@pytest.mark.parametrize("answered", ["voice", "button"])
+async def test_comes_up_to_ask_and_goes_before_acting(bench, rig, answered):
+    rig.windows.exists = True
+    rig.windows.under = Window("editor", "Notes")
+    b, session = await asked_for_keys(bench, rig)
+    assert rig.windows.asked == ["open", "show"] and not rig.log
+    approve(b, answered)
     assert (await answer(session)).response == SENT
-    assert rig.windows.asked == ["open", "aside", "show", "aside"]
+    assert rig.windows.asked == ["open", "show", "aside"]
+
+
+KEY_CALLS = pytest.mark.parametrize(
+    "call", [("press_keys", {"keys": ["enter"]}), ("type_text", {"text": "x\n"})]
+)
+
+
+@KEY_CALLS
+async def test_approved_keys_go_only_to_the_window_that_was_active(bench, rig, call):
+    rig.windows.exists = True
+    rig.windows.under = Window("editor", "Notes")
+    b, session = await asked_for_keys(bench, rig, call)
+    rig.windows.under = Window("terminal", "~")
+    approve(b)
+    told = (await answer(session)).response
+    assert "no longer the active one" in told["error"] and not rig.log
+    assert told["active_window"]["app"] == "terminal"
+
+
+@KEY_CALLS
+async def test_approved_keys_for_a_launcher_that_the_request_closed(bench, rig, call):
+    """No window was active, so none can be found again."""
+    rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig, call)
+    approve(b)
+    assert "launcher" in (await answer(session)).response["error"] and not rig.log
+
+
+async def test_a_window_in_sight_asks_without_closing_the_launcher(bench, rig):
+    rig.windows.in_sight = rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig)
+    approve(b, "voice")
+    assert (await answer(session)).response == SENT
+    assert rig.windows.asked == ["open"]
+
+
+async def test_clicking_on_the_request_closes_the_launcher(bench, rig):
+    rig.windows.in_sight = rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig)
+    rig.windows.has_focus = True
+    rig.windows.times_focused += 1
+    approve(b)
+    assert "launcher" in (await answer(session)).response["error"] and not rig.log
+
+
+async def test_approved_keys_when_the_desktop_stops_telling(bench, rig):
+    b, session = await asked_for_keys(bench, rig)
+
+    async def focus():
+        raise Unknown
+
+    rig.windows.focus = focus
+    approve(b)
+    assert "does not say which window" in (await answer(session)).response["error"]
+    assert not rig.log
 
 
 async def test_the_request_shows_the_target_and_not_skyhand(bench, rig):
