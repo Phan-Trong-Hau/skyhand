@@ -1,6 +1,6 @@
 # Design
 
-Ink and one red dot on paper. The interface is quiet so that three things stand out: whether skyhand is in
+The sea on a calm day: deep navy ink, sea blue and cool paper. The interface is quiet so that three things stand out: whether skyhand is in
 control, what it asks for, and STOP.
 
 ![Palette, components and logo in both themes](preview.png)
@@ -13,14 +13,14 @@ colour there, then here, then redraw the picture (last section).
 
 | Token | Light | Dark | For |
 | --- | --- | --- | --- |
-| `canvas` | `#f3ede2` | `#171513` | the background; also `canvas-glow` and `canvas-tint` in its gradient |
-| `ink` | `#171513` | `#f3ede2` | text |
-| `ink-2` | `#5c544a` | `#bdb3a4` | secondary text |
-| `ink-3` | `#8b8172` | `#81786b` | disabled controls, marks; not for text to be read |
-| `primary` | `#171513` | `#f3ede2` | the main button of a view, the user's own messages, a selected session |
-| `primary-on` | `#f3ede2` | `#171513` | text on it |
-| `accent` | `#d8432a` | `#e85a3f` | focus ring, radio, "connecting" dot; a mark, never text or a filled button |
-| `accent-ink` | `#ac3019` | `#ff9478` | links and small icons |
+| `canvas` | `#eef3f6` | `#0a1725` | the background; also `canvas-glow` and `canvas-tint` in its gradient |
+| `ink` | `#0b2033` | `#e9f1f6` | text |
+| `ink-2` | `#43586a` | `#a8bccb` | secondary text |
+| `ink-3` | `#6f8496` | `#6b8297` | disabled controls, marks; not for text to be read |
+| `primary` | `#0e4a72` | `#b4dcf0` | deep sea; the main button of a view, the user's own messages, a selected session |
+| `primary-on` | `#f4f9fb` | `#0a1f31` | text on it |
+| `accent` | `#1c7fb3` | `#3d9fd2` | focus ring, radio, "connecting" dot; a mark, never text or a filled button |
+| `accent-ink` | `#0f5f8c` | `#7fc8ec` | links and small icons |
 | `amber` | `#eba417` | `#f0ae2b` | control is on: frame, pill, switch; the approval sheet's icon |
 | `amber-on` | `#2a1a00` | `#2a1a00` | text on it |
 | `amber-ink` | `#6d4600` | `#f7c966` | warning text; the "Toàn quyền" label |
@@ -29,20 +29,20 @@ colour there, then here, then redraw the picture (last section).
 | `stop-on` | `#ffffff` | `#ffffff` | text on it |
 | `stop-ink` | `#9a001c` | `#ff929a` | errors, refusals, delete links |
 | `stop-soft` | `#f7d9d8` | `#4a1a1f` | STOP at rest, failed actions |
-| `ok` | `#4b8b3b` | `#7dbb6a` | connected |
-| `ok-ink` | `#2f6424` | `#97cf85` | done, allowed |
-| `control` | `#fffdf8` | `#554d45` | a neutral button; `control-hover` under the pointer |
-| `raised` | `#fffdf8` | `#675d53` | the selected segment |
-| `bubble` | `#e6dccb` | `#433c35` | skyhand's messages |
+| `ok` | `#3c8a5c` | `#6fbf8b` | connected |
+| `ok-ink` | `#1f6440` | `#8fd3a6` | done, allowed |
+| `control` | `#fdfeff` | `#2b475e` | a neutral button; `control-hover` under the pointer |
+| `raised` | `#fdfeff` | `#3b5d78` | the selected segment |
+| `bubble` | `#d5e3ec` | `#21394e` | skyhand's messages |
 
-`paper`, `sumi` (ink) and `vermilion` are the logo's own colours and do not change with the theme. The translucent
-layers (`glass`, `sheet`, `well`, `track`, `hairline`, `outline`, `scrim`) are ink or paper at low opacity.
+`paper`, `navy` (the ink) and `sea` are the logo's own colours and do not change with the theme. The translucent
+layers (`glass`, `sheet`, `well`, `track`, `hairline`, `outline`, `scrim`) are navy or paper at low opacity.
 
-### Which red is which
+### Blue is ordinary, warm is not
 
+- **Blue** is the identity: buttons, links, focus, the orb while it listens. It never warns.
 - **STOP** is the only filled red control, a deep crimson, always in the same place, always with its word. The "delete"
-  button of a confirmation shares it.
-- **Vermilion** is for small marks. Buttons are ink, so nothing ordinary looks like STOP.
+  button of a confirmation shares it. With `stop-ink` and `stop-soft` for errors it is the only red anywhere.
 - **Amber** means "skyhand is or may be acting": the frame around the window, the pill, the switch, the approval sheet's
   icon, the "Toàn quyền" button. Do not use it as decoration in the app.
 - Colour never says it alone: each state also has a word or an icon.
@@ -59,10 +59,10 @@ Deep, middle and light.
 
 | Token | Colours | When |
 | --- | --- | --- |
-| `orb-idle` | `#6b6154 #a89c8b #ede4d5` | no session |
-| `orb-connecting` | `#8a5a48 #d3a08a #fbe6d8` | starting or reconnecting |
-| `orb-listening` | `#9c2410 #d8432a #ffc3a3` | the user's turn: the logo's red sun |
-| `orb-speaking` | `#26211d #6d6054 #f3e2c8` | the model talks: ink |
+| `orb-idle` | `#566b7c #9db1bf #e6eef3` | no session |
+| `orb-connecting` | `#4a8794 #9ccfd6 #e6f6f5` | starting or reconnecting |
+| `orb-listening` | `#0a4c7a #2189c0 #b3e2f7` | the user's turn: the logo's sea-blue dot |
+| `orb-speaking` | `#0b2033 #3a6080 #d6e6f1` | the model talks: deep water |
 | `orb-acting` | `#a85c00 #eba417 #ffe7a6` | mouse or keyboard in use |
 | `orb-waiting` | `#a85c00 #eba417 #ffe7a6` | an approval is open |
 | `orb-error` | `#4a0410 #9d0a22 #ee9a9a` | ended by an error |
@@ -117,7 +117,7 @@ the server compares the screen after that (`_SHEET_FADE` in `live.py`).
 
 ## Logo
 
-A ring of one brush stroke around a red dot, on paper: `assets/logo/skyhand.svg`. Always with its paper tile, also on dark; do not
+A ring of one navy brush stroke around a sea-blue dot, on cool paper: `assets/logo/skyhand.svg`. Always with its paper tile, also on dark; do not
 recolour, rotate or redraw it. For the tray, where only one colour is possible: `skyhand-mono.svg`, a simpler stroke that is
 clear at 16 px. After changing either:
 

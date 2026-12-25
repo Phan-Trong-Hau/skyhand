@@ -74,6 +74,26 @@ test("the armed frame shows on what lies next to it, in both themes, and is not 
   }
 });
 
+/** 0 is red, 120 green, 240 blue. */
+function hue([r, g, b]: Color): number {
+  return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI + (g < b ? 360 : 0);
+}
+
+test.each(themes)("in the %s theme only STOP and errors are red, only control amber, and the identity is sea blue", (theme) => {
+  for (const name of ["canvas", "canvas-tint", "ink", "ink-2", "primary", "accent", "accent-ink", "control", "bubble"]) {
+    expect(hue(color(name, theme)), name).toBeGreaterThan(190);
+    expect(hue(color(name, theme)), name).toBeLessThan(220);
+  }
+  for (const name of ["amber", "amber-ink", "amber-soft"]) {
+    expect(hue(color(name, theme)), name).toBeGreaterThan(30);
+    expect(hue(color(name, theme)), name).toBeLessThan(50);
+  }
+  for (const name of ["stop", "stop-ink", "stop-soft"]) {
+    const fromRed = Math.min(hue(color(name, theme)), 360 - hue(color(name, theme)));
+    expect(fromRed, name).toBeLessThan(15);
+  }
+});
+
 test("the orb, the key form and the page have the same colours", () => {
   for (const [mode, colors] of Object.entries(ORB_COLORS)) expect(tokens[`orb-${mode}`]).toBe(colors);
   const known = new Set(css.match(/#[0-9a-f]{6}\b/g));

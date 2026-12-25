@@ -151,7 +151,7 @@ it("has no colours of its own", () => {
     const hex = new RegExp(`--${name}: #(\\w{6});`).exec(tokens)![1]!;
     return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(",");
   };
-  expect(read("site/src/main.ts")).toContain(`["${rgb("paper")}", "${rgb("sumi")}"]`);
+  expect(read("site/src/main.ts")).toContain(`["${rgb("paper")}", "${rgb("navy")}"]`);
 });
 
 describe("the hand", () => {

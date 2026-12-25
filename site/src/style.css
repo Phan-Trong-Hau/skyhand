@@ -31,10 +31,10 @@
 
 /* The page's own additions. */
 :root {
-  /* Mostly paper and ink; only a breath of the logo's red behind them. */
-  --blush-1: color-mix(in oklab, var(--vermilion) 3%, var(--canvas));
-  --blush-2: color-mix(in oklab, var(--vermilion) 7%, var(--canvas));
-  --blush-3: color-mix(in oklab, var(--vermilion) 13%, var(--canvas));
+  /* Mostly paper and navy; only a breath of the logo's sea blue behind them. */
+  --blush-1: color-mix(in oklab, var(--sea) 3%, var(--canvas));
+  --blush-2: color-mix(in oklab, var(--sea) 7%, var(--canvas));
+  --blush-3: color-mix(in oklab, var(--sea) 13%, var(--canvas));
   --gold: color-mix(in oklab, var(--amber) 10%, var(--canvas));
 }
 
@@ -266,9 +266,9 @@
     color-scheme: dark;
     color: var(--ink);
     background:
-      radial-gradient(50% 40% at 90% 0%, color-mix(in oklab, var(--vermilion) 18%, var(--sumi)), transparent),
+      radial-gradient(50% 40% at 90% 0%, color-mix(in oklab, var(--sea) 18%, var(--navy)), transparent),
       radial-gradient(60% 40% at 0% 45%, var(--canvas-tint), transparent),
-      radial-gradient(70% 30% at 60% 100%, var(--canvas-tint), transparent), var(--sumi);
+      radial-gradient(70% 30% at 60% 100%, var(--canvas-tint), transparent), var(--navy);
   }
   /* Registered colours (see @property), so the sky fades between states. */
   .scene-state {
@@ -314,7 +314,7 @@
       vector-effect: non-scaling-stroke;
     }
     & .index {
-      stroke: var(--vermilion);
+      stroke: var(--sea);
     }
     & .ring {
       stroke: var(--paper);
@@ -322,7 +322,7 @@
       opacity: 0.7;
     }
     & .pointer {
-      fill: var(--sumi);
+      fill: var(--navy);
       stroke: var(--paper);
       stroke-width: 3;
       stroke-linejoin: round;
@@ -348,13 +348,13 @@
     color: var(--paper);
   }
   .card-see {
-    background: radial-gradient(90% 70% at 50% 0%, color-mix(in oklab, var(--paper) 22%, var(--sumi)), transparent), var(--sumi);
+    background: radial-gradient(90% 70% at 50% 0%, color-mix(in oklab, var(--paper) 22%, var(--navy)), transparent), var(--navy);
   }
   .card-touch {
-    background: radial-gradient(90% 60% at 80% 0%, color-mix(in oklab, var(--vermilion) 42%, var(--sumi)), transparent), color-mix(in oklab, var(--paper) 9%, var(--sumi));
+    background: radial-gradient(90% 60% at 80% 0%, color-mix(in oklab, var(--sea) 42%, var(--navy)), transparent), color-mix(in oklab, var(--paper) 9%, var(--navy));
   }
   .card-type {
-    background: radial-gradient(90% 70% at 20% 0%, color-mix(in oklab, var(--paper) 16%, var(--sumi)), transparent), color-mix(in oklab, var(--paper) 4%, var(--sumi));
+    background: radial-gradient(90% 70% at 20% 0%, color-mix(in oklab, var(--paper) 16%, var(--navy)), transparent), color-mix(in oklab, var(--paper) 4%, var(--navy));
   }
   .art {
     position: absolute;
@@ -374,10 +374,10 @@
     border-radius: 50%;
     background: radial-gradient(
       circle,
-      var(--sumi) 0 15%,
+      var(--navy) 0 15%,
       var(--paper) 16% 19%,
-      color-mix(in oklab, var(--paper) 70%, var(--sumi)) 30% 58%,
-      color-mix(in oklab, var(--paper) 40%, var(--sumi)) 70%
+      color-mix(in oklab, var(--paper) 70%, var(--navy)) 30% 58%,
+      color-mix(in oklab, var(--paper) 40%, var(--navy)) 70%
     );
     box-shadow:
       0 0 0 26px rgb(255 255 255 / 0.08),
@@ -421,17 +421,17 @@
       background: linear-gradient(white, var(--paper));
       box-shadow:
         inset 0 2px 0 white,
-        0 10px 0 color-mix(in oklab, var(--paper) 55%, var(--sumi)),
+        0 10px 0 color-mix(in oklab, var(--paper) 55%, var(--navy)),
         0 26px 40px rgb(0 0 0 / 0.5);
-      color: var(--sumi);
+      color: var(--navy);
       font: 600 24px var(--font-sans);
     }
     & .wide {
       grid-column: 1 / -1;
-      background: linear-gradient(var(--vermilion), color-mix(in oklab, var(--vermilion) 84%, var(--sumi)));
+      background: linear-gradient(var(--sea), color-mix(in oklab, var(--sea) 84%, var(--navy)));
       box-shadow:
         inset 0 2px 0 rgb(255 255 255 / 0.4),
-        0 10px 0 color-mix(in oklab, var(--vermilion) 50%, var(--sumi)),
+        0 10px 0 color-mix(in oklab, var(--sea) 50%, var(--navy)),
         0 26px 40px rgb(0 0 0 / 0.5);
       color: white;
       font-size: 22px;

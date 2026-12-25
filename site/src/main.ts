@@ -88,17 +88,17 @@ function hand(canvas: HTMLCanvasElement) {
     ctx.clearRect(0, 0, width, height);
     // Paper over the orb, ink for the index finger; past its edge, what shows on the sky.
     const light = ctx.createLinearGradient(0, 0, width, 0);
-    const [paper, sumi] = ["243,237,226", "23,21,19"]; // as in docs/design/tokens.css
-    const beyond = dark ? paper : sumi;
+    const [paper, navy] = ["238,243,246", "11,32,51"]; // as in docs/design/tokens.css
+    const beyond = dark ? paper : navy;
     light.addColorStop(0, `rgba(${paper},0)`);
     light.addColorStop(0.24, `rgba(${paper},.5)`);
     light.addColorStop(0.66, `rgba(${paper},.62)`);
     light.addColorStop(0.8, `rgba(${beyond},.45)`);
     light.addColorStop(1, `rgba(${beyond},.25)`);
     const index = ctx.createLinearGradient(0, 0, width, 0);
-    index.addColorStop(0, `rgba(${sumi},0)`);
-    index.addColorStop(0.3, `rgba(${sumi},.8)`);
-    index.addColorStop(0.66, `rgba(${sumi},.8)`);
+    index.addColorStop(0, `rgba(${navy},0)`);
+    index.addColorStop(0.3, `rgba(${navy},.8)`);
+    index.addColorStop(0.66, `rgba(${navy},.8)`);
     index.addColorStop(0.8, `rgba(${beyond},.9)`);
     index.addColorStop(1, `rgba(${beyond},.95)`);
     ctx.lineWidth = 1.1;
@@ -133,7 +133,7 @@ function hand(canvas: HTMLCanvasElement) {
     ctx.lineWidth = 3.2;
     ctx.strokeStyle = `rgb(${paper})`;
     ctx.stroke();
-    ctx.fillStyle = `rgb(${sumi})`;
+    ctx.fillStyle = `rgb(${navy})`;
     ctx.fill();
     ctx.restore();
   };
