@@ -135,6 +135,8 @@ def _get(path: str) -> str | None:
 
 def smoke(server: Path, without_input: bool = False) -> None:
     """Run the server from an empty directory; raises Failed."""
+    if _run(server, "--self-test").strip() != "ok":
+        raise Failed("the server's self-test did not run")
     if without_input:
         return _serve([server, "--without-input"])
     if not os.access(UINPUT, os.W_OK):

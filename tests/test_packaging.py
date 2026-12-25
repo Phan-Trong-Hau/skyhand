@@ -203,6 +203,8 @@ def test_a_machine_without_uinput_fails_unless_told_so(monkeypatch, tmp_path, wi
     started = []
     monkeypatch.setattr(check, "_serve", lambda command: started.append(command))
     server = tmp_path / "skyhand"
+    server.write_text("#!/bin/sh\necho ok\n")
+    server.chmod(0o755)
     if without_input:
         check.smoke(server, without_input=True)
         assert started == [[server, "--without-input"]]
@@ -210,3 +212,29 @@ def test_a_machine_without_uinput_fails_unless_told_so(monkeypatch, tmp_path, wi
         with pytest.raises(check.Failed, match="missing"):
             check.smoke(server)
         assert started == []
+
+
+def test_the_self_test_encodes_and_draws():
+    command = [sys.executable, ROOT / "packaging" / "sidecar.py", "--self-test"]
+    done = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert (done.returncode, done.stdout) == (0, "ok\n"), done.stderr
+
+
+@pytest.mark.parametrize("script", ["exit 1", "echo Open"])
+def test_a_package_that_fails_its_self_test_is_not_started(monkeypatch, tmp_path, script):
+    monkeypatch.setattr(check, "_serve", pytest.fail)
+    server = tmp_path / "skyhand"
+    server.write_text(f"#!/bin/sh\n{script}\n")
+    server.chmod(0o755)
+    with pytest.raises(check.Failed):
+        check.smoke(server, without_input=True)
+
+
+def test_the_stand_in_for_the_desktop_starts_like_the_real_one():
+    code = (
+        "import sys, runpy; import skyhand.__main__ as entry; entry.main = lambda: None; "
+        "sys.argv[1:] = ['--without-input']; runpy.run_path(sys.argv[0] or PATH); "
+        "windows = object(); assert entry.open_desktop(windows).windows is windows"
+    ).replace("sys.argv[0] or PATH", repr(str(ROOT / "packaging" / "sidecar.py")))
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
