@@ -1,6 +1,6 @@
 """Draw the PNGs from the SVGs, and the copy of the logo that the page serves.
 
-    uv run --no-project --with resvg-py python assets/logo/render.py
+uv run --no-project --with resvg-py python assets/logo/render.py
 """
 
 from pathlib import Path
