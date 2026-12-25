@@ -2,10 +2,9 @@
 @layer theme, base, components, utilities;
 
 @layer components {
-  /* The approval sheet leans back and straightens as it scrolls in (src/motion.ts). */
+  /* The approval sheet rises into place as it scrolls in (src/motion.ts). */
   .tilt {
     position: relative;
-    perspective: 1200px;
   }
   .halo {
     position: absolute;
@@ -18,7 +17,7 @@
     overflow: hidden;
     border-radius: 6% / 7.5%;
     box-shadow:
-      0 0 0 0.5px var(--outline),
+      0 0 0 1px var(--outline),
       0 30px 80px rgb(0 0 0 / 0.24);
   }
 }

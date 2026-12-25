@@ -36,7 +36,7 @@ export function drift(target: gsap.TweenTarget, trigger: Element, from: gsap.Twe
 function tilt(target: string, trigger: string, leaning: gsap.TweenVars, end: string) {
   const [element] = all(trigger);
   if (!element) return;
-  const upright = { rotateX: 0, rotateY: 0, scale: 1 };
+  const upright = { rotateX: 0, rotateY: 0, y: 0, scale: 1 };
   const [from, to] = isBelow(element) ? [leaning, upright] : [upright, leaning];
   drift(target, element, from, { ...to, transformPerspective: 1500 }, end);
 }
@@ -45,7 +45,8 @@ function depth() {
   for (const art of all("[data-drift]")) drift(art, art.parentElement!, { yPercent: -5 }, { yPercent: 5 });
   drift("[data-wordmark]", one(".wordmark"), { yPercent: 55 }, { yPercent: 0 }, "bottom bottom");
   tilt(".play", ".play", { rotateX: 13, scale: 0.93 }, "top 35%");
-  tilt(".sheet-shot", ".tilt", { rotateX: 16, rotateY: 20, scale: 0.9 }, "center center");
+  // Flat: turned in 3D, its rounded edge and shadow broke into a jagged curve.
+  tilt(".sheet-shot", ".tilt", { y: 48, scale: 0.95 }, "center center");
 }
 
 /**
