@@ -76,7 +76,17 @@ function openMain(url: string): void {
     window.destroy();
     void report(message);
   };
-  // Closing it ends the page, and with it the microphone and the screen share.
+  // The user's close ends the session and the microphone, but keeps the page and its
+  // screen share: a new share would ask again. A page that does not answer goes.
+  window.on("close", (event) => {
+    event.preventDefault();
+    window.hide();
+    void postStop(PORT);
+    void tell(window, "skyhand:end").then((done) => {
+      if (!done && !window.isDestroyed()) window.destroy();
+    });
+  });
+  // However it went, control ends with it.
   window.on("closed", () => {
     if (mainWindow === window) mainWindow = null;
     void postStop(PORT);
@@ -89,6 +99,24 @@ function openMain(url: string): void {
     .loadURL(`${origin}/`)
     .then(() => window.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`))
     .catch(() => failed("Không mở được trang skyhand."));
+}
+
+/** Have the page do something. False if it does not within two seconds. */
+function tell(window: BrowserWindow, event: "skyhand:end" | "skyhand:unshare"): Promise<boolean> {
+  const code = `!dispatchEvent(new Event("${event}", { cancelable: true }))`;
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 2000, false);
+    window.webContents
+      .executeJavaScript(code)
+      .then((taken) => resolve(taken === true), () => resolve(false))
+      .finally(() => clearTimeout(timer));
+  });
+}
+
+async function stopSharing(): Promise<void> {
+  const window = mainWindow;
+  if (!window || (await tell(window, "skyhand:unshare")) || window.isDestroyed()) return;
+  window.destroy(); // which ends the share in any case
 }
 
 function openSetup(): void {
@@ -253,6 +281,7 @@ function main(): void {
     tray = createTray(trayIcon(), {
       open: show,
       stop: () => void stopControl(),
+      stopSharing: () => void stopSharing(),
       changeKey: () => void changeKey(),
       quit: () => app.quit(),
     });

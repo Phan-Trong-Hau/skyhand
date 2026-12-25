@@ -15,7 +15,9 @@ class FakeWindow extends EventEmitter {
   static loadError: Error | null = null;
   loaded: string[] = [];
   gone = false;
-  webContents = Object.assign(new EventEmitter(), { id: FakeWindow.all.length + 1, setWindowOpenHandler: vi.fn(), executeJavaScript: vi.fn(async (_code: string) => {}) });
+  webContents = Object.assign(new EventEmitter(), { id: FakeWindow.all.length + 1, setWindowOpenHandler: vi.fn(), executeJavaScript: vi.fn(async (_code: string): Promise<unknown> => undefined) });
+  hide = vi.fn();
+  isDestroyed = () => this.gone;
   show = vi.fn();
   focus = vi.fn();
   restore = vi.fn();
@@ -30,7 +32,9 @@ class FakeWindow extends EventEmitter {
   });
   loadFile = vi.fn(async (path: string) => void this.loaded.push(path));
   close() {
-    this.destroy();
+    let kept = false;
+    this.emit("close", { preventDefault: () => (kept = true) });
+    if (!kept) this.destroy();
   }
   destroy() {
     if (this.gone) return;
@@ -239,15 +243,49 @@ test("closing the setup window without a key quits", async () => {
   expect(app.quit).toHaveBeenCalled();
 });
 
-test("closing the window ends the page and control, and the tray brings it back", async () => {
+test("closing the window ends the session and control, but keeps the page for the next", async () => {
   await boot();
-  FakeWindow.all[0]!.close();
+  const window = FakeWindow.all[0]!;
+  window.webContents.executeJavaScript.mockResolvedValue(true);
+  window.close();
   expect(sidecar.postStop).toHaveBeenCalled();
+  expect(window.hide).toHaveBeenCalledOnce();
+  await tick();
+  expect(window.webContents.executeJavaScript.mock.lastCall![0]).toContain('"skyhand:end"');
+  expect(window.gone).toBe(false);
+  trayClick();
+  await tick();
+  expect(FakeWindow.all).toHaveLength(1);
+  expect(window.show).toHaveBeenCalledOnce();
+});
+
+test.each([
+  ["does not know how", async () => undefined],
+  ["fails", async () => Promise.reject(new Error("gone"))],
+  ["hangs", () => new Promise(() => {})],
+])("a page that %s to end its session goes with the window", async (_, answer) => {
+  await boot();
+  vi.useFakeTimers();
+  FakeWindow.all[0]!.webContents.executeJavaScript.mockImplementation(answer);
+  FakeWindow.all[0]!.close();
+  await vi.advanceTimersByTimeAsync(2000);
+  vi.useRealTimers();
+  expect(FakeWindow.all[0]!.gone).toBe(true);
   expect(app.quit).not.toHaveBeenCalled();
   trayClick();
   await tick();
   expect(FakeWindow.all[1]!.loaded).toEqual([PAGE]);
   expect(sidecar.startSidecar).toHaveBeenCalledOnce();
+});
+
+test.each([true, false])("the tray ends the screen share, by the page or without it: %s", async (taken) => {
+  await boot();
+  const window = FakeWindow.all[0]!;
+  window.webContents.executeJavaScript.mockResolvedValue(taken);
+  item(/Ngừng chia sẻ/);
+  await tick();
+  expect(window.webContents.executeJavaScript.mock.lastCall![0]).toContain('"skyhand:unshare"');
+  expect(window.gone).toBe(!taken);
 });
 
 test("the tray stops control", async () => {
