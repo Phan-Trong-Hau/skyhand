@@ -35,7 +35,7 @@ export const ORB_COLORS: Record<OrbMode, string> = {
   connecting: "#4a8794 #9ccfd6 #e6f6f5",
   listening: "#0a4c7a #2189c0 #b3e2f7",
   speaking: "#0b2033 #3a6080 #d6e6f1",
-  acting: "#a85c00 #eba417 #ffe7a6",
+  acting: "#04594f #0f9d8a #bdeee4",
   waiting: "#a85c00 #eba417 #ffe7a6",
   error: "#4a0410 #9d0a22 #ee9a9a",
 };

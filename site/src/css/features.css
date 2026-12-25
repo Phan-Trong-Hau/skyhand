@@ -38,7 +38,10 @@
       --low: color-mix(in oklab, var(--ink) 16%, var(--canvas));
       --high: color-mix(in oklab, var(--ink) 4%, var(--canvas));
     }
-    &[data-state="acting"],
+    &[data-state="acting"] {
+      --low: color-mix(in oklab, var(--teal) 30%, var(--canvas));
+      --high: color-mix(in oklab, var(--teal) 6%, var(--canvas));
+    }
     &[data-state="waiting"] {
       --low: color-mix(in oklab, var(--amber) 30%, var(--canvas));
       --high: color-mix(in oklab, var(--amber) 6%, var(--canvas));

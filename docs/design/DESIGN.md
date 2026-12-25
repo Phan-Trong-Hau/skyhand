@@ -21,6 +21,7 @@ colour there, then here, then redraw the picture (last section).
 | `primary-on` | `#ffffff` | `#0a1f31` | text on it |
 | `accent` | `#1c7fb3` | `#3d9fd2` | focus ring, radio, "connecting" dot; a mark, never text or a filled button |
 | `accent-ink` | `#0f5f8c` | `#7fc8ec` | links and small icons |
+| `teal` | `#0f9d8a` | `#2fc2ad` | the sky behind the orb while it acts, on the site |
 | `amber` | `#eba417` | `#f0ae2b` | control is on: frame, pill, switch; the approval sheet's icon |
 | `amber-on` | `#2a1a00` | `#2a1a00` | text on it |
 | `amber-ink` | `#6d4600` | `#f7c966` | warning text; the "Toàn quyền" label |
@@ -66,7 +67,7 @@ Deep, middle and light.
 | `orb-connecting` | `#4a8794 #9ccfd6 #e6f6f5` | starting or reconnecting |
 | `orb-listening` | `#0a4c7a #2189c0 #b3e2f7` | the user's turn: the logo's sea-blue dot |
 | `orb-speaking` | `#0b2033 #3a6080 #d6e6f1` | the model talks: deep water |
-| `orb-acting` | `#a85c00 #eba417 #ffe7a6` | mouse or keyboard in use |
+| `orb-acting` | `#04594f #0f9d8a #bdeee4` | mouse or keyboard in use |
 | `orb-waiting` | `#a85c00 #eba417 #ffe7a6` | an approval is open |
 | `orb-error` | `#4a0410 #9d0a22 #ee9a9a` | ended by an error |
 

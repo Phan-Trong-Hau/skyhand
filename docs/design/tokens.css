@@ -15,7 +15,7 @@
   --orb-connecting: #4a8794 #9ccfd6 #e6f6f5;
   --orb-listening: #0a4c7a #2189c0 #b3e2f7;
   --orb-speaking: #0b2033 #3a6080 #d6e6f1;
-  --orb-acting: #a85c00 #eba417 #ffe7a6;
+  --orb-acting: #04594f #0f9d8a #bdeee4;
   --orb-waiting: #a85c00 #eba417 #ffe7a6;
   --orb-error: #4a0410 #9d0a22 #ee9a9a;
 }
@@ -32,6 +32,7 @@
   --primary-on: light-dark(#ffffff, #0a1f31);
   --accent: light-dark(#1c7fb3, #3d9fd2);
   --accent-ink: light-dark(#0f5f8c, #7fc8ec);
+  --teal: light-dark(#0f9d8a, #2fc2ad);
   --amber: light-dark(#eba417, #f0ae2b);
   --amber-on: #2a1a00;
   --amber-ink: light-dark(#6d4600, #f7c966);
