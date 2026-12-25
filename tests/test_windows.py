@@ -61,6 +61,40 @@ async def test_knows_the_active_window(desk, windows):
     await until_active(windows, None)
 
 
+async def test_front_is_the_active_window_as_last_told(desk, windows):
+    assert windows.front is None
+    await windows.open()
+    desk.focus(desk.browser)
+    await until_active(windows, "brave-browser")
+    assert windows.front is await windows.focus() and windows.front.app == "brave-browser"
+    desk.focus(None)
+    await until_active(windows, None)
+    assert windows.front is None
+
+
+async def test_counts_the_other_windows_that_become_active(desk, windows):
+    await windows.open()
+    before = windows.others_focused
+    desk.focus(None)
+    desk.focus(desk.mine)
+    await until_active(windows, APP_ID)
+    assert windows.others_focused == before
+    desk.focus(desk.browser)  # gone again before anybody looks
+    desk.focus(None)
+    await until_active(windows, None)
+    assert windows.others_focused != before
+
+
+async def test_a_new_connection_is_a_new_count(desk, windows):
+    """What happened in between is not known."""
+    await windows.open()
+    before = windows.others_focused
+    windows.close()
+    assert windows.others_focused != before
+    await windows.open()
+    assert windows.others_focused != before
+
+
 async def test_waits_for_the_first_states(desk, windows):
     """COSMIC sends them up to a tenth of a second after the windows."""
     desk.late = 3

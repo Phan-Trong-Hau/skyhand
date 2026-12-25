@@ -44,6 +44,7 @@ class FakeWindows:
         self._has_focus = False
         self.in_sight = self.stuck = False
         self.times_away = self.times_focused = 0
+        self.others_focused = 0
         self.known = True
         self.taken = False  # the user has gone to it
         self.exists = False  # else show() has nothing to show
@@ -58,6 +59,10 @@ class FakeWindows:
         if self._has_focus and not value:
             self.left_at = self.clock()
         self._has_focus = value
+
+    @property
+    def front(self):
+        return self if self.has_focus else self.under
 
     async def open(self) -> bool:
         self.asked.append("open")

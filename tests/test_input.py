@@ -296,6 +296,15 @@ async def test_stop_while_handing_the_focus_over(rig):
     assert rig.log == []
 
 
+@pytest.mark.parametrize("keys", [["x", "alt"], ["a", "ctrl"], ["shift", "x", "rightctrl"]])
+async def test_modifiers_go_down_first_in_whatever_order_they_are_named(rig, keys):
+    """Else the letter would be typed on its own, which is not what was checked."""
+    await rig.desktop.press(keys)
+    down = [name for name in names(rig.log) if name.endswith(":1")]
+    letter = next(name for name in down if len(name) == len("KEY_X:1"))
+    assert down[-1] == letter and len(down) == len(keys)
+
+
 async def test_press_releases_in_reverse(rig):
     await rig.desktop.press(["ctrl", "shift", "v"])
     assert names(rig.kbd.events) == [

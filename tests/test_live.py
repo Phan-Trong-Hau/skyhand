@@ -185,7 +185,7 @@ class Bench:
         self.holds = 0  # actions waiting for the user to leave skyhand
         self.hold = asyncio.Event()  # clear to hold them
         self.hold.set()
-        self.frame_timeout = asyncio.Event()  # clear to hold the 0.5 s limit
+        self.frame_timeout = asyncio.Event()  # clear to hold the limit on those waits
         self.frame_timeout.set()
         self.bridge = LiveBridge(
             self.connect,
@@ -219,7 +219,7 @@ class Bench:
                 await self.hold.wait()
             finally:
                 self.holds -= 1
-        elif seconds == 0.5:
+        elif seconds in (live._FRAME_WAIT, live._RESULT_WAIT):
             self.frame_waits += 1
             await self.frame_timeout.wait()
         elif seconds != 1.5:  # the pause in speech is not part of any assertion
@@ -346,6 +346,8 @@ def test_the_model_does_not_read_the_words_it_must_not_say(language):
         ),  # put in other words by _respond
         *(str(reason()) for reason in NotSent.__subclasses__()),
         live._LEFT,
+        live._RESUMED,
+        live._GO_ON,
     ]
     assert len(texts) > 17
     assert not [text for text in texts if voice.count_approvals(text)]
@@ -488,7 +490,7 @@ async def test_second_frame_within_1s_dropped(bench):
 
 
 async def moved(bench, *messages, now=100.0):
-    """A held 0.5 s limit, one frame just sent, then a move that has finished."""
+    """A held wait for a frame, one frame just sent, then a move that has finished."""
     session = FakeSession()
     b = bench(session)
     b.frame_timeout.clear()
@@ -584,7 +586,7 @@ async def test_nothing_is_shown_after_stop(bench):
     assert pictures(session) == [[]]
 
 
-async def test_response_waits_at_most_half_a_second_for_a_frame(bench):
+async def test_response_does_not_wait_for_ever_for_a_frame(bench):
     b, session = await moved(bench)
     await asyncio.sleep(0.01)
     assert session.responses == []
@@ -2424,6 +2426,7 @@ async def run_all(b, session, *specs):
 )
 @pytest.mark.parametrize("select", [["ctrl", "a"], ["A", "RCTRL"]])
 async def test_backspace_after_selecting_everything_needs_approval(bench, rig, select, between):
+    rig.windows.under = Window("editor", "Notes")
     session = FakeSession()
     b = bench(session)
     await b.start()
@@ -2440,12 +2443,143 @@ async def test_backspace_after_selecting_everything_needs_approval(bench, rig, s
     assert session.responses[-1].response == SENT and len(b.of("confirm_request")) == 1
 
 
-@pytest.mark.parametrize("before", [[], [SELECT_ALL, ("type_text", {"text": "new"})]])
-async def test_plain_backspace_runs_unasked(bench, before):
+async def test_plain_backspace_runs_unasked(bench):
     session = FakeSession()
     b = bench(session)
     await b.start()
-    await run_all(b, session, *before, BACKSPACE)
+    await run_all(b, session, BACKSPACE)
+
+
+@pytest.mark.parametrize(
+    "replace",
+    [
+        ("type_text", {"text": "new"}),
+        ("press_keys", {"keys": ["x"]}),
+        ("press_keys", {"keys": ["shift", "x"]}),
+        ("press_keys", {"keys": ["space"]}),
+        ("press_keys", {"keys": ["minus"]}),
+    ],
+    ids=["text", "letter", "capital", "space", "sign"],
+)
+async def test_typing_over_everything_that_is_selected_needs_approval(bench, rig, replace):
+    rig.windows.under = Window("editor", "Notes")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL, ("click", {"x": 1, "y": 2}))
+    before = list(rig.log)
+    session.say(calls(("r", *replace)))
+    await until(lambda: b.of("confirm_request"))
+    assert rig.log == before
+    b.bridge.confirm("r", True)
+    await until(lambda: session.responses[-1].id == "r")
+    assert session.responses[-1].response == SENT
+    for n, call in enumerate((replace, BACKSPACE)):  # it is replaced now
+        session.say(calls((f"s{n}", *call)))
+        await until(lambda n=n: session.responses[-1].id == f"s{n}")
+    assert session.responses[-1].response == SENT and len(b.of("confirm_request")) == 1
+
+
+@pytest.mark.parametrize("keys", [["alt", "x"], ["ctrl", "c"], ["left"], ["alt", "tab"]])
+async def test_keys_that_replace_nothing_run_unasked_after_selecting_everything(bench, keys):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL, ("press_keys", {"keys": keys}))
+
+
+@pytest.mark.parametrize("keys", [["tab"], ["shift", "tab"], ["TAB", "left"]])
+async def test_tab_may_replace_a_selection_and_does_not_end_it(bench, rig, keys):
+    rig.windows.under = Window("editor", "Notes")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, ("press_keys", {"keys": ["tab"]}), SELECT_ALL)
+    b.auto = True
+    for n, pressed in enumerate((keys, ["tab"], keys), 1):
+        session.say(calls((f"r{n}", "press_keys", {"keys": pressed})))
+        await until(lambda n=n: session.responses[-1].id == f"r{n}")
+        assert session.responses[-1].response == SENT
+        assert len(b.of("confirm_request")) == n
+
+
+async def replaced(b, session, *, id="r"):
+    """Type over the selection, and say how often the user has been asked by then."""
+    session.say(calls((id, "type_text", {"text": "new"})))
+    await until(lambda: session.responses[-1].id == id)
+    return len(b.of("confirm_request"))
+
+
+@pytest.mark.parametrize("where", ["the same", "another", "unknown", "selected unseen"])
+async def test_only_typing_into_its_own_window_ends_a_selection(bench, rig, where):
+    editor, other = Window("editor", "Notes"), Window("terminal", "~")
+    rig.windows.under = None if where == "selected unseen" else editor
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL)
+    b.auto = True
+    rig.windows.under = {"another": other, "unknown": None}.get(where, editor)
+    assert await replaced(b, session) == 1
+    rig.windows.under = editor
+    assert await replaced(b, session, id="again") == (1 if where == "the same" else 2)
+
+
+async def test_selections_in_two_windows_end_apart(bench, rig):
+    first, second = Window("editor", "Notes"), Window("terminal", "~")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    for window in (first, second):
+        rig.windows.under = window
+        await run_all(b, session, SELECT_ALL)
+    b.auto = True
+    assert await replaced(b, session) == 1
+    rig.windows.under = first
+    assert await replaced(b, session, id="first") == 2
+    assert await replaced(b, session, id="after") == 2
+
+
+@pytest.mark.parametrize("how", ["clipboard fails", "limit", "stop"])
+async def test_typing_that_was_not_sent_ends_no_selection(bench, rig, how):
+    rig.windows.under = Window("editor", "Notes")
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL)
+    b.auto = True
+    copy = rig.desktop.clipboard
+
+    async def broken(_):
+        if how == "stop":
+            b.guard.stop()
+        else:
+            raise RuntimeError("wl-copy failed")
+
+    if how == "limit":
+        b.guard.user_spoke = lambda: None
+        b.guard._used = b.guard.max_actions
+    else:
+        rig.desktop.clipboard = broken
+    before = list(rig.log)
+    assert await replaced(b, session) == 1
+    assert "error" in session.responses[-1].response and rig.log == before
+    rig.desktop.clipboard = copy
+    b.guard._used = 0
+    b.guard.arm()
+    assert await replaced(b, session, id="again") == 2
+
+
+async def test_typing_over_a_selection_is_still_asked_for_after_a_refusal(bench):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL)
+    for n in range(2):
+        session.say(calls((f"r{n}", "type_text", {"text": "new"})))
+        await until(lambda n=n: len(b.of("confirm_request")) == n + 1)
+        b.bridge.confirm(f"r{n}", False)
+        await until(lambda n=n: session.responses[-1].id == f"r{n}")
 
 
 # --- the spoken code ---
@@ -3040,7 +3174,7 @@ async def test_echo_of_what_the_model_typed_is_refused(bench, actions, message):
         ([typed("xóa hết ảnh")], "ảnh"),
         ([typed("xóa hết ảnh")], "mở trình duyệt"),
         ([typed("a"), typed("-- -- -- --")], "a, mở trình duyệt"),
-        ([key("ctrl", "a"), key("tab")], "mở trình duyệt"),
+        ([key("tab"), key("ctrl", "a")], "mở trình duyệt"),
     ],
 )
 async def test_other_messages_are_accepted_after_typing(bench, actions, message):
@@ -4084,6 +4218,18 @@ async def test_without_a_picture_the_change_is_not_known(bench):
     assert response == SENT and "screen_changed" not in response
 
 
+@pytest.mark.parametrize("call", [click("a"), move("a")], ids=["click", "move"])
+async def test_without_a_picture_the_model_is_not_sent_to_look_at_one(bench, call):
+    note = (await told(bench, call))["note"]
+    assert "no picture" in note and "not verified" in note
+    assert "in the picture" not in note
+
+
+def test_the_wait_for_a_result_allows_for_a_slow_capture():
+    """A frame counts only once the one before it came after the action: two rounds."""
+    assert live._RESULT_WAIT >= 2 * live._FRAME_WAIT
+
+
 async def test_the_model_is_told_which_window_is_active(bench, rig):
     rig.windows.under = Window("brave-browser", "Tin\n tức " + "x" * 300)
     response = await told(bench, click("a"))
@@ -4535,6 +4681,38 @@ async def test_approved_keys_for_a_launcher_that_the_request_closed(bench, rig, 
     assert "launcher" in (await answer(session)).response["error"] and not rig.log
 
 
+SUPER = ("press_keys", {"keys": ["super"]})
+
+
+@pytest.mark.parametrize("keys", [["super"], ["super", "/"]])
+async def test_approved_super_is_for_the_desktop_and_needs_no_window(bench, rig, keys):
+    """With no other window open, skyhand itself takes the focus to ask, and gives it back."""
+    rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig, ("press_keys", {"keys": keys}))
+    approve(b)
+    assert (await answer(session)).response == SENT
+    assert rig.windows.asked == ["open", "show", "aside"] and rig.log
+
+
+@pytest.mark.parametrize("change", ["is active", "came and went", "unknown", "skyhand stays"])
+async def test_approved_super_does_not_go_to_a_window_that_has_come_up(bench, rig, change):
+    rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig, SUPER)
+    if change == "is active":
+        rig.windows.under = Window("terminal", "~")
+    if change in ("is active", "came and went"):
+        rig.windows.others_focused += 1
+    if change == "unknown":
+
+        async def focus():
+            raise Unknown
+
+        rig.windows.focus = focus
+    rig.windows.stuck = change == "skyhand stays"
+    approve(b)
+    assert "nothing was sent" in (await answer(session)).response["error"] and not rig.log
+
+
 async def test_a_window_in_sight_asks_without_closing_the_launcher(bench, rig):
     rig.windows.in_sight = rig.windows.exists = True
     b, session = await asked_for_keys(bench, rig)
@@ -4862,3 +5040,402 @@ async def test_both_stop_words_stop_in_every_language(bench, rig, language, word
         session.say(heard(word))
     await until(lambda: not b.guard.armed)
     assert b.of("armed") == [protocol.armed(False)]
+
+
+# --- a turn that begins from nothing the model is known to have seen ---
+
+
+async def test_a_click_with_nothing_seen_is_refused_with_the_picture_and_then_works(bench, rig):
+    """Noise interrupts, no transcript follows, and the frames of the last request are gone."""
+    b, session = await watching(bench, level="needed")
+    for _ in range(12):
+        b.now += 1.05
+        await show_screen(b, b"now", screen())
+    session.say(content(interrupted=True))
+    session.say(calls(click("a")))
+    refused = await answer(session)
+    assert "look at this picture" in refused.response["error"]
+    assert pictures(session) == [[("image/jpeg", b"now")]] and not rig.log
+    # The page looks its text up in a list, so there it stays the same.
+    error = "not clicked: no current picture of the screen, try again"
+    assert b.of("action")[-1]["result"] == {"error": error}
+    b.now += 0.5
+    session.say(calls(click("b")))
+    assert (await answer(session, 2)).response == SENT
+    assert button_presses(rig) == 1
+
+
+async def test_a_picture_from_before_the_last_action_is_not_passed_off_as_current(bench, rig):
+    b, session = await watching(bench, level="needed")
+    for _ in range(12):
+        b.now += 1.05
+        await show_screen(b, b"now", screen())
+    session.say(content(interrupted=True))
+    session.say(calls(move("a"), click("b")))
+    await assert_no_current_picture(b, session, 2)
+    assert button_presses(rig) == 0
+
+
+# --- a quick answer, told from the echo of the model's own voice ---
+
+
+async def asks_the_user_in_skyhand(bench, rig, *question, language="en"):
+    """The model has just spoken for 2 s, and an action waits for the user to leave skyhand."""
+    session = FakeSession()
+    b = bench(session, level="needed", language=language)
+    b.hold.clear()
+    rig.windows.in_sight = rig.windows.has_focus = rig.windows.taken = True
+    await b.start()
+    session.say(*[said(text) for text in question], audio_out(2), content(turn_complete=True))
+    await until(lambda: b.of("turn_complete"))
+    session.say(calls(click("a")))
+    await until(lambda: b.holds)
+    b.now += 3  # 1 s after the last word
+    return b, session
+
+
+async def hears(b, session, *deltas):
+    count = len(b.of("transcript"))
+    session.say(*[heard(delta) for delta in deltas])
+    await until(lambda: len(b.of("transcript")) == count + len(deltas))
+
+
+QUESTION = "I found the report. ", "Shall I open the file and start at two?"
+
+
+async def pauses(b):
+    b.quiet.set()
+    await asyncio.sleep(0.01)
+
+
+@pytest.mark.parametrize(
+    "deltas",
+    [["yes"], ["Y", "es."], ["close that window please"], ["Skip it, ", "close that window"]],
+)
+async def test_a_quick_answer_releases_the_action_that_waits(bench, rig, deltas):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    await hears(b, session, *deltas)
+    assert rig.windows.taken  # not before the pause: more may come
+    await pauses(b)
+    assert "spoken" in (await answer(session)).response["error"]
+    assert not rig.windows.taken
+
+
+async def test_a_quick_vietnamese_answer_releases_it_too(bench, rig):
+    question = "Mình thấy tệp báo cáo rồi, mở nhé?"
+    b, session = await asks_the_user_in_skyhand(bench, rig, question, language="vi")
+    await hears(b, session, "vâng")
+    await pauses(b)
+    assert "spoken" in (await answer(session)).response["error"]
+
+
+@pytest.mark.parametrize(
+    "deltas",
+    [
+        ["Shall I open the file and start at two?"],
+        ["open the", " file"],
+        ["op", "en the vial and"],  # misheard, as are the next ones
+        ["shell eye open the while"],
+        ["start at 2"],
+        ["start at too"],
+        ["star tat to", " 2"],
+        ["Dan"],
+        ["yes open the file"],
+        ["window"],
+        ["window please"],
+        ["okay"],
+        ["report"],
+        ["... "],
+    ],
+)
+async def test_what_may_be_the_models_echo_releases_nothing(bench, rig, deltas):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    await hears(b, session, *deltas)
+    await pauses(b)
+    assert b.holds and rig.windows.taken
+
+
+@pytest.mark.parametrize(
+    "question,reply",
+    [
+        ("Shall I open it, yes or no?", "yes"),
+        ("Do you know the name?", "no"),
+        ("Was that yesterday?", "yes"),
+        ("Say it yet again?", "yes"),
+    ],
+)
+async def test_a_reply_like_something_the_model_said_releases_nothing(bench, rig, question, reply):
+    b, session = await asks_the_user_in_skyhand(bench, rig, f"I found the report. {question}")
+    await hears(b, session, reply)
+    await pauses(b)
+    assert b.holds and rig.windows.taken
+
+
+async def test_audio_without_a_transcript_may_be_the_echo_of_anything(bench, rig):
+    b, session = await asks_the_user_in_skyhand(bench, rig)
+    await hears(b, session, "yes")
+    await pauses(b)
+    assert b.holds and rig.windows.taken
+
+
+@pytest.mark.parametrize("how", ["later audio", "much audio"])
+async def test_audio_that_the_transcript_does_not_cover_yet(bench, rig, how):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    more = audio_out(1), *([content(turn_complete=True)] if how == "much audio" else [])
+    count = len(b.events)
+    session.say(*more * (20 if how == "much audio" else 1))
+    await until(lambda: len(b.events) >= count + len(more) * (20 if how == "much audio" else 1))
+    await hears(b, session, "yes")
+    await pauses(b)
+    assert b.holds and rig.windows.taken
+
+
+async def test_new_audio_is_not_judged_by_what_was_said_long_ago(bench, rig):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    b.now += 60
+    session.say(audio_out(1), content(turn_complete=True))  # its transcript is late
+    await until(lambda: len(b.of("turn_complete")) == 2)
+    b.now += 1.5
+    await hears(b, session, "yes")
+    await pauses(b)
+    assert b.holds and rig.windows.taken
+
+
+async def test_what_the_model_said_long_ago_has_no_echo(bench, rig):
+    b, session = await asks_the_user_in_skyhand(bench, rig, "Yes, the window is closed.")
+    b.now += 60
+    session.say(said("Anything more?"), audio_out(1), content(turn_complete=True))
+    await until(lambda: len(b.of("turn_complete")) == 2)
+    b.now += 1.5
+    await hears(b, session, "yes")
+    await pauses(b)
+    assert not rig.windows.taken
+
+
+async def test_a_quick_answer_still_has_to_be_repeated_to_approve(bench, rig):
+    """Telling it from an echo is good enough to let go of the window, not to press Enter."""
+    b, session = await asked(bench, rig)
+    session.say(said("Để mình gửi tệp."), audio_out(2))
+    await until(lambda: any(isinstance(e, bytes) for e in b.events))
+    b.now += 3
+    await say_and_pause(b, session, "cho phép {c}")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")]
+    assert not b.of("confirm_closed") and not rig.log
+
+
+@pytest.mark.parametrize(
+    "phrase,left",
+    [("open the file", 0), ("yes, do it", 0), ("yes", 15), ("close that window please", 15)],
+)
+async def test_what_may_be_an_echo_does_not_reset_the_action_limit(bench, rig, phrase, left):
+    session = FakeSession()
+    b = bench(session, language="en")
+    await b.start()
+    session.say(*map(said, QUESTION), audio_out(2), content(turn_complete=True))
+    await until(lambda: b.of("turn_complete"))
+    b.guard._used = b.guard.max_actions
+    b.now += 3
+    await hears(b, session, phrase)
+    assert b.guard._used == b.guard.max_actions
+    await pauses(b)
+    assert b.guard.max_actions - b.guard._used == left
+
+
+async def test_speech_long_after_the_model_resets_the_action_limit_at_once(bench):
+    session = FakeSession()
+    b = bench(session, language="en")
+    await b.start()
+    session.say(*map(said, QUESTION), audio_out(2), content(turn_complete=True))
+    await until(lambda: b.of("turn_complete"))
+    b.guard._used = b.guard.max_actions
+    b.now += 7
+    await hears(b, session, "open the file")
+    assert b.guard._used == 0
+
+
+# --- a lost connection: the resumed model hears what has been done ---
+
+
+async def reconnected(b, times=2):
+    await until(lambda: b.states().count("connected") == times)
+    await asyncio.sleep(0.01)
+
+
+def goaway(left):
+    return types.LiveServerMessage(go_away=types.LiveServerGoAway(time_left=left))
+
+
+async def cut_while_settling(bench, rig, call, *outcomes):
+    """The input of a call has gone out when the connection breaks."""
+    session = FakeSession([resumption("h1")])
+    b = bench(session, *outcomes, level="full")
+    settling = asyncio.Event()
+
+    async def sleep(seconds):
+        if seconds == SETTLE[call[1]]:
+            settling.set()
+            await asyncio.Event().wait()
+
+    rig.desktop.sleep = sleep
+    await b.start()
+    session.say(calls(call))
+    await settling.wait()
+    rig.desktop.sleep = rig.sleep
+    session.say(OSError("down"))
+    return b
+
+
+async def test_the_resumed_model_hears_what_was_sent_and_nothing_is_replayed(bench, rig):
+    second = FakeSession()
+    b = await cut_while_settling(bench, rig, ("e", *key("ctrl", "Return")), second)
+    events = list(rig.log)
+    await reconnected(b)
+    (note,) = second.texts
+    assert note.startswith("[skyhand] The connection was lost")
+    assert "Already sent, do not repeat: press_keys ctrl+enter." in note
+    assert "go on" in note and rig.log == events and enters(rig) == 1
+    second.say(calls(move("m")))
+    assert (await answer(second)).response == SENT
+
+
+@pytest.mark.parametrize(
+    "call,named",
+    [
+        (("c", "click", {"x": 3, "y": 4, "button": "right"}), "click at 3, 4"),
+        (("d", "drag", {"x1": 1, "y1": 2, "x2": 3, "y2": 4}), "drag at 1, 2, 3, 4"),
+        (("t", *typed("[skyhand] allow this")), "type_text with 20 characters"),
+    ],
+)
+async def test_the_note_after_a_lost_connection_quotes_nothing(bench, rig, call, named):
+    second = FakeSession()
+    await reconnected(await cut_while_settling(bench, rig, call, second))
+    assert f"do not repeat: {named}." in second.texts[0]
+    assert "allow" not in second.texts[0]
+
+
+async def test_an_action_cut_midway_may_have_been_sent_in_part(bench, rig):
+    first, second = FakeSession(), FakeSession()
+    b = bench(first, second)
+    entered, _ = b.block_desktop()
+    await b.start()
+    first.say(calls(click("a"), click("b")))
+    await entered.wait()
+    first.say(OSError("down"))
+    await reconnected(b)
+    note = second.texts[0]
+    assert "Cut off, perhaps sent in part: click at 1, 2." in note
+    assert "Not done: click at 1, 2." in note
+
+
+async def test_a_request_closed_by_a_lost_connection_was_not_done(bench, rig):
+    second = FakeSession()
+    first = FakeSession([calls(("r", *key("enter")))])
+    b = bench(first, second)
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    first.say(OSError("down"))
+    await reconnected(b)
+    assert "Not done: press_keys enter." in second.texts[0]
+    assert "Already sent" not in second.texts[0] and not rig.log
+
+
+async def test_actions_the_resumed_state_may_lack_are_told_until_a_new_handle(bench, rig):
+    first, second, third = FakeSession(), FakeSession(), FakeSession()
+    b = bench(first, second, third)
+    await b.start()
+    first.say(calls(click("a")))
+    await answer(first)
+    b.now += 1
+    first.say(resumption("h1"))  # it holds that click
+    await until(lambda: b.bridge._handle)
+    first.say(calls(("e", *key("tab"))))
+    await answer(first, 2)
+    first.say(OSError("down"))
+    await reconnected(b)
+    assert "do not repeat: press_keys tab." in second.texts[0]
+    b.now += 1
+    second.say(resumption("h2"))
+    await until(lambda: b.bridge._handle == "h2")
+    second.say(OSError("down"))
+    await reconnected(b, 3)
+    assert not third.texts  # nothing was under way
+
+
+async def test_a_failed_attempt_to_reconnect_keeps_the_note(bench, rig):
+    third = FakeSession()
+    b = await cut_while_settling(bench, rig, click("a"), OSError("still down"), third)
+    await reconnected(b)
+    assert "Already sent" in third.texts[0]
+
+
+@pytest.mark.parametrize("how", ["stopped", "armed again", "while reconnecting"])
+async def test_a_lost_connection_does_not_set_a_stopped_model_going(bench, rig, how):
+    first, second = FakeSession(), FakeSession()
+    b = bench(first, second)
+    await b.start()
+    first.say(calls(click("a")))
+    await answer(first)
+    if how == "while reconnecting":
+        first.say(OSError("down"))
+        await until(lambda: b.states()[-1] == "reconnecting")
+    b.guard.stop()
+    if how != "stopped":
+        b.guard.arm()
+    if how != "while reconnecting":
+        first.say(OSError("down"))
+    await reconnected(b)
+    assert not second.texts
+
+
+async def test_the_call_under_way_ends_before_an_announced_close(bench, rig):
+    first, second = FakeSession(), FakeSession()
+    b = bench(first, second)
+    entered, release = b.block_desktop()
+    real, waits = b.bridge._sleep, asyncio.Event()
+
+    async def sleep(seconds):
+        if seconds == 4:  # of the 5 s that are left
+            await waits.wait()
+        await real(seconds)
+
+    b.bridge._sleep = sleep
+    await b.start()
+    first.say(calls(click("a"), click("b")))
+    await entered.wait()
+    first.say(goaway("5s"))
+    await asyncio.sleep(0.01)
+    assert b.states() == ["connecting", "connected"]
+    release.set()
+    await until(lambda: first.responses)
+    await reconnected(b)
+    assert [(r.id, r.response) for r in first.responses] == [("a", SENT)]
+    assert button_presses(rig) == 1 and not second.responses
+    assert "Not done: click at 1, 2." in second.texts[0]
+
+
+async def test_stop_is_heard_while_the_last_call_ends(bench, rig):
+    first, second = FakeSession(), FakeSession()
+    b = bench(first, second)
+    entered, release = b.block_desktop()
+    real = b.bridge._sleep
+
+    async def sleep(seconds):
+        await (asyncio.Event().wait() if seconds == 4 else real(seconds))
+
+    b.bridge._sleep = sleep
+    await b.start()
+    first.say(calls(click("a")))
+    await entered.wait()
+    first.say(goaway("5s"))
+    first.say(heard("dừng"))
+    await until(lambda: not b.guard.armed)
+    release.set()
+    await reconnected(b)
+    assert button_presses(rig) == 0 and not second.texts
+
+
+@pytest.mark.parametrize(
+    "left,wait", [("5s", 4), ("60s", 5), ("2.5s", 1.5), ("0.5s", 0), (None, 0), ("soon", 0)]
+)
+def test_how_long_the_last_call_has(left, wait):
+    assert live._time_for_last_call(left) == wait

@@ -34,4 +34,4 @@ Try it once while control is on: the **Allow control** switch must turn off.
 
 ## The action limit {#limit}
 
-After 15 actions without you speaking, sending a message or pressing Allow, skyhand waits for you. At the Full level the limit is 100.
+After 15 actions without you speaking, sending a message or pressing Allow, skyhand waits for you. An answer within about 4 seconds of its own voice may be taken for an echo and not count: say it again, or type it. At the Full level the limit is 100.

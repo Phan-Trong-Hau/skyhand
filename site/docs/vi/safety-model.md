@@ -47,6 +47,6 @@ Log có một dòng cho mỗi sự kiện, không có lời nói, chữ đã gõ
 - **Bạn duyệt cú bấm, không duyệt kết quả.** Space và Enter tác động lên thứ đang được chọn.
 - **Cú bấm không phải hỏi thì được kiểm tra ít hơn.** Ở mức Cần thiết, skyhand dừng lại một lần nếu chỗ sắp bấm bị thứ khác hẳn che, nhưng không nhận ra nút đã đổi chữ. Ở mức Toàn quyền, nó chỉ kiểm tra chỗ vừa bị cửa sổ của chính nó che.
 - **Mã duyệt nằm trên màn hình**, nên model biết nó. Mã chống nhầm lẫn, không chống được model phát câu duyệt qua loa.
-- **Giọng nói không được nhận diện.** Ai trong phòng cũng duyệt được. Tiếng vọng từ loa bị tính là lời bạn và đặt lại giới hạn thao tác.
+- **Giọng nói không được nhận diện.** Ai trong phòng cũng duyệt được. Lời có thể là tiếng vọng từ loa thì không đặt lại giới hạn thao tác, nhưng tiếng vọng tới muộn bất thường thì có thể.
 - **Chương trình khác chạy dưới tài khoản của bạn** nằm ngoài phạm vi, và cả lệnh mà bạn để model chạy trong terminal. Cả hai đều sửa được cài đặt.
 - **Số màn hình** do Chromium báo và, trên COSMIC, cả máy chủ. Trình duyệt không báo số này thì không được bảo vệ.

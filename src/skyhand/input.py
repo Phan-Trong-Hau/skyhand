@@ -79,6 +79,11 @@ def _key_names() -> dict[str, int]:
 
 
 KEY_NAMES = _key_names()
+MODIFIERS = {
+    getattr(ecodes, f"KEY_{side}{name}")
+    for side in ("LEFT", "RIGHT")
+    for name in ("CTRL", "SHIFT", "ALT", "META")
+}
 
 
 class Aborted(Exception):
@@ -181,7 +186,9 @@ class Desktop:
                 raise
 
     async def press(self, keys: list[str], abort=_never, check=_allow) -> None:
-        codes = [key_code(key) for key in keys]
+        # Modifiers first, in whatever order they are named: a key that went down before
+        # them would act on its own, and be another than the chord that was checked.
+        codes = sorted((key_code(key) for key in keys), key=lambda code: code not in MODIFIERS)
         async with self._action(abort):
             await self._chord(codes, abort, check)
 

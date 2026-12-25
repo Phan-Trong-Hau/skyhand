@@ -34,4 +34,4 @@ Hãy bấm thử một lần khi điều khiển đang bật: công tắc **Cho 
 
 ## Giới hạn số thao tác {#limit}
 
-Sau 15 thao tác mà bạn không nói, không nhắn và không bấm Cho phép, skyhand chờ bạn. Ở mức Toàn quyền, giới hạn là 100.
+Sau 15 thao tác mà bạn không nói, không nhắn và không bấm Cho phép, skyhand chờ bạn. Câu trả lời trong khoảng 4 giây sau tiếng của chính nó có thể bị coi là tiếng vọng và không được tính: hãy nói lại, hoặc gõ. Ở mức Toàn quyền, giới hạn là 100.

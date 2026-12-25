@@ -10,6 +10,8 @@ import unicodedata
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, suppress
+from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 from evdev import ecodes
 from google import genai
@@ -18,7 +20,7 @@ from google.genai import errors, types
 from . import protocol
 from .config import Settings
 from .frames import SIZE, Shot, changed, changed_at, covered_at
-from .input import KEY_NAMES, Desktop, key_code
+from .input import KEY_NAMES, MODIFIERS, Desktop, key_code
 from .language import DEFAULT_LANGUAGE, VOICES, Voice, words
 from .logging import event as log_event
 from .safety import LEVELS, Guard
@@ -92,7 +94,10 @@ _TOOL_NAMES = {tool["name"] for tool in DECLARATIONS}
 _MAX_AUDIO_CHUNKS = 25
 _MAX_QUEUED_CALLS = 8
 _FRAME_INTERVAL = 1.0
-_FRAME_WAIT = 0.5  # at most, for a frame that shows what an action did
+_FRAME_WAIT = 0.5  # at most, for a frame from after some moment
+# The same after an action, for the model. Two frames have to come: with 0.1 s to capture
+# one and 50 ms to send it, 0.5 s was too short four times out of five.
+_RESULT_WAIT = 1.2
 # How old the picture in a frame may be when the page grabs it: it captures at
 # 10 fps, and ages up to 106 ms were measured.
 _CAPTURE_LAG = 0.15
@@ -131,6 +136,11 @@ _SAME_POINT = 5  # per mille; 1 to 3 were seen
 _MAX_TITLE = 80
 _SENT = "The input was sent. Whether it worked is not known"
 _LOOK = f"{_SENT}: find the result in the picture before you say anything about it."
+_BLIND = (
+    f"{_SENT}: no picture of the screen came after it, so the result is not verified. Do not say "
+    "that it worked, and do not repeat it. If the next answer has no picture either, tell the "
+    "user that you cannot see the screen."
+)
 _NO_EFFECT = (
     f"{_SENT}, and nothing on the screen has changed: it probably had no effect. Do not say that "
     "it worked, and do not repeat it. Try another way, or tell the user what you see."
@@ -140,6 +150,11 @@ _CHANGED = {
     "error": "not clicked: the screen changed there since you last saw it; look at this picture"
 }
 _NO_FRAME = {"error": "not clicked: no current picture of the screen, try again"}
+# The same for the model, when there is one after all, but it had not been shown it.
+_NOT_SEEN = {
+    "error": "not clicked: you had not seen the screen as it is now; look at this picture, and "
+    "click again if that is still right"
+}
 _USER_THERE = {"error": str(UserIsThere())}
 _UNSEEN = {
     "error": "nothing was sent: the focus has moved to the window named here, and there is no "
@@ -152,6 +167,14 @@ _LEFT = (
     f"{_NOTE} The user has left skyhand's window. Look at the screen, and go on with what they "
     "last asked for, if that is not done."
 )
+_RESUMED = f"{_NOTE} The connection was lost and is back."
+_GO_ON = (
+    "Whether what was sent has worked is not known. Look at the screen, and go on with what the "
+    "user last asked for, if that is not done. If it is done, or you do not know what it was, do "
+    "nothing and wait for the user."
+)
+_MAX_TOLD = 10  # calls, the latest, in such a note
+_LAST_CALL = 5.0  # seconds at most for the call under way when the server says it will close
 _DENIED = {"error": "user did not approve"}
 _CONFIRM_TIMEOUT = 30
 _BUTTON_DELAY = 3  # for the user to click back into the target window
@@ -161,6 +184,11 @@ _MAX_WRONG_CODES = 2  # then only the button approves
 _PCM_BYTES_PER_SECOND = 48_000  # the model's audio: 24 kHz, 16 bit, mono
 _ECHO_MARGIN = 1.0
 _TRANSCRIPT_DELAY = 3.0  # speech is transcribed up to this long after it began
+_MAX_SAID = 2_000  # characters of what the model has said, to know its echo by
+_CLEAR_WORD = 3  # letters: a shorter word is too easily misheard to prove anything
+_CLEAR_WORDS = 3  # so many that the model did not say show that it is not its echo
+_ALIKE = 0.5  # this much of two words: one may be the other, misheard
+_SLOW_SPEECH = 6  # characters a second; with fewer, some of the transcript is still to come
 _GUARD_POLL = 0.05
 _ABNORMAL_CLOSURE = 1006  # how the SDK reports a dropped network connection
 # Keys that can submit or destroy. Compared as codes, so every spelling counts.
@@ -187,6 +215,8 @@ _PLAIN_CTRL_KEYS = {
 }
 _ALT_KEYS = {ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT}
 _CHARACTER_KEYS = {code for name, code in KEY_NAMES.items() if len(name) == 1}
+_TEXT_KEYS = _CHARACTER_KEYS | {ecodes.KEY_SPACE}
+_NAMES = {code: name for name, code in reversed(KEY_NAMES.items())}  # the first of each
 # What they type, on a US layout. The desktop's own may differ.
 _PLAIN = {code: name for name, code in KEY_NAMES.items() if len(name) == 1}
 _PLAIN[ecodes.KEY_SPACE] = " "
@@ -209,6 +239,7 @@ _EDITING_KEYS = {
     ecodes.KEY_PAGEDOWN,
     ecodes.KEY_TAB,  # it completes, or moves on to the next field
 }
+_ERASING_KEYS = {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}
 _ALT_TAB = {ecodes.KEY_LEFTALT, ecodes.KEY_TAB}
 _EDITING_WITH_CTRL = {ecodes.KEY_A, ecodes.KEY_V, ecodes.KEY_X, ecodes.KEY_Y, ecodes.KEY_Z}
 # These press the focused button, or open a menu that a plain letter then runs.
@@ -274,10 +305,22 @@ def _code(name: str) -> int | None:
         return None
 
 
+def _types(codes: set[int | None]) -> bool:
+    """Whether the keys put a character into a text. AltGr does so on many layouts."""
+    chord = _CTRL_KEYS | _META_KEYS | {ecodes.KEY_LEFTALT}
+    return bool(codes & _TEXT_KEYS) and not codes & chord
+
+
+def _is_tab(codes: set[int | None]) -> bool:
+    """Tab, which in a text replaces what is selected. With Ctrl or Alt it switches."""
+    return ecodes.KEY_TAB in codes and not codes & (_CTRL_KEYS | _META_KEYS | _ALT_KEYS)
+
+
 def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = False) -> bool:
     """Whether the call needs the user's approval. Refused calls do not.
 
-    all_selected: the model has pressed ctrl+a, so backspace may delete everything.
+    all_selected: the model has pressed ctrl+a, so backspace may delete everything, and
+    whatever is typed may replace it.
     """
     if guard.level == "full":
         return False
@@ -287,6 +330,8 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
         return checked(name, args) is not None and (asks_all or args.get("button") == "middle")
     if name == "type_text":
         text = args.get("text")
+        if all_selected and checked(name, args) is not None:
+            return True
         # Any control character but tab: a terminal acts on a pasted newline,
         # and on others as it would on the matching ctrl chord.
         return isinstance(text, str) and any(
@@ -311,6 +356,8 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
     if codes & (_SUBMIT_KEYS | _META_KEYS | _FUNCTION_KEYS):
         return True
     if all_selected and ecodes.KEY_BACKSPACE in codes:
+        return True
+    if all_selected and (_types(codes) or _is_tab(codes)):
         return True
     if codes & _SHIFT_KEYS and ecodes.KEY_INSERT in codes:
         return True
@@ -342,6 +389,16 @@ def _is_same(again: types.FunctionCall, call: types.FunctionCall) -> bool:
         abs(new[key] - value) <= _SAME_POINT if key[0] in "xy" else new[key] == value
         for key, value in old.items()
     )
+
+
+@dataclass
+class _Past:
+    """A call that a resumed model may not remember."""
+
+    outcome: str  # "sent", "cut" or "undone"
+    call: str  # as _described
+    generation: int  # the guard's
+    at: float
 
 
 class _GoAway(Exception):
@@ -376,9 +433,14 @@ class _Link:
         # the same, its re-issue under a new id, or None once withdrawn.
         self.running: tuple[types.FunctionCall, asyncio.Task] | None = None
         self.awaited: types.FunctionCall | None = None
+        self.generation = 0  # the guard's when that arrived
         self.unapproved = False  # the running call may not be dispatched yet
         self.unanswered = False  # and the user has not said or clicked anything
+        self.began = False  # the running call may have sent some input
         self.acted = False  # the running call's input has all been sent
+        self.idle = asyncio.Event()  # no call is running, and the last one is answered
+        self.going = asyncio.Event()  # the server will close the connection
+        self.last_call = 0.0  # seconds that a running call has from then on
         self.tasks: set[asyncio.Task] = set()
 
     def spawn(self, coroutine) -> asyncio.Task:
@@ -467,6 +529,7 @@ class LiveBridge:
         self._closed = False
         self._handle: str | None = None
         self._failures = 0
+        self._past: list[_Past] = []  # since the state that _handle stands for
         self._received = False  # by the current connection
         # The open confirmation request: call id, how it was approved ("voice"
         # or "button", None for a refusal) and the code to say.
@@ -474,6 +537,10 @@ class LiveBridge:
         self._countdown: asyncio.Event | None = None  # after the button; set to refuse
         self._code = ""  # of the latest request, so the next one differs
         self._model_text = ""  # the end of what the model has said
+        # What the model has said that may still echo, when that last came, how many seconds
+        # of audio go with it, and whether any of those came after it.
+        self._said, self._said_at = "", float("-inf")
+        self._said_seconds, self._said_all = 0.0, False
         self._model_said_yes = False  # an approval phrase, since the latest request
         # The last unasked click refused as covered, the guard's generation, and until
         # when the same click goes ahead.
@@ -491,7 +558,10 @@ class LiveBridge:
         self._unsent: list[str] = []  # typed by the model since its last Enter
         self._before: list[str] = []  # and before that: Enter may have gone elsewhere
         self._edited = False  # by other keys too: then neither may be what is really there
-        self._all_selected = False  # by its ctrl+a, and not yet replaced or deleted
+        # The windows where it has pressed ctrl+a and not yet replaced or deleted that; None
+        # stands for one not known. And where its latest keys went.
+        self._selected_in: set[object | None] = set()
+        self._keys_went_to: object | None = None
         self._message_at = float("-inf")  # when the user last typed a message
         # When the user's latest input ended, or a note of ours: not later than that.
         self._asked_at = float("-inf")
@@ -716,8 +786,14 @@ class LiveBridge:
             try:
                 self._link = link
                 self._tell_level()  # changed while connecting
-                core = [link.spawn(self._send_media(link)), link.spawn(self._run_calls(link))]
+                core = [
+                    link.spawn(self._send_media(link)),
+                    link.spawn(self._run_calls(link)),
+                    link.spawn(self._leave(link)),
+                ]
                 await self._emit(protocol.status("connected"))
+                if self._past:
+                    link.spawn(self._tell_resumed(link))
                 core.insert(0, link.spawn(self._receive(link)))
                 # None of them should end; if one does, the connection is no use.
                 done, _ = await asyncio.wait(core, return_when=asyncio.FIRST_COMPLETED)
@@ -727,6 +803,41 @@ class LiveBridge:
                 raise RuntimeError("live task ended")
             finally:
                 await self._drop(link)
+
+    async def _leave(self, link: _Link) -> None:
+        """Once the server says that it will close, let the call under way end, and go first."""
+        await link.going.wait()
+        if link.last_call and not link.idle.is_set():
+            await _first_of(link.idle.wait(), self._sleep(link.last_call))
+        raise _GoAway
+
+    def _remember(self, outcome: str, call: types.FunctionCall, generation: int) -> None:
+        if checked(call.name, call.args) is not None:
+            self._past.append(_Past(outcome, _described(call), generation, self._clock()))
+
+    async def _tell_resumed(self, link: _Link) -> None:
+        """Say what has been done already: the resumed state may be older than that.
+
+        Not after STOP, not even if control is back on: it would set the model going again.
+        """
+        await self._see_result(link)  # it goes on by what it sees
+        generation = self._guard.generation
+        past = [call for call in self._past if call.generation == generation][-_MAX_TOLD:]
+        if not past or not self._still_allowed(generation):
+            return
+        parts = [
+            f"{title}: {', '.join(calls)}."
+            for outcome, title in (
+                ("sent", "Already sent, do not repeat"),
+                ("cut", "Cut off, perhaps sent in part"),
+                ("undone", "Not done"),
+            )
+            if (calls := [call.call for call in past if call.outcome == outcome])
+        ]
+        # It is free to do these now, so next time they may be no longer true.
+        self._past = [call for call in self._past if call.outcome != "undone"]
+        self._asked_at = self._clock()
+        await self._send_text(link, " ".join([_RESUMED, *parts, _GO_ON]))
 
     async def _receive(self, link: _Link) -> None:
         while True:
@@ -743,7 +854,7 @@ class LiveBridge:
         self._link = None
         self._utterance, self._stops_seen = "", 0
         self._phrase = self._model_text = ""
-        running = link.running
+        running, awaited, waiting = link.running, link.awaited, list(link.calls)
         link.calls.clear()
         if running and not running[1].cancelling():
             running[1].cancel()
@@ -760,6 +871,15 @@ class LiveBridge:
                 result = child.result()
             else:  # cut during the settle, the action has still happened
                 result = {"ok": True} if link.acted else link.cancelled_result()
+            if "ok" in result:
+                self._remember("sent", call, link.generation)
+            elif child.cancelled() and link.began:
+                self._remember("cut", call, link.generation)
+            elif child.cancelled() and awaited:
+                self._remember("undone", call, link.generation)
+        for queued, generation, _ in waiting:
+            self._remember("undone", queued, generation)
+        if running:
             await self._emit_action(call, result)
 
     async def _send_media(self, link: _Link) -> None:
@@ -791,6 +911,8 @@ class LiveBridge:
         update = message.session_resumption_update
         if update and update.resumable and update.new_handle:
             self._handle = update.new_handle
+            known = self._clock() - _REACTION
+            self._past = [call for call in self._past if call.at > known]
         if content := message.server_content:
             await self._handle_content(link, content)
         if cancellation := message.tool_call_cancellation:
@@ -803,7 +925,8 @@ class LiveBridge:
         if tool_call := message.tool_call:
             self._queue_calls(link, tool_call.function_calls or [])
         if message.go_away:
-            raise _GoAway
+            link.last_call = _time_for_last_call(message.go_away.time_left)
+            link.going.set()
 
     async def _handle_content(self, link: _Link, content: types.LiveServerContent) -> None:
         heard = content.input_transcription
@@ -835,16 +958,26 @@ class LiveBridge:
             await self._watch_model_speech(said.text)
             await self._emit(protocol.transcript("model", said.text))
         if content.turn_complete:
+            self._said_all = bool(self._said)
             link.in_turn = False
             self._end_utterance()
             await self._emit(protocol.turn_complete())
 
     def _track_playback(self, pcm: bytes) -> None:
+        self._forget_said()
+        self._said_seconds += len(pcm) / _PCM_BYTES_PER_SECOND
+        self._said_all = False
         # Audio arrives faster than it plays, so chunks queue up after each other.
         start = max(self._playing_until, self._clock())
         self._playing_until = start + len(pcm) / _PCM_BYTES_PER_SECOND
         if self._clock() < self._yes_at + _ECHO_MARGIN:  # audio may follow its transcript
             self._yes_until = self._playing_until
+
+    def _forget_said(self) -> None:
+        """Before the model says more: what it said earlier can no longer be heard."""
+        silent_from = max(self._playing_until, self._said_at) + _ECHO_MARGIN
+        if self._clock() >= silent_from + _TRANSCRIPT_DELAY:
+            self._said, self._said_seconds, self._said_all = "", 0.0, False
 
     def _speech_began(self) -> None:
         """Note a cancellation or interruption: it comes soon after speech starts."""
@@ -869,6 +1002,9 @@ class LiveBridge:
 
     async def _watch_model_speech(self, delta: str) -> None:
         """Note an approval phrase the model completes: the microphone may hear it."""
+        self._forget_said()
+        self._said, self._said_at = (self._said + delta)[-_MAX_SAID:], self._clock()
+        self._said_all = True
         before = self._model_text
         text = before + delta
         self._model_text = text[-_MAX_PHRASE:]
@@ -900,6 +1036,9 @@ class LiveBridge:
 
     async def _end_phrase(self, link: _Link) -> None:
         await self._sleep(_PHRASE_GAP)
+        if self._phrase_echo and self._is_surely_the_user():
+            self._guard.user_spoke()
+            self.hand_over()
         phrase, self._phrase = self._phrase, ""
         # Only speech begun after the request can answer it.
         answers = self._phrase_answers
@@ -928,8 +1067,17 @@ class LiveBridge:
         elif link.awaited is None and not self._phrase_echo and re.search(r"\w", phrase):
             answers.set_result(None)  # the user and the model have both moved on
 
+    def _is_surely_the_user(self) -> bool:
+        """Whether a finished phrase, by its time perhaps an echo, cannot be one by its words.
+
+        Whatever is in doubt is an echo. Even so this approves nothing.
+        """
+        if self._clock() < self._message_at + _TRANSCRIPT_DELAY:
+            return False
+        covered = self._said_all and len(self._said) >= _SLOW_SPEECH * self._said_seconds
+        return covered and _differs(self._phrase, self._said, self._voice)
+
     async def _heard(self, link: _Link, delta: str) -> None:
-        self._guard.user_spoke()
         self._asked_at = self._clock() - _SILENCE_MS / 1000  # it is transcribed after that
         self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
@@ -946,6 +1094,7 @@ class LiveBridge:
             stops = _count_stops(utterance)
         self._utterance, self._stops_seen = utterance, stops
         if not self._phrase_echo and re.search(r"\w", delta):
+            self._guard.user_spoke()
             self.hand_over()
         await self._emit(protocol.transcript("user", delta))
         if disarmed:
@@ -979,17 +1128,20 @@ class LiveBridge:
 
     async def _run_calls(self, link: _Link) -> None:
         while True:
-            while not link.calls:
+            link.idle.set()
+            while not link.calls or link.going.is_set():
                 link.calls_ready.clear()
                 await link.calls_ready.wait()
+            link.idle.clear()
             call, generation, seen = link.calls.popleft()
             if generation != self._guard.generation:  # stopped while it waited
                 await self._emit_action(call, _STOPPED)
                 await self._respond(link, [(call, _STOPPED)])
                 continue
-            risky = _is_risky(call.name, call.args, self._guard, self._all_selected)
+            risky = _is_risky(call.name, call.args, self._guard, bool(self._selected_in))
             link.unapproved = link.unanswered = risky
-            link.acted = False
+            link.began = link.acted = False
+            link.generation = generation
             started = self._clock()
             child = asyncio.create_task(self._perform(link, call, generation, seen))
             link.running, link.awaited = (call, child), call
@@ -1005,6 +1157,8 @@ class LiveBridge:
                 picture = await self._see_result(link)
             elif result is _CHANGED:
                 picture = self._newest
+            elif result is _NO_FRAME:  # with it, the model's next click has something to go by
+                picture = self._current(_MAX_FRAME_AGE if risky else _STALLED)
             elif result is _MOVED or result is _ELSEWHERE:
                 await self._sheet_gone()
                 picture = await self._see_result(link)
@@ -1014,9 +1168,13 @@ class LiveBridge:
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
             awaited, link.running, link.awaited = link.awaited, None, None
+            if "ok" in result:
+                self._remember("sent", call, generation)
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
                 told = (_UNSEEN if result is _MOVED and not picture else result) | _name(window)
+                if result is _NO_FRAME and picture:
+                    told = _NOT_SEEN
                 if "ok" in result:
                     told = self._report(call, picture) | _name(window)
                 used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
@@ -1033,7 +1191,7 @@ class LiveBridge:
 
     def _report(self, call: types.FunctionCall, picture: Shot | None) -> dict:
         """What the model is told of input that was sent: "ok" it would take for success."""
-        told = {"sent": True, "verified": False, "note": _LOOK}
+        told = {"sent": True, "verified": False, "note": _LOOK if picture else _BLIND}
         before = self._at_start
         if before and before.after < self._clear_from:
             before = None  # it may show skyhand's own window, so any going would be a change
@@ -1047,8 +1205,18 @@ class LiveBridge:
         link.frame = None  # taken too early
         link.fresh = sent = asyncio.get_running_loop().create_future()
         link.after = self._clock() + _CAPTURE_LAG
-        await _first_of(sent, self._sleep(_FRAME_WAIT))  # which cancels it if late
+        await _first_of(sent, self._sleep(_RESULT_WAIT))  # which cancels it if late
         return None if sent.cancelled() else sent.result()
+
+    def _current(self, max_age: float) -> Shot | None:
+        """The newest frame, if it shows the screen as it is since the last action."""
+        newest = self._newest
+        if newest is None or newest.overview is None:
+            return None
+        if self._clock() - self._frame_arrived > max_age:
+            return None
+        since = max(self._acted_at + _CAPTURE_LAG, self._clear_from)
+        return newest if newest.after >= since else None
 
     def _still_allowed(self, generation: int) -> bool:
         return self._guard.armed and self._guard.generation == generation
@@ -1179,6 +1347,7 @@ class LiveBridge:
             shown = self._newest
             target = await self._desktop.windows.focus() if aims_keys else None
             focused = self._desktop.windows.times_focused
+            others = self._desktop.windows.others_focused
             approval = await self._ask(call, generation, in_place)
             link.unanswered = False
             if not approval:
@@ -1203,7 +1372,7 @@ class LiveBridge:
             if refused.is_set():
                 return _DENIED
             if aims_keys:
-                check = functools.partial(self._still_active, target, focused)
+                check = functools.partial(self._still_active, call, target, focused, others)
             await self._announce()
             # STOP may have come since the answer. No await before dispatch.
             if not self._still_allowed(generation):
@@ -1220,8 +1389,10 @@ class LiveBridge:
             return refusal
         if refusal := self._refuse_blind_click(call, asked, seen, shown):
             return refusal
-        acted = functools.partial(setattr, link, "acted", True)
-        starting = functools.partial(self._action_starts, call)
+        acted = functools.partial(self._input_sent, link, call)
+        starting = functools.partial(self._action_starts, link, call)
+        if call.name in _KEY_TOOLS:
+            check = functools.partial(self._before_keys, call, check)
         typing = self._note_typing()
         try:
             return await dispatch(
@@ -1236,15 +1407,25 @@ class LiveBridge:
                 self._acting, self._acted_at = False, self._clock()
                 self._desktop.windows.acting(False)
 
-    async def _still_active(self, target: object | None, focused: int) -> None:
+    async def _still_active(
+        self, call: types.FunctionCall, target: object | None, focused: int, others: object
+    ) -> None:
         """Raise unless the window is active that was so when the user was asked.
 
-        If none was, as with a launcher open, skyhand must not have been active since.
+        If none was, none may have been since. Nor may skyhand, which closes an open launcher,
+        but for a chord with Super: that is the desktop's own, whatever has the focus.
         """
         windows = self._desktop.windows
         now = await windows.focus()
-        if now is not target or (target is None and windows.times_focused != focused):
+        if now is not target:
             raise Elsewhere
+        if target is None:
+            for_desktop = call.name == "press_keys" and (
+                {_code(key) for key in call.args["keys"]} & _META_KEYS
+            )
+            asked_over = windows.times_focused != focused and not for_desktop
+            if asked_over or windows.others_focused != others:
+                raise Elsewhere
 
     async def _wait_for_user(
         self, link: _Link, call: types.FunctionCall, generation: int
@@ -1358,12 +1539,12 @@ class LiveBridge:
         while self._newest_after < time:
             await asyncio.sleep(_GUARD_POLL)
 
-    def _action_starts(self, call: types.FunctionCall) -> None:
+    def _action_starts(self, link: _Link, call: types.FunctionCall) -> None:
         """Called before any input: even if cut short, text may be on the clipboard."""
+        link.began = True
         self._acting = True
         self._desktop.windows.acting(True, presses=call.name in _PRESSING_TOOLS)
         self._at_start = self._newest
-        self._note_selection(call)
         if piece := _typed_by(call.name, call.args):
             self._typed.append(piece)
             self._just_typed.append((self._clock(), piece))
@@ -1386,28 +1567,40 @@ class LiveBridge:
 
     def _note_typing(self) -> tuple:
         """What _action_starts is about to change, for _forget_typing."""
-        shown = list(self._unsent), list(self._before), self._edited, self._all_selected
+        shown = list(self._unsent), list(self._before), self._edited
         return shown, tuple(self._typed), tuple(self._just_typed)
 
     def _forget_typing(self, before: tuple, copied: bool) -> None:
         """Undo _action_starts for keys that were not sent."""
         shown, typed, just_typed = before
-        self._unsent, self._before, self._edited, self._all_selected = shown
+        self._unsent, self._before, self._edited = shown
         if copied:  # the model can still paste it into the page, with the mouse
             return
         self._typed = deque(typed)
         self._just_typed = deque(just_typed, maxlen=self._just_typed.maxlen)
 
-    def _note_selection(self, call: types.FunctionCall) -> None:
-        # A click may keep the selection (a toolbar button), so it changes nothing.
-        if call.name == "type_text":
-            self._all_selected = False
-        elif call.name == "press_keys":
+    async def _before_keys(
+        self, call: types.FunctionCall, check: Callable[[], Awaitable[None]] | None
+    ) -> None:
+        """Called right before keys go down, or text goes to the clipboard. May raise NotSent."""
+        if check:
+            await check()
+        self._keys_went_to = self._desktop.windows.front
+        if call.name == "press_keys":
             codes = {_code(key) for key in call.args["keys"]}
             if codes & _CTRL_KEYS and ecodes.KEY_A in codes:
-                self._all_selected = True
-            elif codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}:
-                self._all_selected = False
+                self._selected_in.add(self._keys_went_to)
+
+    def _input_sent(self, link: _Link, call: types.FunctionCall) -> None:
+        """Called once all input of a call has gone out."""
+        link.acted = True
+        if call.name not in _KEY_TOOLS or self._keys_went_to is None:
+            return  # a click may keep a selection, as one on a toolbar does
+        if call.name == "press_keys":
+            codes = {_code(key) for key in call.args["keys"]}
+            if codes & _CTRL_KEYS or not (codes & _ERASING_KEYS or _types(codes)):
+                return
+        self._selected_in.discard(self._keys_went_to)
 
     async def _unless_stopped(self, awaitable, generation: int) -> None:
         """Wait for it, but no longer than control stays allowed."""
@@ -1521,6 +1714,24 @@ class LiveBridge:
             log.warning("text not sent: %s", type(exc).__name__)
 
 
+def _time_for_last_call(left: str | None) -> float:
+    """Of the seconds until the server closes the connection, as "5s"; none if not clear."""
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)s", left or "")
+    return max(0.0, min(_LAST_CALL, float(match[1]) - 1)) if match else 0.0
+
+
+def _described(call: types.FunctionCall) -> str:
+    """A call that passed checked(), without any text of the model's."""
+    args = checked(call.name, call.args)
+    if call.name == "type_text":
+        return f"type_text with {len(args['text'])} characters"
+    if call.name == "press_keys":
+        codes = sorted(map(_code, args["keys"]), key=lambda code: code not in MODIFIERS)
+        return f"press_keys {'+'.join(_NAMES.get(code, '?') for code in codes)}"
+    numbers = [str(value) for key, value in args.items() if key not in ("button", "count")]
+    return f"{call.name} at {', '.join(numbers)}"
+
+
 async def _first_of(*awaitables) -> None:
     """Wait for whichever ends first and cancel the rest."""
     tasks = [asyncio.ensure_future(a) for a in awaitables]
@@ -1618,6 +1829,34 @@ def _equals_run(message: str, typed: list[str]) -> bool:
         said == "".join(pieces[start:end])
         for start in range(len(pieces))
         for end in range(start + 1, len(pieces) + 1)
+    )
+
+
+def _differs(phrase: str, said: str, voice: Voice) -> bool:
+    """Whether a phrase cannot be an echo of what the model said, even if misheard.
+
+    It takes a bare yes or no unlike any word of the model's, or several clear words that are
+    mostly new. Numbers prove nothing, as "two" may come back as "2", "to" or "too".
+    """
+    spoken, source = words(phrase), words(said)
+    if not source:
+        return False
+    if len(spoken) == 1 and spoken[0] in voice.replies:
+        return not _was_said(spoken[0], source)
+    new = [
+        word
+        for word in spoken
+        if len(word) >= _CLEAR_WORD
+        and not voice.may_be_number(word)
+        and not _was_said(word, source)
+    ]
+    return len(new) >= _CLEAR_WORDS and len(new) * 2 > len(spoken)
+
+
+def _was_said(word: str, source: list[str]) -> bool:
+    """Whether the word, or one that sounds like it, is among those, or runs across them."""
+    return word in "".join(source) or any(
+        SequenceMatcher(None, word, other).ratio() >= _ALIKE for other in source
     )
 
 

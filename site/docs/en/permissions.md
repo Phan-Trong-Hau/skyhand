@@ -24,7 +24,7 @@ The program's code decides this, not the AI. At **When needed** and **Ask for ev
 
 - Enter, Delete, and pasting with Shift+Insert;
 - F1 to F12, alone or in a shortcut;
-- Backspace after skyhand has selected everything with Ctrl+A;
+- Backspace, Tab, or typing anything, after skyhand has selected everything with Ctrl+A, until it has typed or deleted in that same window (where the active window is not known, until the session ends);
 - every shortcut with Super;
 - shortcuts with Ctrl, except Ctrl with one of A, C, F, L, T, Y, Z or Tab, and Ctrl+Shift+Tab;
 - middle clicks, and typing text that contains a line break or another control character except tab.
@@ -33,4 +33,4 @@ At **Ask for everything** also every other click, every drag, the Space and menu
 
 Blocked at every level: SysRq, the power and sleep keys, Alt+PrintScreen, and Ctrl+Alt with Delete, Backspace or F1 to F12.
 
-Everything else runs without a question, such as letters and arrows pressed alone, Alt+Tab, scrolling and typing a single line.
+Everything else runs without a question, such as letters and arrows pressed alone, Alt+Tab, scrolling and typing a single line, unless everything was just selected.
