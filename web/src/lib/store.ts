@@ -1,3 +1,4 @@
+import { text } from "./language";
 import type { Level } from "./level";
 import type { ConnectionStatus, ServerEvent, ToolResult, Who } from "./protocol";
 
@@ -117,11 +118,6 @@ export type LocalEvent =
   | { type: "sending"; text: string }
   | { type: "not_sent"; reason: string };
 
-const REFUSED = {
-  busy: "Chưa gửi: skyhand đang thao tác hoặc đang kết nối lại. Đợi vài giây rồi gửi lại.",
-  echo: "Chưa gửi: tin này trùng với chữ skyhand vừa gõ. Hãy nói câu đó hoặc viết khác đi.",
-};
-
 const MAX_LINES = 200;
 const MAX_ACTIONS = 50;
 
@@ -194,7 +190,7 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return {
         ...state,
         typed: settle(typed, "refused"),
-        refusal: { text: REFUSED[ev.reason] },
+        refusal: { text: text().session[ev.reason === "busy" ? "textBusy" : "textEcho"] },
       };
     case "ended":
       return {

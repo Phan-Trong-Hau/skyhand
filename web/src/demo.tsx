@@ -1,16 +1,23 @@
 /**
  * Dev builds only: the window fed with made-up events, for work on its looks.
  * `?demo` plays a session after Start; `?demo=<scene>` opens on one still scene.
- * The history button reads made-up sessions; `&history=empty` or `=error` for the rest.
+ * `&lang=vi` shows it in Vietnamese. The history button reads made-up sessions; `&history=empty` or `=error` for the rest.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Window } from "./App";
+import { DEMO_TEXTS } from "./demo-text";
+import { language, LANGUAGES, setLanguage, text as words } from "./lib/language";
 import type { Level } from "./lib/level";
 import { messageText, type ServerEvent, type Who } from "./lib/protocol";
 import { type AppState, initialState, type LocalEvent, reduce } from "./lib/store";
 import type { Session } from "./lib/useSkyhand";
 
 type Event = ServerEvent | LocalEvent;
+
+const wanted = new URLSearchParams(location.search).get("lang");
+setLanguage(LANGUAGES.find(({ id }) => id === wanted)?.id ?? "en");
+const own = DEMO_TEXTS[language()];
+const app = words(); // what the page itself would say in these scenes
 
 const say = (who: Who, text: string): Event[] => [
   { type: "transcript", who, text },
@@ -32,20 +39,20 @@ const mail = await new Promise<Blob | null>((done) => {
   };
   box("#f3f4f7", 0, 0, 1536, 864);
   box("#dfe5ee", 0, 0, 260, 864);
-  ["Hộp thư đến", "Đã gửi", "Thư nháp", "Lưu trữ", "Thùng rác"].forEach((name, i) =>
+  own.folders.forEach((name, i) =>
     write(name, 60, 120 + i * 122),
   );
-  ["Hoá đơn tháng 12", "Lịch họp tuần sau", "Ảnh chuyến đi Đà Lạt"].forEach((name, i) => {
+  own.mails.forEach((name, i) => {
     box("#fff", 290, 190 + i * 74, 420, 62);
     write(name, 310, 228 + i * 74);
   });
   box("#fff", 740, 60, 760, 700);
-  write("Gửi: Lan", 780, 120, "#222", "bold 24px sans-serif");
-  write("Chào Lan, mình gửi bạn hoá đơn tháng 12.", 780, 180);
+  write(own.to, 780, 120, "#222", "bold 24px sans-serif");
+  write(own.body, 780, 180);
   box("#1a66d6", 950, 585, 140, 54);
-  write("Gửi", 1003, 619, "#fff", "bold 20px sans-serif");
+  write(own.send, 1003, 619, "#fff", "bold 20px sans-serif");
   box("#e4e7ec", 1110, 585, 140, 54);
-  write("Huỷ", 1163, 619);
+  write(own.cancel, 1163, 619);
   write("×", 1500, 26, "#222", "26px sans-serif");
   canvas.toBlob(done, "image/jpeg", 0.8);
 });
@@ -69,21 +76,21 @@ const LIVE: Event[] = [
   { type: "level", level: "needed" },
   { type: "starting" },
   { type: "status", state: "connected", detail: "" },
-  ...say("user", "Chào skyhand, bạn thấy màn hình của mình không?"),
-  ...say("model", "Mình thấy rồi. Bạn đang mở trình duyệt và một cửa sổ Terminal."),
+  ...say("user", own.hello),
+  ...say("model", own.see),
 ];
 const ARMED: Event[] = [
   ...LIVE,
   { type: "armed", value: true },
-  ...say("user", "Mở trình soạn thảo và gõ xin chào giúp mình."),
-  ...say("model", "Được, mình mở trình soạn thảo."),
+  ...say("user", own.task),
+  ...say("model", own.onIt),
   act("move", { x: 512, y: 978 }),
   act("click", { x: 512, y: 978 }),
   act("click", { x: 430, y: 402, count: 2 }),
-  act("type_text", { text: "Xin chào! Hôm nay mình cùng viết ghi chú nhé." }),
+  act("type_text", { text: own.note }),
   act("scroll", { x: 500, y: 500, dy: 3 }),
   act("press_keys", { keys: ["ctrl", "alt", "delete"] }, "blocked key combination"),
-  ...say("model", "Xong rồi, mình đã gõ lời chào vào ghi chú mới."),
+  ...say("model", own.done),
 ];
 const press = (name: string, args: Record<string, unknown>): Event => ({
   type: "confirm_request",
@@ -112,52 +119,46 @@ const SCENES = {
     {
       ...press("press_keys", { keys: ["space"] }),
       picture: undefined,
-      typed: ["thời tiết"],
-      typed_before: ["xin chào"],
+      typed: [own.search],
+      typed_before: [own.before],
       typed_edited: true,
     } as Event,
   ],
   full: [{ type: "level", level: "full" }, ...ARMED.slice(1)],
-  notlevel: [...ARMED, { type: "level_problem", problem: "Chưa đổi được mức quyền: skyhand vừa thao tác. Đợi vài giây rồi thử lại." }],
+  notlevel: [...ARMED, { type: "level_problem", problem: app.levels.refused }],
   idleserved: [{ type: "level", level: "needed" }, { type: "served", on: true }],
   watching: [...LIVE, { type: "screen", watching: true, many: false }],
   watchingarmed: [...ARMED, { type: "screen", watching: true, many: false }],
   sharing: [...ARMED, { type: "sharing", on: true }, { type: "ended", detail: "" }],
   repeat: [...ARMED, ask(true, "git status\n", "again"), { type: "confirm_voice", id: "again", state: "repeat" }],
   reconnecting: [...ARMED, { type: "status", state: "reconnecting", detail: "" }],
-  long: [...ARMED, ask(true, `echo xong${"\n".repeat(60)}rm -rf ~\n`)],
+  long: [...ARMED, ask(true, `echo ${own.echo}${"\n".repeat(60)}rm -rf ~\n`)],
   limit: [...ARMED, act("click", { x: 88, y: 41 }, LIMIT)],
-  ended: [...ARMED, { type: "ended", detail: "Đã ngừng chia sẻ màn hình." }],
+  ended: [...ARMED, { type: "ended", detail: app.session.sharingEnded }],
   error: [
     ...ARMED,
     { type: "status", state: "error", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
     { type: "ended", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
   ],
   typing: [...LIVE, { type: "mic", on: false }, { type: "speaker", on: false }],
-  refused: [...ARMED, { type: "sending", text: "Lưu tệp" }, { type: "text_refused", reason: "busy" }],
+  refused: [...ARMED, { type: "sending", text: own.file }, { type: "text_refused", reason: "busy" }],
   unsaved: [...LIVE, { type: "warning", code: "history" }],
-  nomic: [...LIVE, { type: "mic", on: false, problem: "Bạn chưa cho phép dùng micro. Bạn vẫn có thể gõ tin nhắn." }],
+  nomic: [...LIVE, { type: "mic", on: false, problem: app.session.micDenied }],
   toasts: [
     ...ARMED,
-    { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." },
+    { type: "warning", warning: app.session.noFrames },
     { type: "warning", code: "history" },
-    { type: "mic", on: false, problem: "Không tìm thấy micro. Bạn vẫn có thể gõ tin nhắn." },
+    { type: "mic", on: false, problem: app.session.micMissing },
     { type: "text_refused", reason: "echo" },
   ],
   buttononly: [...ARMED, { type: "mic", on: false }, ask()],
-  warning: [...LIVE, { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." }],
+  warning: [...LIVE, { type: "warning", warning: app.session.noFrames }],
 } satisfies Record<string, Event[]>;
 
 /** Stands in for the history API, which a dev build has no server for. */
 function fakeHistory(mode: string | null) {
   const hour = (day: number, h: number) => new Date(2026, 11, day, h, 12).getTime() / 1000;
-  const titles = [
-    "Mở trình soạn thảo và gõ xin chào giúp mình",
-    "Tìm công thức nấu phở bò",
-    "",
-    "Sắp xếp lại các tệp trong thư mục Ảnh du lịch theo ngày chụp giúp mình nhé",
-    "Đổi cỡ chữ của cửa sổ Terminal",
-  ];
+  const { titles } = own;
   let sessions = mode === "empty" ? [] : titles.map((title, i) => ({
     id: titles.length - i,
     started_at: hour(23 - i, 20 - i),
@@ -166,19 +167,24 @@ function fakeHistory(mode: string | null) {
     count: 8 - i,
   }));
   const entries = [
-    ["user", { text: "Mở trình soạn thảo và gõ xin chào giúp mình." }],
+    ["user", { text: own.task }],
     ["control", { on: true, by: "switch" }],
     ["action", { name: "click", args: { x: 512, y: 978 }, result: { ok: true } }],
-    ["action", { name: "type_text", args: { text: "Xin chào! Hôm nay mình cùng viết ghi chú nhé." }, result: { ok: true } }],
+    ["action", { name: "type_text", args: { text: own.note }, result: { ok: true } }],
     ["confirm", { name: "press_keys", args: { keys: ["ctrl", "s"] }, allowed: true }],
     ["action", { name: "press_keys", args: { keys: ["ctrl", "s"] }, result: { ok: true } }],
     ["confirm", { name: "press_keys", args: { keys: ["delete"] }, allowed: false }],
-    ["model", { text: "Mình đã gõ lời chào và lưu ghi chú." }],
+    ["model", { text: own.saved }],
   ].map(([kind, data], i) => ({ at: hour(23, 20) + i, kind, data }));
   let hasKey = false;
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const path = String(input);
+    if (path === "/api/language") {
+      return init?.method === "POST"
+        ? new Response(init.body as string)
+        : Response.json({ language: language() });
+    }
     if (path === "/api/key") {
       if (init?.method === "PUT") hasKey = true;
       return Response.json({ set: hasKey, locked: false });
@@ -237,12 +243,12 @@ class DemoSession {
     this.later(3600, { type: "action", id, name, args, result: { ok: true } });
   };
 
-  /** A message with "bận" in it is refused. */
+  /** A message with `own.busy` in it is refused. */
   sendText = (draft: string) => {
     const text = messageText(draft);
     if (!text) return false;
     this.apply({ type: "sending", text });
-    const answer: Event[] = text.includes("bận")
+    const answer: Event[] = text.includes(own.busy)
       ? [{ type: "text_refused", reason: "busy" }]
       : [
           { type: "turn_complete" },

@@ -1,5 +1,7 @@
+import clsx from "clsx";
 import { KeyRound } from "lucide-react";
 import { type FormEvent, type RefObject, useEffect, useState } from "react";
+import { changeLanguage, type Language, LANGUAGES, useLanguage, useText } from "../lib/language";
 import { type KeyState, readKeyState, writeKey } from "../lib/key";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
@@ -39,18 +41,18 @@ function Title({ children }: { children: string }) {
 }
 
 function Needed({ proceed, close, sheet }: ContentProps) {
+  const t = useText();
   useEffect(() => sheet.current?.focus({ preventScroll: true }), [sheet]);
   return (
     <>
-      <Title>Cần khoá API Gemini</Title>
+      <Title>{t.key.needed}</Title>
       <p id="settings-text" className="mt-4 text-pretty text-[14px] text-ink-2">
-        skyhand dùng Gemini của Google để nghe và xem màn hình, nên cần một khoá API của bạn. Bạn chỉ phải
-        thêm một lần.
+        {t.key.neededText}
       </p>
       <div className="mt-4 grid shrink-0 grid-cols-2 gap-2.5">
-        <Button onClick={close}>Để sau</Button>
+        <Button onClick={close}>{t.key.later}</Button>
         <Button variant="primary" onClick={proceed} className="px-3">
-          Mở Cài đặt
+          {t.key.openSettings}
         </Button>
       </div>
     </>
@@ -62,6 +64,7 @@ function Needed({ proceed, close, sheet }: ContentProps) {
  * the field is not even there then: it goes, with what was typed, as soon as one begins.
  */
 function Settings({ close, saved, sheet }: ContentProps) {
+  const t = useText();
   const [state, setState] = useState<KeyState | null>(null);
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
@@ -97,13 +100,15 @@ function Settings({ close, saved, sheet }: ContentProps) {
   const editable = state !== null && !state.locked;
   return (
     <form onSubmit={(event) => void save(event)} className="contents">
-      <Title>Cài đặt</Title>
+      <Title>{t.settings}</Title>
+      <Languages locked={state?.locked ?? false} changed={() => setResult(null)} />
       <div id="settings-text" className="mt-4 shrink-0 text-pretty text-[13px] text-ink-2">
-        <p className="text-[15px] font-semibold text-ink">Khoá API Gemini</p>
-        <p role="status">{!state ? "Đang hỏi máy chủ…" : state.set ? "Đã có khoá." : "Chưa có khoá."}</p>
+        <p className="text-[15px] font-semibold text-ink">{t.key.title}</p>
+        <p role="status">{!state ? t.key.asking : state.set ? t.key.set : t.key.unset}</p>
         <p className="mt-2">
-          Tạo khoá tại <span className="select-text font-medium text-ink">aistudio.google.com/apikey</span>. Khoá chỉ được
-          lưu trên máy này và không hiện lại ở đây.
+          {t.key.where[0]}
+          <span className="select-text font-medium text-ink">aistudio.google.com/apikey</span>
+          {t.key.where[1]}
         </p>
       </div>
       {editable && (
@@ -114,18 +119,18 @@ function Settings({ close, saved, sheet }: ContentProps) {
             setKey(event.target.value);
             setResult(null);
           }}
-          aria-label={state.set ? "Khoá API mới" : "Khoá API"}
+          aria-label={state.set ? t.key.labelNew : t.key.label}
           aria-describedby="settings-problem"
           aria-invalid={Boolean(result?.problem)}
           autoComplete="off"
           spellCheck={false}
-          placeholder={state.set ? "Dán khoá mới để thay" : "Dán khoá vào đây"}
+          placeholder={state.set ? t.key.pasteNew : t.key.paste}
           className="mt-3 h-11 w-full shrink-0 select-text rounded-[14px] bg-well px-3.5 text-[14px] text-ink shadow-[inset_0_0_0_.5px_var(--hairline)] outline-none placeholder:text-ink-2 focus-visible:outline-3 focus-visible:outline-accent/70"
         />
       )}
       {state?.locked && (
         <p className="mt-3 shrink-0 rounded-2xl bg-amber-soft px-4 py-3 text-pretty text-[13px] text-amber-ink">
-          Không đổi khoá được khi đang có phiên, để skyhand không tự đổi. Hãy bấm Kết thúc rồi đợi vài giây.
+          {t.key.locked}
         </p>
       )}
       <p id="settings-problem" role="alert" className="mt-2 shrink-0 px-1 text-[13px] text-stop-ink">
@@ -133,15 +138,64 @@ function Settings({ close, saved, sheet }: ContentProps) {
       </p>
       {result && !result.problem && (
         <p role="status" className="shrink-0 px-1 text-[13px] text-ink">
-          Đã lưu. Phiên sau sẽ dùng khoá này.
+          {t.key.saved}
         </p>
       )}
       <div className="mt-3 grid shrink-0 grid-cols-2 gap-2.5">
-        <Button onClick={close}>Đóng</Button>
+        <Button onClick={close}>{t.key.close}</Button>
         <Button type="submit" variant="primary" disabled={!editable || saving || !key.trim()} className="px-3">
-          {state?.set ? "Thay khoá" : "Lưu khoá"}
+          {state?.set ? t.key.replace : t.key.save}
         </Button>
       </div>
     </form>
+  );
+}
+
+/** The server takes no other language during a session: it is also the one it hears approval in. */
+function Languages({ locked, changed }: { locked: boolean; changed: () => void }) {
+  const t = useText().language;
+  const current = useLanguage();
+  const [problem, setProblem] = useState<string | null>(null);
+  const change = async (wanted: Language) => {
+    const problem = await changeLanguage(wanted);
+    setProblem(problem);
+    if (!problem) changed(); // what the sheet said was in the old one
+  };
+  return (
+    <div className="mb-1 mt-4 shrink-0 text-[13px] text-ink-2">
+      <p id="settings-language" className="text-[15px] font-semibold text-ink">
+        {t.title}
+      </p>
+      <div
+        role="radiogroup"
+        aria-labelledby="settings-language"
+        aria-describedby="settings-language-note"
+        className="mt-1.5 grid grid-cols-2 gap-1.5"
+      >
+        {LANGUAGES.map(({ id, name }) => (
+          <label
+            key={id}
+            lang={id}
+            className={clsx(
+              "flex h-11 cursor-pointer items-center gap-2.5 rounded-[14px] px-3.5 text-[14px] font-medium text-ink has-disabled:cursor-default has-disabled:text-ink-2 has-focus-visible:outline-3 has-focus-visible:outline-accent",
+              id === current ? "bg-well" : "not-has-disabled:hover:bg-well",
+            )}
+          >
+            <input
+              type="radio"
+              name="language"
+              checked={id === current}
+              disabled={locked}
+              onChange={() => void change(id)}
+              className="size-4 shrink-0 accent-accent outline-none"
+            />
+            {name}
+          </label>
+        ))}
+      </div>
+      <p id="settings-language-note" role="status" className={clsx("px-1", problem && "text-stop-ink")}>
+        {locked ? t.locked : problem}
+      </p>
+    </div>
   );
 }

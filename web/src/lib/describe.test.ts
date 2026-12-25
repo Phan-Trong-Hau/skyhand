@@ -2,15 +2,15 @@ import { expect, test } from "vitest";
 import { actionLabel, coordinates, errorHint, errorText } from "./describe";
 
 test.each([
-  ["move", { x: 1, y: 2 }, "Di chuột"],
-  ["click", { x: 1, y: 2 }, "Bấm chuột"],
-  ["click", { x: 1, y: 2, count: 2 }, "Bấm đúp"],
-  ["click", { x: 1, y: 2, button: "right" }, "Bấm chuột phải"],
-  ["click", { x: 1, y: 2, button: "middle", count: 2 }, "Bấm đúp chuột giữa"],
-  ["scroll", { dy: -3 }, "Cuộn lên"],
-  ["scroll", { dy: 3 }, "Cuộn xuống"],
-  ["type_text", {}, "Gõ chữ"],
-  ["press_keys", {}, "Nhấn phím"],
+  ["move", { x: 1, y: 2 }, "Move the mouse"],
+  ["click", { x: 1, y: 2 }, "Click"],
+  ["click", { x: 1, y: 2, count: 2 }, "Double-click"],
+  ["click", { x: 1, y: 2, button: "right" }, "Right-click"],
+  ["click", { x: 1, y: 2, button: "middle", count: 2 }, "Double middle-click"],
+  ["scroll", { dy: -3 }, "Scroll up"],
+  ["scroll", { dy: 3 }, "Scroll down"],
+  ["type_text", {}, "Type text"],
+  ["press_keys", {}, "Press keys"],
   ["constructor", {}, "constructor"],
 ])("%s %j is %s", (name, args, label) => {
   expect(actionLabel(name, args)).toBe(label);
@@ -25,10 +25,10 @@ test("coordinates, only when they are numbers", () => {
 
 test("a refused key says where to change it, in the app and from source", () => {
   const hint = errorHint("ClientError 1007 API key");
-  expect(hint).toContain("Cài đặt");
+  expect(hint).toContain("Settings");
 });
 
 test("known errors are translated and unknown ones kept", () => {
-  expect(errorText("control is off")).toBe("Điều khiển đang tắt");
+  expect(errorText("control is off")).toBe("Control is off");
   expect(errorText("toString")).toBe("toString");
 });

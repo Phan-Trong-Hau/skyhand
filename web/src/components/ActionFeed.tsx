@@ -14,6 +14,7 @@ import * as m from "motion/react-m";
 import { memo } from "react";
 import { actionLabel, asText, coordinates, errorText } from "../lib/describe";
 import { useStickToBottom } from "../lib/hooks";
+import { useText } from "../lib/language";
 import type { Action } from "../lib/store";
 import { VisibleText } from "./VisibleText";
 
@@ -27,6 +28,7 @@ const ICONS = new Map([
 ]);
 
 export function ActionFeed({ actions }: { actions: Action[] }) {
+  const t = useText();
   const { ref, onScroll } = useStickToBottom<HTMLDivElement>(actions);
   return (
     <div
@@ -34,15 +36,15 @@ export function ActionFeed({ actions }: { actions: Action[] }) {
       onScroll={onScroll}
       tabIndex={0}
       role="group"
-      aria-label="Danh sách thao tác"
+      aria-label={t.feed.label}
       className="scroller flex flex-1 flex-col px-2 py-2"
     >
       {actions.length === 0 ? (
         <p className="m-auto max-w-[200px] text-center text-[13px] text-ink-2">
-          Chưa có thao tác nào. Mỗi lần dùng chuột hay phím sẽ được ghi ở đây.
+          {t.feed.empty}
         </p>
       ) : (
-        <ul aria-label="Hoạt động">
+        <ul aria-label={t.activity}>
           {actions.map((action) => (
             <ActionItem key={`${action.id} ${action.at}`} action={action} />
           ))}
@@ -59,6 +61,7 @@ interface ItemProps {
 }
 
 export const ActionItem = memo(function ActionItem({ action, full }: ItemProps) {
+  const t = useText();
   const { name, args, result, at } = action;
   const Icon = ICONS.get(name) ?? CircleHelp;
   const failed = "error" in result;
@@ -102,13 +105,13 @@ export const ActionItem = memo(function ActionItem({ action, full }: ItemProps) 
         )}
       </span>
       <span className="flex h-5 shrink-0 items-center gap-1.5 text-[11px] tabular-nums text-ink-2">
-        {new Date(at).toLocaleTimeString("vi", { hour12: false })}
+        {new Date(at).toLocaleTimeString(t.locale, { hourCycle: "h23" })}
         {failed ? (
-          <X className="size-3.5 text-stop-ink" strokeWidth={2.5} aria-label="Thất bại" />
+          <X className="size-3.5 text-stop-ink" strokeWidth={2.5} aria-label={t.feed.failed} />
         ) : (
           <Check className="size-3.5 text-ok-ink" strokeWidth={2.5} aria-hidden />
         )}
-        {!failed && <span className="sr-only">Thành công</span>}
+        {!failed && <span className="sr-only">{t.feed.done}</span>}
       </span>
     </m.li>
   );

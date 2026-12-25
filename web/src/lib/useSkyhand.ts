@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { loadLanguage } from "./language";
 import { SkyhandClient } from "./session";
 import { takeToken } from "./token";
 
@@ -10,6 +11,7 @@ export function useSkyhand() {
     // A new link pasted into this tab only changes the hash.
     const load = () => {
       if (!takeToken()) return;
+      void loadLanguage();
       void client.loadLevel();
       void client.loadServed();
       void client.loadKey();

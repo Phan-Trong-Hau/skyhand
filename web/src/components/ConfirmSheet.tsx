@@ -3,6 +3,7 @@ import { ArrowDown, Hand, Mic, MicOff } from "lucide-react";
 import * as m from "motion/react-m";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { actionLabel, targets } from "../lib/describe";
+import { useText } from "../lib/language";
 import type { Confirm } from "../lib/store";
 import { TargetPicture } from "./TargetPicture";
 import { Button } from "./ui/button";
@@ -54,6 +55,7 @@ function Request({
   answer,
   sheet,
 }: RequestProps) {
+  const t = useText();
   const [awake, setAwake] = useState(false);
   useEffect(() => {
     sheet.current?.focus({ preventScroll: true });
@@ -74,7 +76,7 @@ function Request({
         </span>
         <div className="min-w-0">
           <h2 id="confirm-title" className="title-2 font-semibold text-ink">
-            {decision === "countdown" ? "Đã cho phép" : "Cho phép thao tác này?"}
+            {decision === "countdown" ? t.confirm.allowed : t.confirm.title}
           </h2>
           <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">
             {label !== name && `${label} · `}
@@ -94,7 +96,7 @@ function Request({
           ref={box}
           id="confirm-args"
           role="group"
-          aria-label="Tham số"
+          aria-label={t.confirm.arguments}
           tabIndex={0}
           onScroll={onScroll}
           className="min-h-0 select-text overflow-y-auto rounded-2xl bg-well px-4 py-3 text-[13px] focus-visible:-outline-offset-3"
@@ -105,7 +107,7 @@ function Request({
                 <dt className="flex justify-between gap-3 text-[12px] text-ink-2 [overflow-wrap:anywhere]">
                   <VisibleText text={key} />
                   {typeof value === "string" && (
-                    <span className="shrink-0">{value.length} ký tự</span>
+                    <span className="shrink-0">{t.confirm.characters(value.length)}</span>
                   )}
                 </dt>
                 {/* break-spaces: a run of spaces takes its full room, like any text. */}
@@ -114,21 +116,16 @@ function Request({
                 </dd>
               </div>
             ))}
-            {typed && <Typed title="Chữ skyhand đã gõ từ lần Enter trước" pieces={typed} />}
+            {typed && <Typed title={t.confirm.typed} pieces={typed} />}
             {typedBefore && (
-              <Typed
-                title="Đã gõ trước lần Enter đó, có thể vẫn chưa gửi ở cửa sổ khác"
-                pieces={typedBefore}
-              />
+              <Typed title={t.confirm.typedBefore} pieces={typedBefore} />
             )}
             {typedEdited && (typed || typedBefore || name === "press_keys") && (
               <div className="w-full py-1 text-[12px] font-medium text-amber-ink">
-                {typed || typedBefore
-                  ? "Chữ trên có thể không đúng hẳn: skyhand còn nhấn phím sửa hoặc di chuyển con trỏ."
-                  : "Ô đang nhập có thể có chữ không hiện ở đây: skyhand đã nhấn phím sửa hoặc di chuyển con trỏ."}
+                {typed || typedBefore ? t.confirm.typedEdited : t.confirm.typedUnseen}
               </div>
             )}
-            {Object.keys(args).length === 0 && <div className="text-ink-2">Không có tham số.</div>}
+            {Object.keys(args).length === 0 && <div className="text-ink-2">{t.confirm.noArguments}</div>}
           </dl>
         </div>
         {more && (
@@ -141,7 +138,7 @@ function Request({
             className="press absolute inset-x-0 bottom-2 mx-auto flex h-8 w-fit items-center gap-1.5 rounded-full bg-amber px-3.5 text-[13px] font-semibold text-amber-on shadow-control"
           >
             <ArrowDown className="size-3.5" strokeWidth={2.5} aria-hidden />
-            Còn nữa, cuộn xuống
+            {t.confirm.more}
           </button>
         )}
       </div>
@@ -154,7 +151,7 @@ function Request({
             mic={mic}
             voice={voice && mic}
             repeat={repeat}
-            phrase={ready ? `cho phép ${code}` : null}
+            phrase={ready ? t.confirm.phrase(code) : null}
             missing={look === "failed"}
           />
         )}
@@ -162,21 +159,18 @@ function Request({
 
       {decision === "countdown" ? (
         <Button onClick={() => answer(id, false)} className="mt-3 shrink-0">
-          Huỷ và tắt điều khiển
+          {t.confirm.cancel}
         </Button>
       ) : (
         <>
           <div className="mt-4 grid shrink-0 grid-cols-2 gap-2.5">
-            <Button onClick={() => answer(id, false)}>Từ chối</Button>
+            <Button onClick={() => answer(id, false)}>{t.confirm.deny}</Button>
             <Button variant="primary" disabled={!awake || !ready} onClick={() => answer(id, true)}>
-              Cho phép
+              {t.confirm.allow}
             </Button>
           </div>
           <p className="mt-3 shrink-0 text-balance text-center text-[12px] text-ink-2">
-            {points
-              ? `Bấm nút thì có ${DELAY_S} giây để đưa cửa sổ cần bấm ra trước, nếu nó đang bị che.`
-              : `Bấm nút thì có ${DELAY_S} giây để quay lại cửa sổ cần thao tác.`}{" "}
-            Sau 30 giây không trả lời là từ chối.
+            {points ? t.confirm.delayClick(DELAY_S) : t.confirm.delayKeys(DELAY_S)} {t.confirm.timeout}
           </p>
         </>
       )}
@@ -217,13 +211,8 @@ interface HowToAnswerProps {
 }
 
 function HowToAnswer({ mic, voice, repeat, phrase, missing }: HowToAnswerProps) {
-  if (missing) {
-    return (
-      <p className="px-1 text-[13px] text-ink-2">
-        Chưa thấy chỗ sắp bấm thì không duyệt được. Hãy từ chối rồi bảo skyhand làm lại.
-      </p>
-    );
-  }
+  const t = useText();
+  if (missing) return <p className="px-1 text-[13px] text-ink-2">{t.confirm.unseen}</p>;
   const Icon = voice ? Mic : MicOff;
   return (
     <p className="flex items-center gap-3 px-1 text-[13px] text-ink-2">
@@ -231,14 +220,14 @@ function HowToAnswer({ mic, voice, repeat, phrase, missing }: HowToAnswerProps) 
       {voice ? (
         <span>
           <strong className="block text-[17px] font-semibold tracking-[-.01em] text-ink">
-            {phrase ? `Nói “${phrase}”` : "Xem hết để hiện câu nói"}
+            {phrase ? t.confirm.say(phrase) : t.confirm.readFirst}
           </strong>
-          {repeat
-            ? "Chưa nhận câu vừa rồi vì skyhand đang nói. Đợi skyhand nói xong rồi nói lại, hoặc bấm nút."
-            : "Nói xong thì im lặng một chút. Nói “không” để từ chối."}
+          {repeat ? t.confirm.repeat : t.confirm.quiet}
         </span>
+      ) : mic ? (
+        t.confirm.voiceOff
       ) : (
-        `${mic ? "Không duyệt bằng giọng nói được nữa" : "Micro đang tắt"}. Chỉ nút bên dưới mới cho phép được.`
+        t.confirm.micOff
       )}
     </p>
   );
@@ -261,7 +250,8 @@ function Typed({ title, pieces }: { title: string; pieces: string[] }) {
 }
 
 function Value({ value }: { value: unknown }) {
-  if (value === "") return <span className="text-ink-2">(trống)</span>;
+  const t = useText();
+  if (value === "") return <span className="text-ink-2">{t.confirm.empty}</span>;
   if (typeof value === "string") return <VisibleText text={value} />;
   if (Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string")) {
     return (
@@ -281,6 +271,7 @@ function Value({ value }: { value: unknown }) {
 }
 
 function Countdown({ click }: { click: boolean }) {
+  const t = useText();
   const [left, setLeft] = useState(DELAY_S);
   useEffect(() => {
     const timer = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
@@ -299,13 +290,9 @@ function Countdown({ click }: { click: boolean }) {
       </m.span>
       <p className="text-pretty text-[13px]">
         <strong className="block text-[15px] font-semibold">
-          {click ? "Để lộ chỗ sắp bấm" : "Bấm vào cửa sổ cần thao tác"}
+          {click ? t.confirm.uncover : t.confirm.clickWindow}
         </strong>
-        {left === 0
-          ? "Đang thực hiện…"
-          : click
-            ? "Nếu bị che, hãy đưa cửa sổ đó ra trước. Không bị che thì cứ để yên. Bảng này sẽ tự ẩn trước khi bấm. Chỗ đó khác trong hình thì skyhand không bấm."
-            : "Phím sẽ được gửi tới cửa sổ đang chọn khi đếm xong."}
+        {left === 0 ? t.confirm.running : click ? t.confirm.uncoverText : t.confirm.keysText}
       </p>
     </div>
   );

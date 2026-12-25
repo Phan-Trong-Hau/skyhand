@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { ImageOff } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { useText } from "../lib/language";
 
 type Point = [number, number]; // 0-1000 across the screen
 type Look = "wait" | "shown" | "failed";
@@ -19,6 +20,7 @@ interface Props {
 
 /** The places about to be pressed, cut out of the picture of the screen. */
 export function TargetPicture({ picture, points, look, onLook }: Props) {
+  const t = useText();
   const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
   // The sheet keeps one request for its whole life, so this runs once.
   useEffect(() => {
@@ -51,19 +53,19 @@ export function TargetPicture({ picture, points, look, onLook }: Props) {
         className="mt-4 flex shrink-0 items-center gap-2.5 rounded-2xl bg-stop-soft px-4 py-3 text-[13px] font-medium text-stop-ink"
       >
         <ImageOff className="size-[18px] shrink-0" aria-hidden />
-        Không có hình chỗ sắp bấm.
+        {t.target.missing}
       </p>
     );
   }
   return (
     <div id="confirm-target" className="mt-4 flex shrink-0 gap-2.5">
       {points.map(([x, y], i) => {
-        const place = points.length === 1 ? "chỗ sắp bấm" : i === 0 ? "chỗ bắt đầu kéo" : "chỗ thả";
+        const place = points.length === 1 ? "click" : i === 0 ? "from" : "to";
         return (
           <figure key={i} className="min-w-0 flex-1">
             <div
               role="img"
-              aria-label={`Hình màn hình quanh ${place}, đánh dấu tại ${x}, ${y}`}
+              aria-label={t.target.label(place, x, y)}
               className="relative overflow-hidden rounded-2xl bg-well shadow-[inset_0_0_0_.5px_var(--hairline)]"
             >
               <canvas
@@ -90,7 +92,7 @@ export function TargetPicture({ picture, points, look, onLook }: Props) {
             </div>
             {points.length > 1 && (
               <figcaption className="mt-1 text-center text-[12px] text-ink-2">
-                {i === 0 ? "Kéo từ đây" : "Thả ở đây"}
+                {i === 0 ? t.target.from : t.target.to}
               </figcaption>
             )}
           </figure>
