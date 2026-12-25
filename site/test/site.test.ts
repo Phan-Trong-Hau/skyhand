@@ -2,12 +2,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COPY, type Lang } from "../src/copy";
-import { at, paths, REACHING, REACHING_TALL } from "../src/hand";
+import { at, type Hand, paths } from "../src/hand";
 import { REPO, renderPage } from "../src/page";
 
 const repo = join(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(join(repo, path), "utf8");
-const langs: Lang[] = ["vi", "en"];
+const langs: Lang[] = ["en", "vi"];
 
 const all = (html: string, pattern: RegExp) => [...html.matchAll(pattern)].map((match) => match[1]!);
 
@@ -23,7 +23,7 @@ describe.each(langs)("the %s page", (lang) => {
 
   it("names its language and links to the other one", () => {
     expect(html).toContain(`<html lang="${lang}">`);
-    expect(html).toContain(lang === "vi" ? 'href="./en/"' : 'href="../"');
+    expect(html).toContain(lang === "en" ? 'href="./vi/"' : 'href="../"');
     expect(all(html, /<a href="[^"]*" lang="(\w+)"[^>]*aria-current="page"/g)).toEqual([lang]);
   });
 
@@ -61,7 +61,11 @@ describe.each(langs)("the %s page", (lang) => {
   });
 
   it("describes every screenshot", () => {
-    for (const tag of html.match(/<img\b[^>]*webp[^>]*>/g)!) {
+    const pictures = html.match(/<img\b[^>]*webp[^>]*>/g)!;
+    const decoration = pictures.filter((tag) => /img\/(hero|card)-/.test(tag));
+    for (const tag of decoration) expect(tag).toContain('alt=""');
+    expect(decoration).toHaveLength(4);
+    for (const tag of pictures.filter((tag) => !decoration.includes(tag))) {
       expect(tag).toMatch(/alt="[^"]{30,}"/);
       expect(tag).toMatch(/width="\d+" height="\d+"/);
     }
@@ -117,9 +121,9 @@ describe.each(langs)("the %s page", (lang) => {
   it("gives each command box and copy button its own name", () => {
     const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
     const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);
-    expect(buttons).toHaveLength(4);
+    expect(buttons).toHaveLength(8); // with the demo's three tasks and its STOP
     expect(boxes).toHaveLength(4);
-    expect(new Set(buttons).size).toBe(4);
+    expect(new Set(buttons).size).toBe(8);
     expect(new Set(boxes).size).toBe(4);
     expect(html).toContain('id="copied" role="status"');
   });
@@ -129,6 +133,12 @@ describe.each(langs)("the %s page", (lang) => {
     expect(html).toContain(COPY[lang].install.soon);
     expect(html).not.toMatch(/releases\/(download|latest)/);
   });
+});
+
+it("is in English by default, and in Vietnamese under /vi/", () => {
+  const config = read("site/vite.config.ts");
+  expect(config).toContain('["/index.html", "en"], ["/vi/index.html", "vi"]');
+  expect(read("web/src/playground/main.tsx")).toContain('get("lang") === "vi" ? "vi" : "en"');
 });
 
 it("says the same things in both languages", () => {
@@ -146,16 +156,18 @@ it("has no colours of its own", () => {
   const css = read("site/src/style.css");
   expect(css).toContain('@import "../../docs/design/tokens.css";');
   expect(css.replace(/mask-image:.*/g, "")).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-  const tokens = read("docs/design/tokens.css");
-  const rgb = (name: string) => {
-    const hex = new RegExp(`--${name}: #(\\w{6});`).exec(tokens)![1]!;
-    return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(",");
-  };
-  expect(read("site/src/main.ts")).toContain(`["${rgb("paper")}", "${rgb("sumi")}"]`);
+  for (const file of ["main.ts", "motion.ts", "demo.ts", "gl/painter.ts", "gl/hero.ts", "gl/cards.ts"]) {
+    expect(read(`site/src/${file}`), file).not.toMatch(/#[0-9a-f]{6}\b|rgba?\(\d/i);
+  }
 });
 
 describe("the hand", () => {
-  it.each([["wide", REACHING], ["tall", REACHING_TALL]] as const)("%s: each stream's lines meet at the tip", (_, hand) => {
+  const hand: Hand = {
+    spread: 0.05,
+    fingers: [0.7, 0.3, 0.38, 0.49, 0.62].map((y) => [[-0.05, 1.02], [0.34, 0.74], [0.62, 1.04], [0.8, y]] as const),
+  };
+
+  it("has streams whose lines meet at the tip", () => {
     for (const finger of hand.fingers.keys()) {
       const middle = at(hand, finger, 0, 0.5);
       const edge = at(hand, finger, 1, 0.5);
@@ -166,7 +178,7 @@ describe("the hand", () => {
   });
 
   it("becomes one path for each finger", () => {
-    const drawn = paths(REACHING, 5, 800, 600);
+    const drawn = paths(hand, 5, 800, 600);
     expect(drawn).toHaveLength(5);
     for (const d of drawn) {
       expect(d.match(/M/g)).toHaveLength(5);

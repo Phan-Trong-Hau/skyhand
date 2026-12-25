@@ -1,0 +1,9 @@
+@import "../../web/src/index.css";
+@source "../../web/src";
+
+/* In a page that scrolls, a finger or wheel at the end of a list goes on to the page. */
+@layer utilities {
+  .scroller {
+    overscroll-behavior: auto;
+  }
+}
