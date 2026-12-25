@@ -1,4 +1,4 @@
-/** The Python server as a child process. Errors are Vietnamese and meant for the user. */
+/** The Python server as a child process. Errors are meant for the user, in their language. */
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readlinkSync } from "node:fs";
@@ -6,6 +6,7 @@ import { request } from "node:http";
 import { createServer } from "node:net";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
+import { type Language, TEXT, type Text } from "./text";
 
 export const PORT = 8765; // fixed in the server's settings
 const HOST = "127.0.0.1";
@@ -19,6 +20,8 @@ export interface SidecarOptions {
   cwd: string; // its .env is read from here
   env?: Record<string, string | undefined>;
   port?: number;
+  /** Asked again for each error, as the user may change it. English if left out. */
+  language?: () => Language;
   /** Kept out of the log and of errors, like the token. */
   secrets?: () => string[];
   /** Ends a start in progress. */
@@ -97,27 +100,19 @@ function ownsPort(leader: number, port: number): boolean {
   });
 }
 
-const busy = (port: number) =>
-  `Cổng ${port} đang được dùng, có thể bởi một skyhand khác. ` +
-  "Hãy tắt nó (dịch vụ nền: systemctl --user stop skyhand) rồi thử lại.";
-
-function describeExit(port: number, stderr: string[], code: number | null, signal: string | null): string {
-  const text = stderr.join("\n");
-  if (/address already in use/i.test(text)) return busy(port);
-  if (text.includes("/dev/uinput")) {
-    return (
-      "skyhand chưa được phép điều khiển chuột và bàn phím (/dev/uinput). " +
-      "Hãy cài luật udev theo README rồi khởi động lại máy."
-    );
-  }
+function describeExit(text: Text, port: number, stderr: string[], code: number | null, signal: string | null): string {
+  const output = stderr.join("\n");
+  if (/address already in use/i.test(output)) return text.portBusy(port);
+  if (output.includes("/dev/uinput")) return text.uinputDenied;
   const last = stderr.findLast((line) => line.trim());
-  return `Máy chủ skyhand đã dừng (${signal ?? `mã ${code}`}).${last ? `\n${last.slice(0, 300)}` : ""}`;
+  return `${text.serverStopped(signal ?? text.exitCode(code))}${last ? `\n${last.slice(0, 300)}` : ""}`;
 }
 
 export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   const { command, args = [], cwd, env, port = PORT, signal, startTimeout = 30_000, stopTimeout = 10_000 } = options;
-  if (!existsSync(command)) throw new Error(`Không tìm thấy máy chủ skyhand (${command}).`);
-  if (await portBusy(port)) throw new Error(busy(port));
+  const text = () => TEXT[options.language?.() ?? "en"];
+  if (!existsSync(command)) throw new Error(text().serverMissing(command));
+  if (await portBusy(port)) throw new Error(text().portBusy(port));
   signal?.throwIfAborted();
 
   const child = spawn(...launchArgs(command, args), {
@@ -129,7 +124,7 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   const secrets: string[] = []; // of its own
   const stderr: string[] = [];
   createInterface({ input: child.stderr! }).on("line", (raw) => {
-    const line = [...secrets, ...(options.secrets?.() ?? [])].reduce((text, secret) => text.replaceAll(secret, "[redacted]"), raw);
+    const line = [...secrets, ...(options.secrets?.() ?? [])].reduce((kept, secret) => kept.replaceAll(secret, "[redacted]"), raw);
     stderr.push(line);
     if (stderr.length > 50) stderr.shift();
     options.log?.(line);
@@ -149,12 +144,12 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
   const exited = new Promise<string>((resolve) => {
     child.once("error", (error: NodeJS.ErrnoException) => {
       ended = true;
-      resolve(`Không chạy được máy chủ skyhand (${error.code}).`);
+      resolve(text().serverFailed(error.code));
     });
     child.once("exit", async (code, killedBy) => {
       ended = true;
       await Promise.race([closed, sleep(OUTPUT_WAIT)]);
-      resolve(describeExit(port, stderr, code, killedBy));
+      resolve(describeExit(text(), port, stderr, code, killedBy));
     });
   });
 
@@ -174,7 +169,7 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
       ready(),
       exited.then((message) => Promise.reject(new Error(message))),
       sleep(startTimeout, undefined, { signal: giveUp.signal }).then(() =>
-        Promise.reject(new Error("Máy chủ skyhand khởi động quá lâu.")),
+        Promise.reject(new Error(text().serverSlow)),
       ),
       new Promise<never>((_, reject) => {
         signal?.addEventListener("abort", () => reject(signal.reason), { once: true, signal: giveUp.signal });

@@ -76,31 +76,31 @@ test("never logs the token or the key", async () => {
 });
 
 test("reports a crash in Vietnamese", async () => {
-  await expect(start("crash")).rejects.toThrow(/Máy chủ skyhand đã dừng.*mã 3.*boom/s);
+  await expect(start("crash")).rejects.toThrow(/The skyhand server has stopped.*code 3.*boom/s);
 });
 
 test("reports missing access to uinput", async () => {
-  await expect(start("uinput")).rejects.toThrow(/chuột và bàn phím/);
+  await expect(start("uinput")).rejects.toThrow(/mouse and keyboard/);
 });
 
 test("reports a missing program", async () => {
-  await expect(start("ok", { command: "/nonexistent/skyhand" })).rejects.toThrow(/Không tìm thấy/);
+  await expect(start("ok", { command: "/nonexistent/skyhand" })).rejects.toThrow(/was not found/);
 });
 
 test("reports a busy port without starting the server", async () => {
   const other: Server = createServer();
   await new Promise<void>((done) => other.listen(port, "127.0.0.1", done));
-  await expect(start("ok")).rejects.toThrow(/Cổng \d+ đang/);
+  await expect(start("ok")).rejects.toThrow(/Port \d+ is in use/);
   expect(logged()).toBe("");
   await new Promise((done) => other.close(done));
 });
 
 test("reports a port taken in between", async () => {
-  await expect(start("bind")).rejects.toThrow(/Cổng \d+ đang/);
+  await expect(start("bind")).rejects.toThrow(/Port \d+ is in use/);
 });
 
 test("does not take another program on the port for the server", async () => {
-  const failed = expect(start("robbed", { startTimeout: 1000 })).rejects.toThrow(/quá lâu/);
+  const failed = expect(start("robbed", { startTimeout: 1000 })).rejects.toThrow(/too long/);
   await vi.waitFor(() => expect(logged()).toContain("pid"));
   const other = createHttpServer((_, response) => response.end("{}"));
   await new Promise<void>((done) => other.listen(port, "127.0.0.1", done));
@@ -109,7 +109,7 @@ test("does not take another program on the port for the server", async () => {
 });
 
 test("gives up on a silent server and kills it", async () => {
-  await expect(start("silent", { startTimeout: 600 })).rejects.toThrow(/quá lâu/);
+  await expect(start("silent", { startTimeout: 600 })).rejects.toThrow(/too long/);
   expect(alive(pid())).toBe(false);
 });
 
@@ -143,7 +143,7 @@ test("reports a server that dies later, once", async () => {
   await start("ok", { onExit });
   await fetch(`http://127.0.0.1:${port}/die`).catch(() => {});
   await vi.waitFor(() => expect(onExit).toHaveBeenCalledOnce());
-  expect(onExit.mock.calls[0]![0]).toMatch(/đã dừng/);
+  expect(onExit.mock.calls[0]![0]).toMatch(/has stopped/);
   expect(onExit.mock.calls[0]![0]).not.toContain(TOKEN);
 });
 
@@ -183,4 +183,10 @@ test("postShow gives the token in a header, not in the address", async () => {
   expect(await postShow(`http://127.0.0.1:${port}/#${TOKEN}`)).toBe(true);
   server.close();
   expect(seen).toEqual([["POST", "/api/show", TOKEN]]);
+});
+
+test("errors come in Vietnamese if that is the language", async () => {
+  const language = () => "vi" as const;
+  await expect(start("crash", { language })).rejects.toThrow(/Máy chủ skyhand đã dừng.*mã 3.*boom/s);
+  await expect(start("uinput", { language })).rejects.toThrow(/chuột và bàn phím/);
 });

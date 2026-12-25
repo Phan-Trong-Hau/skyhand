@@ -2,6 +2,7 @@
 
 import { accessSync, constants, existsSync } from "node:fs";
 import { join } from "node:path";
+import { type Language, TEXT } from "./text";
 
 const RULES = "60-skyhand-uinput.rules";
 
@@ -14,22 +15,22 @@ function allowed(path: string, mode: number): boolean {
   }
 }
 
-/** What to do before the server can work, in Vietnamese, or null. */
-export function missingSetup(env: Record<string, string | undefined>, root = "/"): string | null {
+/** What to do before the server can work, or null. */
+export function missingSetup(env: Record<string, string | undefined>, language: Language, root = "/"): string | null {
+  const text = TEXT[language];
   const steps: string[] = [];
   if (!(env.PATH ?? "").split(":").some((dir) => dir && allowed(join(dir, "wl-copy"), constants.X_OK))) {
-    steps.push("Để gõ chữ, hãy cài wl-clipboard:\n\nsudo apt install wl-clipboard");
+    steps.push(`${text.setupClipboard}\n\nsudo apt install wl-clipboard`);
   }
   if (!allowed(join(root, "dev/uinput"), constants.W_OK)) {
     const installed = ["etc", "usr/lib"].some((dir) => existsSync(join(root, dir, "udev/rules.d", RULES)));
     steps.push(
       installed
-        ? "Quyền điều khiển chuột và bàn phím chưa có hiệu lực: hãy khởi động lại máy."
-        : "Để điều khiển chuột và bàn phím, hãy cài luật udev. Sau đó mọi chương trình trong phiên " +
-            "đăng nhập của bạn đều giả lập được chuột và bàn phím:\n\n" +
+        ? text.setupRestart
+        : `${text.setupRule}\n\n` +
             `echo 'KERNEL=="uinput", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/${RULES}\n` +
             "sudo udevadm control --reload && sudo udevadm trigger",
     );
   }
-  return steps.length ? `skyhand cần thêm một bước.\n\n${steps.join("\n\n")}` : null;
+  return steps.length ? `${text.setup}\n\n${steps.join("\n\n")}` : null;
 }

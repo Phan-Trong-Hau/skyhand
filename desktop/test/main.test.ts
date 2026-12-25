@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -44,6 +44,7 @@ class FakeWindow extends EventEmitter {
 let app: any;
 let menu: any[];
 let trayClick: () => void;
+const languageFile = () => join(process.env.XDG_CONFIG_HOME!, "skyhand", "language");
 let dialog: any;
 let sidecar: { startSidecar: any; postShow: any; postStop: any; PORT: number };
 let stop: any;
@@ -52,7 +53,7 @@ let nativeTheme: any;
 let trayImages: string[];
 const argv = process.argv;
 
-async function boot({ key = true, packaged = false, lock = true, response = 1, args = [] as string[], switches = [] as string[] } = {}) {
+async function boot({ key = true, language = "", packaged = false, lock = true, response = 1, args = [] as string[], switches = [] as string[] } = {}) {
   vi.resetModules();
   FakeWindow.all = [];
   const config = mkdtempSync(join(tmpdir(), "skyhand-"));
@@ -60,6 +61,7 @@ async function boot({ key = true, packaged = false, lock = true, response = 1, a
   vi.stubEnv("GEMINI_API_KEY", undefined);
   mkdirSync(join(config, "skyhand"));
   if (key) writeFileSync(join(config, "skyhand", ".env"), `GEMINI_API_KEY=${KEY}\n`);
+  if (language) writeFileSync(languageFile(), language);
   process.argv = ["electron", ".", ...args];
   Object.assign(process, { resourcesPath: "/opt/skyhand/resources" }); // set by Electron
   app = Object.assign(new EventEmitter(), {
@@ -117,6 +119,7 @@ beforeEach(() => {
 afterEach(() => {
   process.argv = argv;
   FakeWindow.loadError = null;
+  app.emit("before-quit", { preventDefault: () => {} }); // which ends the watch on the settings
   vi.unstubAllEnvs();
   vi.restoreAllMocks();
 });
@@ -254,7 +257,7 @@ test.each([true, false])("the tray ends the screen share, by the page or without
   await boot();
   const window = FakeWindow.all[0]!;
   window.webContents.executeJavaScript.mockResolvedValue(taken);
-  item(/Ngừng chia sẻ/);
+  item(/Stop sharing/);
   await tick();
   expect(window.webContents.executeJavaScript.mock.lastCall![0]).toContain('"skyhand:unshare"');
   expect(window.gone).toBe(!taken);
@@ -270,7 +273,7 @@ test("the tray opens the page's settings, and leaves the server alone", async ()
   await boot();
   const window = FakeWindow.all[0]!;
   window.webContents.executeJavaScript.mockResolvedValue(true);
-  item(/khoá API/);
+  item(/API key/);
   await tick();
   expect(window.show).toHaveBeenCalled();
   expect(window.webContents.executeJavaScript.mock.lastCall![0]).toContain('"skyhand:settings"');
@@ -282,7 +285,7 @@ test("a page that is still starting opens its settings later, once", async () =>
   let started = (_: unknown) => {};
   sidecar.startSidecar.mockReturnValue(new Promise((done) => (started = done)));
   await boot();
-  item(/khoá API/);
+  item(/API key/);
   started({ url: URL_, stop });
   await tick();
   const run = FakeWindow.all[0]!.webContents.executeJavaScript;
@@ -296,7 +299,7 @@ test("a page that is still starting opens its settings later, once", async () =>
 
 test("the tray stops control", async () => {
   await boot();
-  item(/Dừng/);
+  item(/Stop control/);
   await tick();
   expect(sidecar.postStop).toHaveBeenCalled();
   expect(stop).not.toHaveBeenCalled();
@@ -305,7 +308,7 @@ test("the tray stops control", async () => {
 test("when stopping control fails, the server is ended", async () => {
   await boot();
   sidecar.postStop.mockResolvedValue(false);
-  item(/Dừng/);
+  item(/Stop control/);
   await tick();
   expect(stop).toHaveBeenCalled();
   expect(dialog.showMessageBox).toHaveBeenCalled();
@@ -315,7 +318,7 @@ test("quitting waits for the server to end", async () => {
   await boot();
   let ended = () => {};
   stop.mockReturnValue(new Promise<void>((done) => (ended = done)));
-  item(/Thoát/);
+  item(/Quit/);
   await tick();
   expect(FakeWindow.all[0]!.gone).toBe(true);
   expect(app.exit).not.toHaveBeenCalled();
@@ -338,18 +341,18 @@ test("quitting while the server starts aborts it", async () => {
 test("a server that dies is reported, and can be started again", async () => {
   await boot();
   dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
-  sidecar.startSidecar.mock.calls[0][0].onExit("Máy chủ skyhand đã dừng.");
+  sidecar.startSidecar.mock.calls[0][0].onExit("The skyhand server has stopped.");
   await tick();
   expect(FakeWindow.all[0]!.gone).toBe(true);
-  expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("đã dừng");
+  expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("has stopped");
   expect(sidecar.startSidecar).toHaveBeenCalledTimes(2);
   expect(FakeWindow.all[1]!.loaded).toEqual([PAGE]);
 });
 
 test("a failed start is reported and quits if the user says so", async () => {
-  sidecar.startSidecar.mockRejectedValue(new Error("Cổng 8765 đang bận"));
+  sidecar.startSidecar.mockRejectedValue(new Error("Port 8765 is in use"));
   await boot();
-  expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("Cổng 8765");
+  expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("Port 8765");
   expect(app.quit).toHaveBeenCalled();
 });
 
@@ -381,11 +384,44 @@ test("the tray's stop leaves a starting server alone", async () => {
   sidecar.startSidecar.mockReturnValue(new Promise((done) => (started = done)));
   sidecar.postStop.mockResolvedValue(false); // it does not listen yet
   await boot();
-  item(/Dừng/);
+  item(/Stop control/);
   await tick();
   expect(sidecar.startSidecar.mock.calls[0][0].signal.aborted).toBe(false);
   expect(dialog.showMessageBox).not.toHaveBeenCalled();
   started({ url: URL_, stop });
   await tick();
   expect(FakeWindow.all[0]!.loaded).toEqual([PAGE]);
+});
+
+const labels = () => menu.map((entry) => entry.label).filter(Boolean);
+
+test("the tray and the dialogs are in English unless Vietnamese was chosen", async () => {
+  await boot({ language: "fr\n" });
+  expect(labels()).toEqual(["Open skyhand", "Stop control", "Stop sharing the screen", "Change the API key…", "Quit"]);
+  await boot({ language: "vi\n" });
+  expect(labels()).toEqual(["Mở skyhand", "Dừng điều khiển", "Ngừng chia sẻ màn hình", "Đổi khoá API…", "Thoát"]);
+  FakeWindow.all[0]!.webContents.emit("render-process-gone", {}, { reason: "crashed" });
+  await tick();
+  expect(dialog.showMessageBox.mock.calls[0][0]).toMatchObject({ message: "Cửa sổ skyhand gặp lỗi và đã đóng.", buttons: ["Thử lại", "Thoát"] });
+});
+
+test("the tray follows a language chosen in the page", async () => {
+  await boot();
+  // As the server writes it: a new file in place of the old one.
+  for (const [language, label] of [["vi", "Thoát"], ["en", "Quit"]] as const) {
+    writeFileSync(`${languageFile()}.1`, `${language}\n`);
+    renameSync(`${languageFile()}.1`, languageFile());
+    await vi.waitFor(() => expect(labels()).toContain(label));
+  }
+  item(/Stop control/);
+  await tick();
+  expect(sidecar.postStop).toHaveBeenCalled();
+});
+
+test("the server's errors come in the language of the moment", async () => {
+  await boot();
+  const { language } = sidecar.startSidecar.mock.calls[0][0];
+  expect(language()).toBe("en");
+  writeFileSync(languageFile(), "vi\n");
+  expect(language()).toBe("vi");
 });

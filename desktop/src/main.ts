@@ -6,13 +6,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { app, BrowserWindow, desktopCapturer, dialog, Menu, nativeTheme, session, type Tray } from "electron";
 import { missingSetup } from "./requirements";
 import { hardenContents, hardenSession } from "./security";
-import { configDir, knownKeys, sidecarEnv } from "./settings";
+import { configDir, knownKeys, onLanguageChange, readLanguage, sidecarEnv } from "./settings";
 import { PORT, postShow, postStop, type Sidecar, startSidecar } from "./sidecar";
-import { createTray } from "./tray";
+import { TEXT } from "./text";
+import { createTray, setTrayMenu, type TrayActions } from "./tray";
 
 const ORIGIN = `http://127.0.0.1:${PORT}`;
 const CONFIG = configDir(process.env);
 const LOGO = join(app.getAppPath(), app.isPackaged ? "logo" : "../assets/logo");
+
+/** Read each time: the page may have changed the language. */
+const text = () => TEXT[readLanguage(CONFIG)];
 
 interface Server {
   abort: AbortController;
@@ -91,7 +95,7 @@ function openMain(url: string): void {
     if (mainWindow === window) mainWindow = null;
     void postStop(PORT);
   });
-  window.webContents.on("render-process-gone", () => failed("Cửa sổ skyhand gặp lỗi và đã đóng."));
+  window.webContents.on("render-process-gone", () => failed(text().windowCrashed));
   // Electron prints a URL that fails to load, so the page gets the token only
   // afterwards. It takes it from the hash whenever that changes.
   const { origin, hash } = new URL(url);
@@ -99,7 +103,7 @@ function openMain(url: string): void {
     .loadURL(`${origin}/`)
     .then(() => window.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`))
     .then(() => void openSettings())
-    .catch(() => failed("Không mở được trang skyhand."));
+    .catch(() => failed(text().pageFailed));
 }
 
 /** Have the page do something. False if it does not within two seconds. */
@@ -143,7 +147,7 @@ function command(): string {
 async function launch(): Promise<void> {
   await stopped;
   if (quitting || server) return;
-  const missing = missingSetup(process.env);
+  const missing = missingSetup(process.env, readLanguage(CONFIG));
   if (missing) {
     console.error(missing); // easier to copy from a terminal than from the dialog
     return report(missing);
@@ -154,6 +158,7 @@ async function launch(): Promise<void> {
     args: [],
     cwd: CONFIG,
     env: sidecarEnv(process.env),
+    language: () => readLanguage(CONFIG),
     secrets: () => knownKeys(CONFIG, process.env),
     signal: abort.signal,
     log: (line) => console.error(line),
@@ -200,7 +205,7 @@ async function report(message: string): Promise<void> {
     type: "error",
     title: "skyhand",
     message,
-    buttons: ["Thử lại", "Thoát"],
+    buttons: [text().retry, text().quit],
     defaultId: 0,
     cancelId: 1,
   });
@@ -213,7 +218,7 @@ async function stopControl(): Promise<void> {
   if (!asked?.url) return; // one still starting controls nothing
   if ((await postStop(PORT)) || server !== asked) return;
   await shutdown(); // it must not stay in control
-  void report("Máy chủ không trả lời lệnh dừng nên đã bị tắt.");
+  void report(text().stopFailed);
 }
 
 /** The mono logo in the colour that shows on the desktop's panel. */
@@ -237,13 +242,18 @@ function main(): void {
     Menu.setApplicationMenu(null); // its shortcuts reload the page and open the tools
     hardenSession(session.defaultSession, null, desktopCapturer);
     hardenSession(session.fromPartition("skyhand"), ORIGIN, desktopCapturer);
-    tray = createTray(trayIcon(), {
+    const actions: TrayActions = {
       open: show,
       stop: () => void stopControl(),
       stopSharing: () => void stopSharing(),
       changeKey,
       quit: () => app.quit(),
+    };
+    const icon = (tray = createTray(trayIcon(), actions, text()));
+    const watcher = onLanguageChange(CONFIG, () => {
+      if (!quitting) setTrayMenu(icon, actions, text());
     });
+    app.once("before-quit", () => watcher?.close());
     nativeTheme.on("updated", () => {
       if (!quitting) tray?.setImage(trayIcon());
     });
@@ -260,16 +270,14 @@ const debugging = ["remote-debugging-port", "remote-debugging-pipe"];
 if (process.argv.includes("--stop")) {
   // For a keyboard shortcut. Before the instance lock: it needs only the server.
   void postStop(PORT).then((ok) => {
-    if (!ok) console.error("Không có skyhand nào đang chạy để dừng.");
+    if (!ok) console.error(text().nothingToStop);
     app.exit(ok ? 0 : 1);
   });
 } else if (app.isPackaged && debugging.some((name) => app.commandLine.hasSwitch(name))) {
   app.exit(1);
 } else if (app.isPackaged && app.commandLine.hasSwitch("no-sandbox")) {
   // The AppImage's launcher adds it where user namespaces are not allowed.
-  const message =
-    "Hệ thống này không cho AppImage dùng sandbox của Chromium, nên skyhand không chạy để giữ an toàn. " +
-    "Hãy cài bản .deb.";
+  const message = text().noSandbox;
   console.error(message);
   void app.whenReady().then(() => {
     dialog.showErrorBox("skyhand", message);

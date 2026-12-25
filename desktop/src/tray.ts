@@ -1,4 +1,5 @@
 import { Menu, Tray } from "electron";
+import type { Text } from "./text";
 
 export interface TrayActions {
   open: () => void;
@@ -9,19 +10,23 @@ export interface TrayActions {
 }
 
 /** The caller must keep the result, or the icon is garbage collected. */
-export function createTray(icon: string, actions: TrayActions): Tray {
+export function createTray(icon: string, actions: TrayActions, text: Text): Tray {
   const tray = new Tray(icon);
   tray.setToolTip("skyhand");
-  tray.setContextMenu(
-    Menu.buildFromTemplate([
-      { label: "Mở skyhand", click: actions.open },
-      { label: "Dừng điều khiển", click: actions.stop },
-      { label: "Ngừng chia sẻ màn hình", click: actions.stopSharing },
-      { type: "separator" },
-      { label: "Đổi khoá API…", click: actions.changeKey },
-      { label: "Thoát", click: actions.quit },
-    ]),
-  );
+  setTrayMenu(tray, actions, text);
   tray.on("click", actions.open);
   return tray;
+}
+
+export function setTrayMenu(tray: Tray, actions: TrayActions, text: Text): void {
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: text.open, click: actions.open },
+      { label: text.stopControl, click: actions.stop },
+      { label: text.stopSharing, click: actions.stopSharing },
+      { type: "separator" },
+      { label: text.changeKey, click: actions.changeKey },
+      { label: text.quit, click: actions.quit },
+    ]),
+  );
 }

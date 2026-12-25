@@ -22,15 +22,15 @@ beforeEach(() => {
 test("nothing is missing", () => {
   add("dev/uinput");
   add("bin/wl-copy");
-  expect(missingSetup(env, root)).toBeNull();
+  expect(missingSetup(env, "en", root)).toBeNull();
 });
 
 test("without the udev rule it gives the packaged one", () => {
   add("bin/wl-copy");
-  const text = missingSetup(env, root)!;
+  const text = missingSetup(env, "en", root)!;
   expect(text).toContain(RULE);
   expect(text).toContain("udevadm control --reload");
-  expect(text).toContain("mọi chương trình"); // what the rule opens
+  expect(text).toContain("every program"); // what the rule opens
   expect(text).not.toContain("wl-clipboard");
 });
 
@@ -38,14 +38,22 @@ test.each(["etc", "usr/lib"])("with a rule in %s that is not in effect it says t
   add(`${dir}/udev/rules.d/60-skyhand-uinput.rules`);
   add("dev/uinput", 0o444);
   add("bin/wl-copy");
-  const text = missingSetup(env, root)!;
-  expect(text).toContain("khởi động lại máy");
+  const text = missingSetup(env, "en", root)!;
+  expect(text).toContain("restart the computer");
   expect(text).not.toContain("sudo");
 });
 
 test("without wl-copy it names the package", () => {
   add("dev/uinput");
   add("bin/wl-copy", 0o644); // not a program
-  expect(missingSetup(env, root)).toContain("sudo apt install wl-clipboard");
-  expect(missingSetup({}, root)).toContain("sudo apt install wl-clipboard");
+  expect(missingSetup(env, "en", root)).toContain("sudo apt install wl-clipboard");
+  expect(missingSetup({}, "en", root)).toContain("sudo apt install wl-clipboard");
+});
+
+test("in Vietnamese it gives the same commands", () => {
+  const commands = (text: string) => text.split("\n").filter((line) => /^(sudo|echo) /.test(line));
+  const [english, vietnamese] = (["en", "vi"] as const).map((language) => missingSetup(env, language, root)!);
+  expect(commands(vietnamese!)).toEqual(commands(english!));
+  expect(commands(english!)).toHaveLength(3);
+  expect(vietnamese).toContain("mọi chương trình");
 });
