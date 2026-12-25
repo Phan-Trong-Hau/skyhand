@@ -20,7 +20,7 @@ from google.genai import errors, types
 from . import protocol
 from .config import Settings
 from .frames import SIZE, Shot, changed, changed_at, covered_at
-from .input import KEY_NAMES, Desktop, key_code
+from .input import KEY_NAMES, MODIFIERS, Desktop, key_code
 from .language import DEFAULT_LANGUAGE, VOICES, Voice, words
 from .logging import event as log_event
 from .safety import LEVELS, Guard
@@ -167,6 +167,14 @@ _LEFT = (
     f"{_NOTE} The user has left skyhand's window. Look at the screen, and go on with what they "
     "last asked for, if that is not done."
 )
+_RESUMED = f"{_NOTE} The connection was lost and is back."
+_GO_ON = (
+    "Whether what was sent has worked is not known. Look at the screen, and go on with what the "
+    "user last asked for, if that is not done. If it is done, or you do not know what it was, do "
+    "nothing and wait for the user."
+)
+_MAX_TOLD = 10  # calls, the latest, in such a note
+_LAST_CALL = 5.0  # seconds at most for the call under way when the server says it will close
 _DENIED = {"error": "user did not approve"}
 _CONFIRM_TIMEOUT = 30
 _BUTTON_DELAY = 3  # for the user to click back into the target window
@@ -208,6 +216,7 @@ _PLAIN_CTRL_KEYS = {
 _ALT_KEYS = {ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT}
 _CHARACTER_KEYS = {code for name, code in KEY_NAMES.items() if len(name) == 1}
 _TEXT_KEYS = _CHARACTER_KEYS | {ecodes.KEY_SPACE}
+_NAMES = {code: name for name, code in reversed(KEY_NAMES.items())}  # the first of each
 # What they type, on a US layout. The desktop's own may differ.
 _PLAIN = {code: name for name, code in KEY_NAMES.items() if len(name) == 1}
 _PLAIN[ecodes.KEY_SPACE] = " "
@@ -384,6 +393,16 @@ def _is_same(again: types.FunctionCall, call: types.FunctionCall) -> bool:
 
 
 @dataclass
+class _Past:
+    """A call that a resumed model may not remember."""
+
+    outcome: str  # "sent", "cut" or "undone"
+    call: str  # as _described
+    generation: int  # the guard's
+    at: float
+
+
+@dataclass
 class _Typed:
     """A piece of text that the model has typed."""
 
@@ -423,9 +442,14 @@ class _Link:
         # the same, its re-issue under a new id, or None once withdrawn.
         self.running: tuple[types.FunctionCall, asyncio.Task] | None = None
         self.awaited: types.FunctionCall | None = None
+        self.generation = 0  # the guard's when that arrived
         self.unapproved = False  # the running call may not be dispatched yet
         self.unanswered = False  # and the user has not said or clicked anything
+        self.began = False  # the running call may have sent some input
         self.acted = False  # the running call's input has all been sent
+        self.idle = asyncio.Event()  # no call is running, and the last one is answered
+        self.going = asyncio.Event()  # the server will close the connection
+        self.last_call = 0.0  # seconds that a running call has from then on
         self.tasks: set[asyncio.Task] = set()
 
     def spawn(self, coroutine) -> asyncio.Task:
@@ -514,6 +538,7 @@ class LiveBridge:
         self._closed = False
         self._handle: str | None = None
         self._failures = 0
+        self._past: list[_Past] = []  # since the state that _handle stands for
         self._received = False  # by the current connection
         # The open confirmation request: call id, how it was approved ("voice"
         # or "button", None for a refusal) and the code to say.
@@ -777,8 +802,14 @@ class LiveBridge:
             try:
                 self._link = link
                 self._tell_level()  # changed while connecting
-                core = [link.spawn(self._send_media(link)), link.spawn(self._run_calls(link))]
+                core = [
+                    link.spawn(self._send_media(link)),
+                    link.spawn(self._run_calls(link)),
+                    link.spawn(self._leave(link)),
+                ]
                 await self._emit(protocol.status("connected"))
+                if self._past:
+                    link.spawn(self._tell_resumed(link))
                 core.insert(0, link.spawn(self._receive(link)))
                 # None of them should end; if one does, the connection is no use.
                 done, _ = await asyncio.wait(core, return_when=asyncio.FIRST_COMPLETED)
@@ -788,6 +819,41 @@ class LiveBridge:
                 raise RuntimeError("live task ended")
             finally:
                 await self._drop(link)
+
+    async def _leave(self, link: _Link) -> None:
+        """Once the server says that it will close, let the call under way end, and go first."""
+        await link.going.wait()
+        if link.last_call and not link.idle.is_set():
+            await _first_of(link.idle.wait(), self._sleep(link.last_call))
+        raise _GoAway
+
+    def _remember(self, outcome: str, call: types.FunctionCall, generation: int) -> None:
+        if checked(call.name, call.args) is not None:
+            self._past.append(_Past(outcome, _described(call), generation, self._clock()))
+
+    async def _tell_resumed(self, link: _Link) -> None:
+        """Say what has been done already: the resumed state may be older than that.
+
+        Not after STOP, not even if control is back on: it would set the model going again.
+        """
+        await self._see_result(link)  # it goes on by what it sees
+        generation = self._guard.generation
+        past = [call for call in self._past if call.generation == generation][-_MAX_TOLD:]
+        if not past or not self._still_allowed(generation):
+            return
+        parts = [
+            f"{title}: {', '.join(calls)}."
+            for outcome, title in (
+                ("sent", "Already sent, do not repeat"),
+                ("cut", "Cut off, perhaps sent in part"),
+                ("undone", "Not done"),
+            )
+            if (calls := [call.call for call in past if call.outcome == outcome])
+        ]
+        # It is free to do these now, so next time they may be no longer true.
+        self._past = [call for call in self._past if call.outcome != "undone"]
+        self._asked_at = self._clock()
+        await self._send_text(link, " ".join([_RESUMED, *parts, _GO_ON]))
 
     async def _receive(self, link: _Link) -> None:
         while True:
@@ -804,7 +870,7 @@ class LiveBridge:
         self._link = None
         self._utterance, self._stops_seen = "", 0
         self._phrase = self._model_text = ""
-        running = link.running
+        running, awaited, waiting = link.running, link.awaited, list(link.calls)
         link.calls.clear()
         if running and not running[1].cancelling():
             running[1].cancel()
@@ -821,6 +887,15 @@ class LiveBridge:
                 result = child.result()
             else:  # cut during the settle, the action has still happened
                 result = {"ok": True} if link.acted else link.cancelled_result()
+            if "ok" in result:
+                self._remember("sent", call, link.generation)
+            elif child.cancelled() and link.began:
+                self._remember("cut", call, link.generation)
+            elif child.cancelled() and awaited:
+                self._remember("undone", call, link.generation)
+        for queued, generation, _ in waiting:
+            self._remember("undone", queued, generation)
+        if running:
             await self._emit_action(call, result)
 
     async def _send_media(self, link: _Link) -> None:
@@ -852,6 +927,8 @@ class LiveBridge:
         update = message.session_resumption_update
         if update and update.resumable and update.new_handle:
             self._handle = update.new_handle
+            known = self._clock() - _REACTION
+            self._past = [call for call in self._past if call.at > known]
         if content := message.server_content:
             await self._handle_content(link, content)
         if cancellation := message.tool_call_cancellation:
@@ -864,7 +941,8 @@ class LiveBridge:
         if tool_call := message.tool_call:
             self._queue_calls(link, tool_call.function_calls or [])
         if message.go_away:
-            raise _GoAway
+            link.last_call = _time_for_last_call(message.go_away.time_left)
+            link.going.set()
 
     async def _handle_content(self, link: _Link, content: types.LiveServerContent) -> None:
         heard = content.input_transcription
@@ -1066,9 +1144,11 @@ class LiveBridge:
 
     async def _run_calls(self, link: _Link) -> None:
         while True:
-            while not link.calls:
+            link.idle.set()
+            while not link.calls or link.going.is_set():
                 link.calls_ready.clear()
                 await link.calls_ready.wait()
+            link.idle.clear()
             call, generation, seen = link.calls.popleft()
             if generation != self._guard.generation:  # stopped while it waited
                 await self._emit_action(call, _STOPPED)
@@ -1076,7 +1156,8 @@ class LiveBridge:
                 continue
             risky = _is_risky(call.name, call.args, self._guard, bool(self._selected_in))
             link.unapproved = link.unanswered = risky
-            link.acted = False
+            link.began = link.acted = False
+            link.generation = generation
             started = self._clock()
             child = asyncio.create_task(self._perform(link, call, generation, seen))
             link.running, link.awaited = (call, child), call
@@ -1103,6 +1184,8 @@ class LiveBridge:
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
             awaited, link.running, link.awaited = link.awaited, None, None
+            if "ok" in result:
+                self._remember("sent", call, generation)
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
                 told = (_UNSEEN if result is _MOVED and not picture else result) | _name(window)
@@ -1323,7 +1406,7 @@ class LiveBridge:
         if refusal := self._refuse_blind_click(call, asked, seen, shown):
             return refusal
         acted = functools.partial(self._input_sent, link, call)
-        starting = functools.partial(self._action_starts, call)
+        starting = functools.partial(self._action_starts, link, call)
         if call.name in _KEY_TOOLS:
             check = functools.partial(self._before_keys, call, check)
         typing = self._note_typing()
@@ -1472,8 +1555,9 @@ class LiveBridge:
         while self._newest_after < time:
             await asyncio.sleep(_GUARD_POLL)
 
-    def _action_starts(self, call: types.FunctionCall) -> None:
+    def _action_starts(self, link: _Link, call: types.FunctionCall) -> None:
         """Called before any input: even if cut short, text may be on the clipboard."""
+        link.began = True
         self._acting = True
         self._desktop.windows.acting(True, presses=call.name in _PRESSING_TOOLS)
         self._at_start = self._newest
@@ -1658,6 +1742,24 @@ class LiveBridge:
             await link.session.send_realtime_input(text=text)
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
             log.warning("text not sent: %s", type(exc).__name__)
+
+
+def _time_for_last_call(left: str | None) -> float:
+    """Of the seconds until the server closes the connection, as "5s"; none if not clear."""
+    match = re.fullmatch(r"(\d+(?:\.\d+)?)s", left or "")
+    return max(0.0, min(_LAST_CALL, float(match[1]) - 1)) if match else 0.0
+
+
+def _described(call: types.FunctionCall) -> str:
+    """A call that passed checked(), without any text of the model's."""
+    args = checked(call.name, call.args)
+    if call.name == "type_text":
+        return f"type_text with {len(args['text'])} characters"
+    if call.name == "press_keys":
+        codes = sorted(map(_code, args["keys"]), key=lambda code: code not in MODIFIERS)
+        return f"press_keys {'+'.join(_NAMES.get(code, '?') for code in codes)}"
+    numbers = [str(value) for key, value in args.items() if key not in ("button", "count")]
+    return f"{call.name} at {', '.join(numbers)}"
 
 
 async def _first_of(*awaitables) -> None:
