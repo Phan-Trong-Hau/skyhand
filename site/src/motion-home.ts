@@ -2,6 +2,7 @@
 import gsap from "gsap";
 import type { HeroState } from "./gl/hero";
 import { all, one, type Scenes } from "./motion";
+import { cardScenes } from "./motion-features";
 
 /** The hero's 3D scene, or its picture where that cannot be. */
 async function stage(state: HeroState): Promise<() => void> {
@@ -58,12 +59,15 @@ export function scenes(): Scenes {
   const hero: HeroState = { drawn: 0, scroll: 0 };
   let wake = () => {};
   void stage(hero).then((found) => (wake = found));
+  const features = cardScenes();
   return (tall) => {
     const top = { trigger: ".hero", start: "top top", end: "bottom top" };
     gsap.to(hero, { scroll: 1, ease: "none", onUpdate: () => wake(), scrollTrigger: { ...top, scrub: 0.7 } });
     gsap.to(".hero-copy", { y: -90, opacity: 0, ease: "none", scrollTrigger: { ...top, end: "70% top", scrub: 0.3 } });
-    const unpin = tall ? story() : undefined;
+    const unpin = tall ? story() : undefined; // before what is below it, as it makes the page longer
+    const settle = features(tall);
     return () => {
+      settle();
       unpin?.();
       hero.scroll = 0;
     };

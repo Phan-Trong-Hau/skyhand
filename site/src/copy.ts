@@ -6,35 +6,13 @@ export type Lang = "vi" | "en";
 
 const vi = {
   skip: "Tới nội dung chính",
-  nav: { label: "Các trang", menu: "Mục lục", language: "Ngôn ngữ", docs: "Tài liệu" },
+  nav: { label: "Các trang", language: "Ngôn ngữ", install: "Cài đặt", docs: "Tài liệu" },
   pages: {
     home: {
-      nav: "Trang đầu",
       title: "skyhand: điều khiển máy tính Linux bằng lời nói",
       description: "Ứng dụng mã nguồn mở cho Linux: bạn nói hoặc gõ, skyhand dùng chuột và bàn phím giúp bạn.",
     },
-    try: {
-      nav: "Dùng thử",
-      title: "Dùng thử · skyhand",
-      description: "Thử giao diện thật của skyhand ngay trong trình duyệt, với một máy tính giả.",
-    },
-    features: {
-      nav: "Tính năng",
-      title: "Tính năng · skyhand",
-      description: "skyhand nhìn màn hình, dùng chuột và bàn phím ra sao, và nó chưa làm tốt chỗ nào.",
-    },
-    safety: {
-      nav: "An toàn",
-      title: "An toàn · skyhand",
-      description: "Ba mức quyền, những thao tác phải hỏi trước, và cách dừng skyhand ngay lập tức.",
-    },
-    privacy: {
-      nav: "Riêng tư",
-      title: "Riêng tư · skyhand",
-      description: "Những gì skyhand gửi tới Google và những gì ở lại trên máy bạn.",
-    },
     install: {
-      nav: "Cài đặt",
       title: "Cài đặt · skyhand",
       description: "Cài skyhand bằng gói .deb, AppImage hoặc từ mã nguồn, rồi chạy lần đầu.",
     },
@@ -53,16 +31,6 @@ const vi = {
       ["Nhìn", "Gemini Live xem hình màn hình của bạn."],
       ["Làm", "skyhand di chuột, bấm và gõ."],
     ],
-  },
-  more: {
-    title: "Xem kỹ hơn",
-    items: {
-      try: "Giao diện thật, chạy với một máy tính giả.",
-      features: "Dùng được ứng dụng bất kỳ mà không cần hỗ trợ riêng.",
-      safety: "Nó điều khiển chuột và bàn phím thật. Bạn chọn khi nào nó phải hỏi.",
-      privacy: "Giọng nói và màn hình của bạn được gửi tới Google.",
-      install: "Gói .deb, AppImage hoặc mã nguồn, cho Linux.",
-    },
   },
   demo: {
     title: "Thử ngay tại đây",
@@ -250,35 +218,13 @@ export type Copy = typeof vi;
 
 const en: Copy = {
   skip: "Skip to main content",
-  nav: { label: "Pages", menu: "Menu", language: "Language", docs: "Docs" },
+  nav: { label: "Pages", language: "Language", install: "Install", docs: "Docs" },
   pages: {
     home: {
-      nav: "Home",
       title: "skyhand: control your Linux computer by voice",
       description: "An open-source Linux app: you speak or type, and skyhand uses the mouse and keyboard for you.",
     },
-    try: {
-      nav: "Try it",
-      title: "Try it · skyhand",
-      description: "Try skyhand's real interface in your browser, on a pretend computer.",
-    },
-    features: {
-      nav: "Features",
-      title: "Features · skyhand",
-      description: "How skyhand sees the screen and uses the mouse and keyboard, and where it falls short.",
-    },
-    safety: {
-      nav: "Safety",
-      title: "Safety · skyhand",
-      description: "Three permission levels, the actions that wait for your approval, and how to stop skyhand at once.",
-    },
-    privacy: {
-      nav: "Privacy",
-      title: "Privacy · skyhand",
-      description: "What skyhand sends to Google, and what stays on your computer.",
-    },
     install: {
-      nav: "Install",
       title: "Install · skyhand",
       description: "Install skyhand as a .deb, as an AppImage or from source, and run it for the first time.",
     },
@@ -297,16 +243,6 @@ const en: Copy = {
       ["Look", "Gemini Live looks at pictures of your screen."],
       ["Act", "skyhand moves the mouse, clicks and types."],
     ],
-  },
-  more: {
-    title: "Look closer",
-    items: {
-      try: "The real interface, on a pretend computer.",
-      features: "It works in any app, without special support.",
-      safety: "It controls your real mouse and keyboard. You choose when it has to ask.",
-      privacy: "Your voice and your screen are sent to Google.",
-      install: "A .deb, an AppImage or the source, for Linux.",
-    },
   },
   demo: {
     title: "Try it here",

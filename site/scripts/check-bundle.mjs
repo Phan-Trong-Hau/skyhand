@@ -5,18 +5,14 @@ import { gzipSync } from "node:zlib";
 
 /** For each page, in KB, gzipped: what it loads at once, and with all that comes later. */
 const PAGES = {
-  "": [3, 55], // GSAP and ScrollTrigger (45) come with every page that moves; here also the 3D sea
-  "try/": [3, 51], // the demo's desktop; its window is on its own below
-  "features/": [5, 61], // the orb, the 3D cards, the keyboard to try and the sounds
-  "safety/": [3, 48],
-  "privacy/": [3, 48],
+  "": [5, 69], // the orb; then GSAP and ScrollTrigger (45), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
   "install/": [3, 48],
   "docs/": [3, 3], // the search, copying and the theme
 };
 /** In the demo's own frame, when the reader comes near: the app's own window, with React and both languages. */
 const DEMO = 152;
 /** The styles of a landing page. */
-const STYLES = 9;
+const STYLES = 11;
 const dist = join(import.meta.dirname, "../dist");
 const files = readdirSync(dist, { recursive: true });
 const read = (file) => readFileSync(join(dist, file), "utf8");
@@ -67,7 +63,8 @@ const docs = ["en", "vi"].flatMap((lang) =>
     const path = join(lang === "vi" ? "vi" : "", "docs", file);
     return [path, path.replace(/index\.md$/, "index.html").replace(/\.md$/, "/index.html")];
   }));
-for (const page of ["demo/index.html", "llms.txt", "llms-full.txt", ...docs]) {
+const old = ["try", "features", "safety", "privacy"].flatMap((name) => [`${name}/index.html`, `vi/${name}/index.html`]);
+for (const page of ["demo/index.html", ...old, "llms.txt", "llms-full.txt", ...docs]) {
   if (!files.includes(page)) problems.push(`${page} is missing`);
 }
 for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {

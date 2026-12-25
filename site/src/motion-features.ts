@@ -1,4 +1,4 @@
-/** What moves on the features page only. */
+/** What moves with the three objects, on the first page. */
 import gsap from "gsap";
 import type { Card, CardArt } from "./gl/cards";
 import { all, drift, isBelow, one, type Scenes } from "./motion";
@@ -44,7 +44,7 @@ function lean() {
   return () => undo.forEach((act) => act());
 }
 
-export function scenes(): Scenes {
+export function cardScenes(): Scenes {
   const states = new Map((["see", "touch", "type"] as const).map((art) => [art, { turn: 0 }]));
   const wakers = new Map<CardArt, () => void>();
   objects(states, wakers);

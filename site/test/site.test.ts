@@ -7,7 +7,7 @@ import { at, type Hand, paths } from "../src/hand";
 import { LEVELS } from "../../web/src/lib/level";
 import { KEYS } from "../src/keys";
 import type { PageName } from "../src/layout";
-import { pageFiles, PAGES, renderPage } from "../src/page";
+import { MOVED, pageFiles, PAGES, REDIRECTS, renderPage } from "../src/page";
 import { downloads, RELEASE, REPO } from "../src/release";
 
 const repo = join(import.meta.dirname, "../..");
@@ -39,17 +39,14 @@ describe.each(pages)("the %s %s page", (lang, name) => {
     expect(all(html, /<a href="[^"]*" lang="(\w+)"[^>]*aria-current="true"/g)).toEqual([lang]);
   });
 
-  it("leads to every page from the header and the menu, and marks this one", () => {
-    const [header, menu] = [/<header[^]*?<\/header>/.exec(html)![0], /<nav id="menu"[^]*?<\/nav>/.exec(html)![0]];
-    for (const part of [header, menu]) {
-      const targets = all(part, /<a href="(\.[^"]*)"(?! lang)/g).map((href) => new URL(href, url).pathname.slice(1));
-      const listed = names.filter((page) => part === header || page !== "home").map((page) => fileOf(lang, page));
-      expect(targets.sort()).toEqual([...listed, `${fileOf(lang, "home")}docs/`].sort());
-      expect(part.match(/aria-current="page"/g) ?? []).toHaveLength(part === menu && name === "home" ? 0 : 1);
-      expect(part).not.toContain('href="#');
-    }
-    expect(header).toContain('popovertarget="menu"'); // works without a script
-    expect(menu).toContain("popover");
+  it("has only separate pages in its header, and marks this one", () => {
+    const header = /<header[^]*?<\/header>/.exec(html)![0];
+    const own = all(header, /<a href="(\.[^"]*)"(?! lang)/g).map((href) => new URL(href, url).pathname.slice(1));
+    const home = fileOf(lang, "home");
+    expect(own).toEqual([home, `${home}install/`, `${home}docs/`]);
+    expect(header).toContain(`href="${REPO}"`);
+    expect(header.match(/aria-current="page"/g)).toHaveLength(1);
+    expect(header).not.toMatch(/href="[^"]*#/);
   });
 
   it("links only to pages and parts that exist", () => {
@@ -114,7 +111,7 @@ describe.each(pages)("the %s %s page", (lang, name) => {
     const main = /<main[^]*<\/main>/.exec(html)![0];
     const buttons = all(main, /<button\b[^>]*>(.*?)<\/button>/g).map((text) => text.replace(/<[^>]+>/g, ""));
     // The demo's three tasks and its STOP; the keyboard to try with its sound; the commands.
-    const expected: Partial<Record<PageName, number>> = { try: 4, features: 1 + KEYS.length, install: 11 };
+    const expected: Partial<Record<PageName, number>> = { home: 4 + 1 + KEYS.length, install: 11 };
     expect(buttons).toHaveLength(expected[name] ?? 0);
     expect(new Set(buttons).size).toBe(buttons.length);
   });
@@ -125,19 +122,19 @@ describe.each(pages)("the %s %s page", (lang, name) => {
 });
 
 describe.each(langs)("in %s", (lang) => {
-  it("sends the anchors of the former single page to where their parts are now", () => {
+  it("has every part on the first page, and leads old addresses there", () => {
     const html = renderPage(lang);
-    const moved = JSON.parse(/data-moved="([^"]+)"/.exec(html)![1]!.replaceAll("&quot;", '"')) as Record<string, string>;
-    // Those that the page had in its header, its footer or its links.
-    expect(Object.keys(moved).sort()).toEqual(["cards", "demo", "install", "limits", "privacy", "safety", "states", "what"]);
-    const files = pageFiles();
-    for (const target of Object.values(moved)) {
-      const [path, id] = target.split("#");
-      const page = files.get(`${fileOf(lang, "home")}${path}index.html`);
-      expect(page, target).toBeDefined();
-      if (id) expect(page!()).toContain(`id="${id}"`);
+    const ids = all(html, /<section id="([^"]+)"/g);
+    expect(ids).toEqual(["story", "demo", "what", "more", "safety", "levels", "privacy", "limits"]);
+    for (const id of ["cards", "states"]) expect(html).toContain(`id="${id}"`); // old anchors
+    expect(MOVED).toEqual({ install: "install/" });
+    const home = `https://site.test/${fileOf(lang, "home")}`;
+    for (const [path, id] of Object.entries(REDIRECTS)) {
+      const page = pageFiles().get(`${fileOf(lang, "home")}${path}/index.html`)!();
+      const target = /http-equiv="refresh" content="0; url=([^"]+)"/.exec(page)![1]!;
+      expect(new URL(target, `${home}${path}/`).href).toBe(`${home}#${id}`);
+      expect(html).toContain(`id="${id}"`);
     }
-    for (const id of ["demo", "what", "safety", "privacy", "install"]) expect(html).toContain(`id="${id}"`); // without a script
   });
 
   it("keeps the limits of the server's code", () => {

@@ -1,6 +1,5 @@
 /* The first page: the sea, and the ring that three steps close. */
 @layer theme, base, components, utilities;
-@reference "../style.css";
 
 @layer components {
   /* The sea, in 3D: src/gl/hero.ts, or the same as a picture. */
@@ -320,33 +319,5 @@
     stroke-width: 3;
     stroke-linejoin: round;
     paint-order: stroke;
-  }
-
-  /* The ways on to the other pages. */
-  .more-card {
-    @apply press;
-    position: relative;
-    display: block;
-    height: 100%;
-    padding: 28px 64px 28px 28px;
-    &:hover {
-      background: var(--control);
-    }
-    & h3 {
-      font-size: 24px;
-      font-weight: 600;
-      letter-spacing: -0.02em;
-    }
-    & p {
-      margin-top: 6px;
-      color: var(--ink-2);
-      text-wrap: pretty;
-    }
-    & svg {
-      position: absolute;
-      top: 34px;
-      right: 28px;
-      color: var(--accent-ink);
-    }
   }
 }

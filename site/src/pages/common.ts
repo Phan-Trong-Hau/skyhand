@@ -4,7 +4,7 @@ import type { Scenes } from "../motion";
 
 export const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
-// The site was one page once: a link to a part of it leads on to that part's own page.
+// Installing was a part of the first page once: a link to it leads on to its own page.
 const moved: Record<string, string> = JSON.parse(document.body.dataset.moved ?? "{}");
 const follow = () => {
   const id = location.hash.slice(1);

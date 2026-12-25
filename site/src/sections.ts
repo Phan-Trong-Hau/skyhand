@@ -67,6 +67,11 @@ function shot(name: string, alt: string, [width, height]: [number, number], narr
   </picture>`;
 }
 
+const sectionHead = (title: string, text = "") => `<div class="reveal mx-auto mb-10 max-w-[700px] px-5 text-center sm:mb-14">
+      <h2 class="display-2">${title}</h2>
+      ${text && `<p class="mt-4 text-pretty text-[17px] text-ink-2 sm:text-[19px]">${text}</p>`}
+    </div>`;
+
 export const pageHead = (title: string, text = "") => `<div class="page-head">
       <h1 class="display-2">${title}</h1>
       ${text && `<p class="mt-4 text-pretty text-[17px] text-ink-2 sm:text-[19px]">${text}</p>`}
@@ -78,23 +83,17 @@ const list = (items: string[], name: (i: number) => IconName, color: string) =>
     (item, i) => `<li class="flex gap-3">${icon(name(i), `mt-[3px] size-[18px] shrink-0 ${color}`)}<span>${item}</span></li>`,
   )}</ul>`;
 
-/** Where the sections of the former single page are now. main.ts sends "#safety" there; the cards have the ids too. */
-export const MOVED = {
-  demo: "try/", states: "features/#states", what: "features/", cards: "features/", limits: "features/#limits",
-  safety: "safety/", privacy: "privacy/", install: "install/",
-};
+/** The first page. `root` is the way up to the site's top. */
+export const home = (lang: Lang, root: string): string =>
+  [opening(lang), tryIt(lang, root), features(lang), safety(lang), privacy(lang), limits(lang)].join("\n\n    ");
 
-export function home(lang: Lang): string {
+function opening(lang: Lang): string {
   const t = COPY[lang];
   const scenelets = [
     `<q class="speech">${t.hero.heard}</q><span class="voice">${"<i></i>".repeat(9)}</span>`,
     `<span class="screenlet"><i></i><i></i><i></i></span><span class="finder"></span>`,
     `<span class="field"><i></i></span><span class="push">${icon("Check", "size-6")}</span>${POINTER}`,
   ];
-  const ids = { try: "demo", features: "what", safety: "safety", privacy: "privacy", install: "install" };
-  const card = (page: keyof typeof ids, className = "") => `<li id="${ids[page]}" class="reveal ${className}"><a href="./${page}/" class="panel more-card">
-          <h3>${t.pages[page].nav}</h3><p>${t.more.items[page]}</p>${icon("ArrowRight", "size-5")}
-        </a></li>`;
   return `<section class="hero">
       ${heroStill()}
       <canvas id="hero" aria-hidden="true"></canvas>
@@ -121,25 +120,14 @@ export function home(lang: Lang): string {
           </ol>
         </div>
       </div>
-    </section>
-
-    <section class="section">
-      <h2 class="display-2 reveal text-center">${t.more.title}</h2>
-      <ul class="mt-12 grid gap-4 md:grid-cols-6">
-        ${card("try", "md:col-span-3")}
-        ${card("features", "md:col-span-3")}
-        ${card("safety", "md:col-span-2")}
-        ${card("privacy", "md:col-span-2")}
-        ${card("install", "md:col-span-2")}
-      </ul>
     </section>`;
 }
 
 /** `root` is the way up to the site's top, where the demo's frame is. */
-export function tryIt(lang: Lang, root: string): string {
+function tryIt(lang: Lang, root: string): string {
   const t = COPY[lang].demo;
-  return `<section>
-      ${pageHead(t.title, t.text)}
+  return `<section id="demo" class="pt-10">
+      ${sectionHead(t.title, t.text)}
       <div class="scene scene-dawn">
         ${handArt(RISING, 1400, 900, 12)}
         <p class="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-ink-2"><span class="rounded-full bg-primary px-3 py-1 text-[13px] font-semibold text-primary-on">${t.badge}</span><span class="text-pretty">${t.note}</span></p>
@@ -173,15 +161,15 @@ function keyboard({ what }: Copy): string {
           <div class="deck" data-try hidden><div class="keys" role="group" aria-label="${keys.label}" data-typed="${what.typed}">${each(KEYS, ({ id, half }) => `<button type="button" class="${half === 0.5 ? "" : half < 1 ? "wide" : "space"}"><span class="sr-only">${names.get(id) ?? id.toUpperCase()}</span></button>`)}</div></div>`;
 }
 
-export function features(lang: Lang): string {
+function features(lang: Lang): string {
   const t = COPY[lang];
   const small: IconName[] = ["MessageCircleMore", "Mic", "Eye", "History"];
-  return `<section id="what">
-      ${pageHead(t.what.title)}
+  return `<section id="what" class="pt-[clamp(64px,9vw,120px)]">
+      ${sectionHead(t.what.title)}
       <ul id="cards" class="section grid gap-4 pt-0! md:grid-cols-2 lg:grid-cols-3">
         ${each(t.what.cards, ([title, text], i) => `<li class="reveal card" data-art="${ART[i]}">
           <div class="art" aria-hidden="true"><img src="/src/img/card-${ART[i]}.webp" alt="" width="360" height="330" loading="lazy" decoding="async" /><canvas></canvas></div>
-          <h2 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h2>
+          <h3 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h3>
           <p class="mt-1.5 text-pretty text-ink-2">${text}</p>
           ${ART[i] === "type" ? keyboard(t) : ""}
         </li>`)}
@@ -216,60 +204,53 @@ export function features(lang: Lang): string {
           <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
         </li>`)}
       </ul>
-    </section>
-
-    <section id="limits" class="section pt-0!">
-      <h2 class="display-2 reveal">${t.limits.title}</h2>
-      <dl class="mt-10 grid gap-x-12 md:grid-cols-2">
-        ${each(t.limits.items, ([title, text]) => `<div class="border-t border-hairline py-5"><dt class="font-semibold">${title}</dt><dd class="mt-1 text-pretty text-[15px] text-ink-2">${text}</dd></div>`)}
-      </dl>
     </section>`;
 }
 
-export function safety(lang: Lang): string {
+function safety(lang: Lang): string {
   const t = COPY[lang].safety;
   const guards: IconName[] = ["Hand", "Eye", "OctagonX", "Hourglass"];
-  return `<section>
-      ${pageHead(t.title, t.text)}
+  return `<section id="safety" class="pt-[clamp(32px,5vw,64px)]">
+      ${sectionHead(t.title, t.text)}
       <div class="section grid items-center gap-12 pt-0! lg:grid-cols-2 lg:gap-16">
         <div class="tilt mx-auto w-full max-w-[480px]"><span class="halo" aria-hidden="true"></span><div class="sheet-shot">${shot("approve", t.alt, [460, 362])}</div></div>
         <ul class="space-y-6">
           ${each(t.points, ([title, text], i) => `<li class="reveal flex gap-4">
             <span class="grid size-11 shrink-0 place-items-center rounded-[13px] bg-amber text-amber-on">${icon(pick(guards, i), "size-[22px]")}</span>
-            <div><h2 class="font-semibold">${title}</h2><p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p></div>
+            <div><h3 class="font-semibold">${title}</h3><p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p></div>
           </li>`)}
         </ul>
       </div>
     </section>
 
     <section id="levels" class="section pt-0!">
-      <h2 class="display-2 reveal">${t.levels.title}</h2>
-      <ol class="mt-10 grid gap-4 md:grid-cols-3">
-        ${each(t.levels.items, ([title, text]) => `<li class="reveal panel p-6"><h3 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h3><p class="mt-2 text-pretty text-ink-2">${text}</p></li>`)}
+      <h3 class="reveal text-[26px] font-semibold tracking-[-.02em]">${t.levels.title}</h3>
+      <ol class="mt-6 grid gap-4 md:grid-cols-3">
+        ${each(t.levels.items, ([title, text]) => `<li class="reveal panel p-6"><h4 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h4><p class="mt-2 text-pretty text-ink-2">${text}</p></li>`)}
       </ol>
       <p class="mt-6 text-pretty text-ink-2">${t.levels.note}</p>
-      ${link("../docs/permissions/#asked", t.levels.link, "mt-2")}
+      ${link("./docs/permissions/#asked", t.levels.link, "mt-2")}
       <div class="reveal panel mt-10 p-6 sm:p-8">
-        <h3 class="text-[20px] font-semibold tracking-[-.016em]">${t.open.title}</h3>
+        <h4 class="text-[20px] font-semibold tracking-[-.016em]">${t.open.title}</h4>
         ${list(t.open.items, () => "ShieldAlert", "text-amber-ink")}
         <p class="mt-5 text-pretty rounded-2xl bg-amber-soft px-4 py-3 text-[15px] text-amber-ink">${t.open.note}</p>
       </div>
     </section>`;
 }
 
-export function privacy(lang: Lang): string {
+function privacy(lang: Lang): string {
   const t = COPY[lang].privacy;
   const leaving: IconName[] = ["Mic", "Monitor", "MessageCircleMore", "Eye"];
   const staying: IconName[] = ["History", "FileKey"];
-  return `<section class="pt-24">
+  return `<section id="privacy">
       <div class="scene scene-night">
         ${handArt(RISING, 1400, 900, 9)}
         <div class="relative mx-auto max-w-[1080px]">
-          <h1 class="display-1 max-w-[900px] text-balance">${t.title}</h1>
+          <h2 class="display-1 max-w-[900px] text-balance">${t.title}</h2>
           <p class="mt-6 max-w-[620px] text-pretty text-[17px] text-ink-2 sm:text-[19px]">${t.text}</p>
           <div class="mt-14 grid gap-4 md:grid-cols-2">
             ${each([t.out, t.kept], ({ title, items, note }, i) => `<div class="reveal glass rounded-[28px] p-6 sm:p-8">
-              <h2 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h2>
+              <h3 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h3>
               ${list(items, (n) => pick(i ? staying : leaving, n), "text-accent-ink")}
               <p class="mt-5 text-pretty text-[15px] text-ink-2">${note}</p>
             </div>`)}
@@ -277,5 +258,15 @@ export function privacy(lang: Lang): string {
           <div class="reveal window mx-auto mt-4 max-sm:hidden">${shot("history", t.alt, [920, 552], undefined, true)}</div>
         </div>
       </div>
+    </section>`;
+}
+
+function limits(lang: Lang): string {
+  const t = COPY[lang];
+  return `<section id="limits" class="section">
+      <h2 class="display-2 reveal">${t.limits.title}</h2>
+      <dl class="mt-10 grid gap-x-12 md:grid-cols-2">
+        ${each(t.limits.items, ([title, text]) => `<div class="border-t border-hairline py-5"><dt class="font-semibold">${title}</dt><dd class="mt-1 text-pretty text-[15px] text-ink-2">${text}</dd></div>`)}
+      </dl>
     </section>`;
 }

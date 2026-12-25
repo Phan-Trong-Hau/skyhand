@@ -141,24 +141,6 @@
     @apply flex w-fit items-center gap-1 text-[15px] font-semibold text-accent-ink hover:underline;
   }
 
-  /* The pages, on a narrow screen: a popover, so it needs no script. */
-  .menu {
-    inset: 76px 12px auto;
-    width: auto;
-    margin: 0;
-    border-radius: 24px;
-    background: linear-gradient(var(--sheet), var(--sheet)), var(--canvas); /* a sheet is not quite opaque */
-    box-shadow: 0 0 0 0.5px var(--outline), 0 12px 36px rgb(0 0 0 / 0.2);
-    padding: 10px;
-    color: var(--ink);
-    &::backdrop {
-      background: var(--scrim);
-    }
-    @media (width >= 64rem) {
-      display: none;
-    }
-  }
-
   .window {
     position: relative;
     overflow: hidden;

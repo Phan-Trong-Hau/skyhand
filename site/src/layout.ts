@@ -30,8 +30,6 @@ interface Page {
   body: string; // attributes
 }
 
-const MENU = ["try", "features", "safety", "privacy", "install"] as const;
-
 /**
  * English is at the top, Vietnamese in vi/, and each page but the first in a folder of its own. Links are
  * relative, so the site works in any folder. `main` is given the way to the site's top.
@@ -47,12 +45,9 @@ export function layout({ lang, name, title, description, script, styles, body }:
     return `<a href="${href}" lang="${code}" hreflang="${code}" aria-label="${label}, ${full}" ${current ? 'aria-current="true"' : ""}
       class="grid h-9 min-w-9 place-items-center rounded-full px-2 text-[13px] font-semibold text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control">${label}</a>`;
   };
-  const item = "flex h-10 items-center rounded-full px-3 text-[14px] font-medium text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control";
-  const items = (className: string) =>
-    each(MENU, (page) => `<a href="${page === name ? "./" : `${home}/${page}/`}" ${page === name ? 'aria-current="page"' : ""} class="${item} ${className}">${t.pages[page].nav}</a>`) +
-    `<a href="${home}/docs/" class="${item} ${className}">${t.nav.docs}</a>`;
+  const item = "flex h-10 items-center rounded-full px-3 text-[14px] font-medium text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control whitespace-nowrap max-sm:px-2 max-sm:text-[13px]";
   const footer = [
-    [`${home}/docs/`, t.nav.docs], [`${name === "features" ? "" : `${home}/features/`}#limits`, t.footer.limits],
+    [`${home}/docs/`, t.nav.docs], [`${name === "home" ? "" : `${home}/`}#limits`, t.footer.limits],
     [REPO, t.footer.source], [`${REPO}/issues`, t.footer.issues],
   ] as const;
 
@@ -77,19 +72,18 @@ export function layout({ lang, name, title, description, script, styles, body }:
   <a href="#main" class="skip">${t.skip}</a>
 
   <header class="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-between gap-2 p-3 sm:p-4 lg:justify-center">
-    <nav aria-label="${t.nav.label}" class="glass pointer-events-auto flex h-13 items-center gap-1 rounded-full p-1.5 pl-4">
-      <a href="${home}/" ${name === "home" ? 'aria-current="page"' : ""} class="mr-2 flex items-center gap-2 rounded-full text-[16px] font-semibold tracking-[-.02em]">
-        <img src="${logo}" alt="" width="24" height="24" />skyhand
+    <nav aria-label="${t.nav.label}" class="glass pointer-events-auto flex h-13 items-center gap-1 rounded-full p-1.5 pl-4 max-sm:gap-0.5 max-sm:pl-3">
+      <a href="${home}/" ${name === "home" ? 'aria-current="page"' : ""} class="flex h-10 items-center gap-2 rounded-full sm:mr-2 text-[16px] font-semibold tracking-[-.02em]">
+        <img src="${logo}" alt="" width="24" height="24" /><span class="max-sm:sr-only">skyhand</span>
       </a>
-      ${items("max-lg:hidden")}
-      <a href="${REPO}" class="press ml-1 flex h-10 items-center rounded-full bg-ink px-4 text-[14px] font-semibold text-canvas max-lg:hidden">GitHub</a>
-      <button type="button" popovertarget="menu" class="press flex h-10 cursor-pointer items-center rounded-full bg-ink px-4 text-[14px] font-semibold text-canvas lg:hidden">${t.nav.menu}</button>
+      <a href="${name === "install" ? "./" : `${home}/install/`}" ${name === "install" ? 'aria-current="page"' : ""} class="${item}">${t.nav.install}</a>
+      <a href="${home}/docs/" class="${item}">${t.nav.docs}</a>
+      <a href="${REPO}" class="press ml-1 flex h-10 items-center rounded-full bg-ink px-4 text-[14px] font-semibold text-canvas max-sm:px-3 max-sm:text-[13px]">GitHub</a>
     </nav>
-    <nav aria-label="${t.nav.language}" class="glass pointer-events-auto flex h-13 items-center rounded-full p-2 lg:absolute lg:right-4">
+    <nav aria-label="${t.nav.language}" class="glass pointer-events-auto flex h-13 items-center rounded-full p-2 max-sm:p-1.5 lg:absolute lg:right-4">
       ${language("en", "EN", "English")}${language("vi", "VI", "Tiếng Việt")}
     </nav>
   </header>
-  <nav id="menu" popover aria-label="${t.nav.menu}" class="menu">${items("text-[17px]! h-12!")}<a href="${REPO}" class="${item} text-[17px]! h-12!">GitHub</a></nav>
 
   <main id="main" tabindex="-1">
     ${main(root)}
