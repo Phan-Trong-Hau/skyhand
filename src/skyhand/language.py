@@ -54,6 +54,8 @@ class Voice:
     ban: str  # the same for the model
     sure: str  # the question it asks before it deletes or sends
     denied: str  # what it is told of a refusal, without those words: it repeats what it reads
+    # Short answers, which start a sentence of the user's rather than an echo of the model's.
+    replies: frozenset[str]
     stop: str  # on the button on the screen, as stop_button.py draws it
     other_numbers: frozenset[str] = frozenset()  # never the code, but a guess all the same
     # What an answer may be written with; other signs make it an amount or a question.
@@ -119,6 +121,7 @@ VOICES = {
         ),
         sure="Are you sure?",
         denied="the user said no, or did not answer",
+        replies=frozenset({"yes", "yeah", "yep", "ok", "okay", "sure", "no", "nope"}),
         stop="STOP",
         plain=re.compile(r"[\w\s.,!…]*"),
     ),
@@ -143,6 +146,7 @@ VOICES = {
         ),
         sure="Bạn có chắc không?",
         denied="user did not approve",
+        replies=frozenset({"có", "ừ", "ừm", "vâng", "dạ", "rồi", "đúng", "ok", "okay", "không"}),
         stop="DỪNG",
     ),
 }

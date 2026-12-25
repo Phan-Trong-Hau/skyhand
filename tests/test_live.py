@@ -4956,3 +4956,112 @@ async def test_a_picture_from_before_the_last_action_is_not_passed_off_as_curren
     session.say(calls(move("a"), click("b")))
     await assert_no_current_picture(b, session, 2)
     assert button_presses(rig) == 0
+
+
+# --- a quick answer, told from the echo of the model's own voice ---
+
+
+async def asks_the_user_in_skyhand(bench, rig, *question, language="en"):
+    """The model has just spoken for 2 s, and an action waits for the user to leave skyhand."""
+    session = FakeSession()
+    b = bench(session, level="needed", language=language)
+    b.hold.clear()
+    rig.windows.in_sight = rig.windows.has_focus = rig.windows.taken = True
+    await b.start()
+    session.say(*[said(text) for text in question], audio_out(2), content(turn_complete=True))
+    await until(lambda: b.of("turn_complete"))
+    session.say(calls(click("a")))
+    await until(lambda: b.holds)
+    b.now += 3  # 1 s after the last word
+    return b, session
+
+
+async def hears(b, session, *deltas):
+    count = len(b.of("transcript"))
+    session.say(*[heard(delta) for delta in deltas])
+    await until(lambda: len(b.of("transcript")) == count + len(deltas))
+
+
+QUESTION = "I found the report. ", "Shall I open the file and do it now?"
+
+
+@pytest.mark.parametrize(
+    "deltas",
+    [["yes, do it"], ["Y", "es"], ["okay"], ["close that window please"], ["wait, not that one"]],
+)
+async def test_a_quick_answer_releases_the_action_that_waits(bench, rig, deltas):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    await hears(b, session, *deltas)
+    assert "spoken" in (await answer(session)).response["error"]
+    assert not rig.windows.taken
+
+
+async def test_a_quick_vietnamese_answer_releases_it_too(bench, rig):
+    question = "Mình thấy tệp báo cáo rồi, mở nhé?"
+    b, session = await asks_the_user_in_skyhand(bench, rig, question, language="vi")
+    await hears(b, session, "ừ mở đi")
+    assert "spoken" in (await answer(session)).response["error"]
+
+
+@pytest.mark.parametrize(
+    "deltas",
+    [
+        ["Shall I open the file and do it now?"],
+        ["open the", " file"],
+        ["op", "en the vial and"],  # misheard
+        ["shell I open the while"],
+        ["report"],
+        ["reports"],
+        ["... "],
+    ],
+)
+async def test_the_models_own_echo_releases_nothing(bench, rig, deltas):
+    b, session = await asks_the_user_in_skyhand(bench, rig, *QUESTION)
+    await hears(b, session, *deltas)
+    b.quiet.set()
+    await asyncio.sleep(0.01)
+    assert b.holds and rig.windows.taken
+
+
+async def test_a_reply_that_the_model_has_said_itself_is_not_told_from_its_echo(bench, rig):
+    b, session = await asks_the_user_in_skyhand(bench, rig, "Shall I open it, yes or no?")
+    await hears(b, session, "yes")
+    b.quiet.set()
+    await asyncio.sleep(0.01)
+    assert b.holds and rig.windows.taken
+
+
+async def test_audio_without_a_transcript_may_be_the_echo_of_anything(bench, rig):
+    b, session = await asks_the_user_in_skyhand(bench, rig)
+    await hears(b, session, "yes, do it")
+    assert b.holds and rig.windows.taken
+
+
+async def test_a_word_cut_short_is_judged_at_the_pause(bench, rig):
+    """ "no" may be the beginning of "notes", until nothing follows."""
+    b, session = await asks_the_user_in_skyhand(bench, rig, "Shall I open the notes?")
+    await hears(b, session, "no")
+    assert rig.windows.taken
+    b.quiet.set()
+    assert "spoken" in (await answer(session)).response["error"]
+
+
+async def test_what_the_model_said_long_ago_has_no_echo(bench, rig):
+    b, session = await asks_the_user_in_skyhand(bench, rig, "The window is closed.")
+    b.now += 60
+    session.say(said("Anything else?"), audio_out(1))
+    await until(lambda: len(b.of("transcript")) == 2)
+    b.now += 1.5
+    await hears(b, session, "close the window")
+    assert not rig.windows.taken
+
+
+async def test_a_quick_answer_still_has_to_be_repeated_to_approve(bench, rig):
+    """Telling it from an echo is good enough to let go of the window, not to press Enter."""
+    b, session = await asked(bench, rig)
+    session.say(said("Để mình gửi tệp."), audio_out(2))
+    await until(lambda: any(isinstance(e, bytes) for e in b.events))
+    b.now += 3
+    await say_and_pause(b, session, "cho phép {c}")
+    assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")]
+    assert not b.of("confirm_closed") and not rig.log
