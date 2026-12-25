@@ -8,13 +8,13 @@
   }
 }
 
-/* The answer that the demo gives by itself. */
-@layer components {
-  .tapped {
-    scale: 0.96;
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-  }
+/* A picture that changes under the pointer must not swallow the click. */
+button svg {
+  pointer-events: none;
+}
+/* Nothing on this computer could read the answers out. */
+[data-voiceless] button:has(> .lucide-volume-x) {
+  display: none;
 }
 
 /* The window is small here, so the state of the session leaves more room for the conversation. */

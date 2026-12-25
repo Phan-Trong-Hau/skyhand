@@ -135,8 +135,10 @@ orb, and one object for each of see, touch and type. They are shaders on plain W
 - A scene draws only while it is on screen and something moves, then rests. Its resolution is capped, and drops if frames are slow.
 - Without WebGL, without JavaScript and with `prefers-reduced-motion`, pictures of the same scenes stand in, and every text shows.
 - The demo is the app's own window over a made-up session. It is always labelled as a simulation. It sends nothing.
-  The window stands on the laptop's screen, or under the desktop on a narrow page. It plays by itself while it is in view and belongs to the visitor from
-  their first click or key; it is silent, never takes the focus, and does not start by itself if less motion is asked for.
+  The window stands on a plain screen that fits in the browser's window as a whole, or under the desktop on a narrow page. It plays by itself while it is in
+  view and belongs to the visitor from their first click or key; it never takes the focus, and does not start by itself if less motion is asked for.
+  Requests and approvals are shown as speech, with a caption on the pretend desktop. The real microphone is never used. It is silent unless the visitor turns
+  on reading aloud, which uses only voices that are on their computer and is not offered without one (`web/src/playground/voice.ts`).
 
 ## Logo
 

@@ -5,6 +5,7 @@ import { htmlFiles as docsFiles } from "../docs/outputs";
 import { COPY, type Lang } from "../src/copy";
 import { at, type Hand, paths } from "../src/hand";
 import { LEVELS } from "../../web/src/lib/level";
+import { CODE } from "../../web/src/playground/session";
 import { KEYS } from "../src/keys";
 import type { PageName } from "../src/layout";
 import { MOVED, pageFiles, PAGES, REDIRECTS, renderPage } from "../src/page";
@@ -119,8 +120,8 @@ describe.each(pages)("the %s %s page", (lang, name) => {
   it("gives each button its own name", () => {
     const main = /<main[^]*<\/main>/.exec(html)![0];
     const buttons = all(main, /<button\b[^>]*>(.*?)<\/button>/g).map((text) => text.replace(/<[^>]+>/g, ""));
-    // The demo's play button and its STOP; the keyboard to try with its sound; the commands.
-    const expected: Partial<Record<PageName, number>> = { home: 2 + 1 + KEYS.length, install: 11 };
+    // The demo's play button, speaker, spoken answer and STOP; the keyboard to try with its sound; the commands.
+    const expected: Partial<Record<PageName, number>> = { home: 4 + 1 + KEYS.length, install: 11 };
     expect(buttons).toHaveLength(expected[name] ?? 0);
     expect(new Set(buttons).size).toBe(buttons.length);
   });
@@ -250,6 +251,7 @@ it("uses the app's own words, and says where the key and the language are set", 
     expect(demo.moments.arm).toContain(`“${text.dock.allowControl}”`);
     expect(demo.moments.approve).toContain(`“${text.confirm.allow}”`);
     expect(demo.moments.approve).toContain(`“${text.confirm.deny}”`);
+    expect(demo.say).toBe(text.confirm.say(text.confirm.phrase(CODE)));
     expect(demo.moments.ended).toContain(`“${text.start}”`);
     expect(privacy.out.note).toContain(`“${text.start}”`);
     expect(safety.levels.items.map(([level]) => level)).toEqual(LEVELS.map((id) => text.levels[id].name));

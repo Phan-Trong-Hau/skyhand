@@ -1,12 +1,12 @@
 /** The demo: the app's own window in a frame, and around it the pretend desktop that it controls, drawn here. */
+import type { Caption } from "../../web/src/playground/session";
 import { type Desktop, drawDesktop, EMPTY, HEIGHT, type Lang, paints, type Point, WIDTH } from "../../web/src/playground/desktop";
-import { chord } from "./chord";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const PRESS_MS = 420;
 const ALL = [0, 0, WIDTH, HEIGHT] as const;
 /** On a narrow page the app's window is below the desktop, so its place on it is cut off. */
-const RIGHT = [488, 0, WIDTH - 488, 730] as const;
+const RIGHT = [488, 0, WIDTH - 488, HEIGHT] as const;
 /** The app's window is made smaller, down to this, before it gets less room. In CSS pixels it is as wide as on the desktop. */
 const SMALLEST = 0.82;
 const APP_WIDTH = 464;
@@ -73,25 +73,6 @@ function screen(canvas: HTMLCanvasElement, lang: Lang) {
   };
 }
 
-/** The laptop's keys and trackpad light up as skyhand uses them. */
-function deck(svg: SVGSVGElement) {
-  const keys = JSON.parse(svg.dataset.keys!) as Record<string, string>;
-  const pressed = svg.querySelector(".pressed")!;
-  const pad = svg.querySelector(".pad")!;
-  const flash = (element: Element) => {
-    element.classList.add("lit");
-    setTimeout(() => element.classList.remove("lit"), 260);
-  };
-  return {
-    press(names: string[]) {
-      if (!names.length) return;
-      pressed.setAttribute("d", names.map((name) => keys[name]).join(""));
-      flash(pressed);
-    },
-    tap: (after: number) => window.setTimeout(flash, after, pad),
-  };
-}
-
 export function open(sim: HTMLElement) {
   const lang = sim.dataset.lang as Lang;
   const copy = JSON.parse(sim.dataset.copy!) as {
@@ -108,9 +89,9 @@ export function open(sim: HTMLElement) {
   const says = sim.querySelector(".sim-says")!;
   const stop = sim.querySelector<HTMLButtonElement>(".sim-stop")!;
   const show = screen(canvas, lang);
-  const { press, tap } = deck(sim.querySelector<SVGSVGElement>(".base")!);
-  let last = EMPTY;
-  let tapping = 0;
+  const speaker = sim.querySelector<HTMLButtonElement>(".sim-speaker")!;
+  const caption = sim.querySelector(".sim-caption")!;
+  const answer = sim.querySelector<HTMLButtonElement>(".sim-answer")!;
   const tell = (message: object) =>
     frame.contentWindow?.postMessage({ skyhand: true, ...message }, location.origin === "null" ? "*" : location.origin);
 
@@ -153,31 +134,43 @@ export function open(sim: HTMLElement) {
       sim.parentElement!.classList.add("ready");
       watch.observe(sim.querySelector(".sim-screen")!);
     }
-    if (data.tour) touring = data.tour !== "off";
+    if (data.tour) {
+      touring = data.tour !== "off";
+      sim.classList.toggle("held", data.tour === "held");
+    }
     if (data.tour === "off") {
       wanted = false;
       says.setAttribute("aria-live", "polite");
       play();
     }
     if (data.moment in copy.moments && !touring && !wanted) says.innerHTML = copy.moments[data.moment]!; // our own words, see copy.ts
-    if (data.moment === "stopped") {
-      show.freeze();
-      clearTimeout(tapping);
+    if (data.moment === "stopped") show.freeze();
+    if (data.moment) answer.hidden = touring || data.moment !== "approve" || !data.voice;
+    if (data.caption !== undefined) {
+      const { who, text, live } = (data.caption ?? {}) as Partial<Caption>;
+      caption.classList.toggle("live", Boolean(live));
+      caption.classList.toggle("gone", !who);
+      if (who) caption.classList.toggle("mine", who === "user");
+      if (text) caption.lastElementChild!.textContent = text;
     }
+    if (typeof data.voices === "boolean") speaker.hidden = !data.voices;
+    if (typeof data.speaker === "boolean") speaker.setAttribute("aria-pressed", String(data.speaker));
     if (typeof data.armed === "boolean") {
       stop.hidden = !data.armed;
       sim.classList.toggle("armed", data.armed);
     }
     if (data.desktop) {
       show.show(data.desktop, data.glide, data.click);
-      if (data.click) tapping = tap(data.glide * 0.86);
-      press(chord(last, data.desktop));
-      last = data.desktop;
       canvas.setAttribute("aria-label", copy.screen[data.desktop.app as Desktop["app"]]);
     }
   });
   canvas.addEventListener("click", () => tell({ take: true }));
   stop.addEventListener("click", () => tell({ stop: true }));
+  speaker.addEventListener("click", () => tell({ speaker: speaker.ariaPressed !== "true" }));
+  answer.addEventListener("click", () => {
+    answer.hidden = true;
+    tell({ sayAllow: true });
+  });
   // Esc stops it from this side too, as long as one is in the demo.
   sim.addEventListener("keydown", ({ key }) => key === "Escape" && tell({ stop: true }));
   frame.src = sim.dataset.src!;

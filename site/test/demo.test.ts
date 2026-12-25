@@ -2,11 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type Level, LEVELS } from "../../web/src/lib/level";
-import { type Desktop, EMPTY } from "../../web/src/playground/desktop";
+import { EMPTY } from "../../web/src/playground/desktop";
 import { asksFirst, type Job, JOBS } from "../../web/src/playground/script";
+import { CODE } from "../../web/src/playground/session";
 import { COPY } from "../src/copy";
-import { chord } from "../src/chord";
-import { laptop } from "../src/laptop";
 import { renderPage } from "../src/page";
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, "../..", path), "utf8");
@@ -25,23 +24,21 @@ it("asks for the same calls as the server", () => {
   ]);
 });
 
-it("lights the keys that skyhand presses, and pastes text as it does", () => {
-  const drawn = JSON.parse(/data-keys="([^"]+)"/.exec(laptop(""))![1]!.replaceAll("&quot;", '"')) as Record<string, string>;
-  for (const [name, job] of Object.entries<Job>(JOBS)) {
-    let desktop: Desktop = EMPTY;
-    for (const step of job.steps) {
-      const next = step.change(desktop, "en");
-      const expected = { click: [], scroll: [], type_text: ["ctrl", "v"], press_keys: step.args("en").keys }[step.name];
-      expect(chord(desktop, next), `${name}: ${step.name}`).toEqual(expected);
-      for (const key of chord(desktop, next)) expect(drawn[key]).toMatch(/^M[^NaN]+z$/);
-      desktop = next;
+it("answers with a code that the server takes in both languages, and the model says no word that approves", () => {
+  const server = read("src/skyhand/language.py");
+  expect(server.match(new RegExp(`^\\s+"${CODE}": \\{"${CODE}"`, "gm"))).toHaveLength(2);
+  for (const { begin, done, refused } of Object.values<Job>(JOBS)) {
+    const said = [begin, typeof done === "function" ? done(EMPTY) : done, refused];
+    for (const { en, vi } of said) {
+      expect(en).not.toMatch(/allow|approv/i);
+      expect(vi).not.toMatch(/cho phép|đồng ý/i);
     }
   }
 });
 
 it("reaches nothing outside the page", () => {
-  for (const file of ["session.ts", "script.ts", "desktop.ts", "main.tsx"]) {
-    expect(read(`web/src/playground/${file}`)).not.toMatch(/fetch\(|WebSocket|getUserMedia|getDisplayMedia|SkyhandClient/);
+  for (const file of ["session.ts", "script.ts", "desktop.ts", "main.tsx", "voice.ts"]) {
+    expect(read(`web/src/playground/${file}`)).not.toMatch(/fetch\(|WebSocket|getUserMedia|getDisplayMedia|SpeechRecognition|SkyhandClient/);
   }
 });
 
@@ -54,9 +51,10 @@ describe.each(["en", "vi"] as const)("on the %s page", (lang) => {
     expect(html).toMatch(new RegExp(`${demo.badge}</p>\\s*<div class="play">`));
   });
 
-  it("has the app's window on the laptop's screen, and a button to pause it", () => {
-    expect(html).toMatch(/class="sim-screen">[^]*<canvas[^]*<iframe[^]*<svg[^>]*class="base"/);
+  it("has the app's window on a screen, a button to pause it, and a speaker that is off and not yet shown", () => {
+    expect(html).toMatch(/class="sim-screen">[^]*<canvas[^]*<iframe/);
     expect(html).toMatch(/<button type="button" class="sim-play/);
+    expect(html).toMatch(/<button type="button" class="sim-speaker[^>]* hidden aria-pressed="false"/);
   });
 
   it("explains every moment", () => {
