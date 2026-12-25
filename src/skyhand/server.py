@@ -26,6 +26,7 @@ from .frames import SIZE
 from .history import History, Recorder
 from .live import LiveBridge
 from .safety import LEVELS, Guard
+from .screen import Grabber, Watcher
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +38,7 @@ _MAX_AUDIO = 32_000  # bytes: one second of 16 kHz PCM; the page sends ~40 ms
 _JPEG_MAGIC = b"\xff\xd8\xff"
 _AUDIO_TAG, _FRAME_TAG = 1, 2
 OVERVIEW_TAG = 3
+_LOOK_TAG = 4  # alone: the page asks for a picture, where it used to send one
 _MAX_QUEUE = 200
 _SEND_TIMEOUT = 10
 _CLOSE_TIMEOUT = 1
@@ -115,6 +117,15 @@ class _Client:
         self.closed = False
         self.bridge: LiveBridge | None = None
         self.recorder: Recorder | None = None
+        self.watcher: Watcher | None = None  # if the server captures the screen
+
+    def show_screen(self, watching: bool, many: bool) -> None:
+        """Tell the page what the watcher says. More than one output ends control."""
+        self.push(protocol.screen(watching, many))
+        if many:
+            was_on = self.guard.armed
+            self.guard.stop()
+            self.show_control(was_on, "monitor")
 
     async def emit(self, item: dict | bytes) -> None:
         """What the bridge calls. It never waits for the browser."""
@@ -180,7 +191,7 @@ async def _receive_from(
         if data is not None:
             if len(data) > MAX_MESSAGE:
                 return _TOO_BIG
-            await _handle_media(data, bridge)
+            await _handle_media(data, bridge, client.watcher)
         elif text is not None:
             if _size(text) > MAX_MESSAGE:
                 return _TOO_BIG
@@ -190,13 +201,16 @@ async def _receive_from(
     return _INTERNAL_ERROR
 
 
-async def _handle_media(data: bytes, bridge: LiveBridge) -> None:
+async def _handle_media(data: bytes, bridge: LiveBridge, watcher: Watcher | None) -> None:
     if not data:
         return
     tag, payload = data[0], data[1:]
     if tag == _AUDIO_TAG:
         if payload and len(payload) <= _MAX_AUDIO and len(payload) % 2 == 0:  # s16le
             await bridge.audio(payload)
+    elif watcher:  # which takes the frames
+        if tag == _LOOK_TAG:
+            watcher.look()
     elif tag == _FRAME_TAG and payload.startswith(_JPEG_MAGIC):
         await bridge.frame(payload)
     elif tag == OVERVIEW_TAG and len(payload) == SIZE:
@@ -233,23 +247,25 @@ def _handle_control(
     if len(text) > _MAX_CONTROL:
         return None
     was_on, ended = guard.armed, runner.done() or client.closed
+    # The pointer belongs to no output, so it might press on one that is not shown.
+    unfit = ended or bool(client.watcher and client.watcher.many)
     if kind == "stop":  # always honoured: it only takes control away
         by = message.get("by")
         guard.stop()
         client.show_control(was_on, by if isinstance(by, str) and by in _STOPPED_BY else "page")
     elif kind == "arm" and fields == {"type"}:
-        if not ended:  # nothing is left to control then
+        if not unfit:  # once it has ended, nothing is left to control
             guard.arm()
         client.show_control(was_on, "switch")
     elif kind == "arm" and fields == {"type", "stops"} and type(message["stops"]) is int:
-        if not ended:  # by itself, when a session has begun
+        if not unfit:  # by itself, when a session has begun
             guard.arm_at_start(message["stops"])
         client.show_control(was_on, "start")
     elif kind == "pause" and fields == {"type"}:  # while the user chooses a level
         guard.pause()
         client.show_control(was_on, "level")
     elif kind == "resume" and fields == {"type"}:
-        if not ended:
+        if not unfit:
             guard.resume()
         client.show_control(was_on, "level")
     elif kind == "mic" and fields == {"type", "on"} and isinstance(message["on"], bool):
@@ -283,8 +299,9 @@ async def _serve_client(
     guard: Guard,
     bridge_factory: Callable[[Emit], LiveBridge],
     record_with: Callable[[_Client], Recorder] | None,
+    screen: Grabber | None,
 ) -> None:
-    bridge = runner = recorder = None
+    bridge = runner = recorder = watching = None
     tasks: list[asyncio.Task] = []
     code: int | None = _INTERNAL_ERROR
     try:
@@ -298,7 +315,13 @@ async def _serve_client(
                 recorder.record(item)
 
         bridge = client.bridge = bridge_factory(emit)
+        if screen:
+            bridge.sends_pictures = True
+            client.watcher = Watcher(screen, bridge, client.show_screen)
+            watching = asyncio.create_task(client.watcher.run())
         runner = asyncio.create_task(_run_bridge(bridge, client, guard))
+        if watching:
+            runner.add_done_callback(lambda _: watching.cancel())
         receiver = asyncio.create_task(_receive_from(socket, client, bridge, guard, runner))
         tasks = [
             receiver,
@@ -317,6 +340,9 @@ async def _serve_client(
         # Disarm first: everything below may wait, or be cancelled.
         client.closed = True
         guard.release()
+        if watching:  # before the bridge, whose end may take a while
+            watching.cancel()
+            tasks.append(watching)
         for task in tasks:
             task.cancel()
         try:
@@ -445,8 +471,12 @@ def create_app(
     static_dir: Path | None,
     history: History | None = None,
     settings_file: Path | None = None,
+    open_screen: Callable[[], Grabber] | None = None,
 ) -> FastAPI:
-    """With a settings_file, the permission level is taken from it and kept there."""
+    """With a settings_file, the permission level is taken from it and kept there.
+
+    With open_screen the server can capture the screen, for a page that asks it to.
+    """
     if not token:
         raise ValueError("the token must not be empty")
     if settings_file:
@@ -500,7 +530,9 @@ def create_app(
             return
         current = client = _Client(guard)  # no await since the check
         try:
-            await _serve_client(socket, client, guard, bridge_factory, record_with)
+            served = socket.query_params.getlist("screen") == ["server"]
+            screen = open_screen() if served and open_screen else None
+            await _serve_client(socket, client, guard, bridge_factory, record_with, screen)
         finally:
             current = None
             quiet_from = time.monotonic() + _QUIET
@@ -544,6 +576,14 @@ def create_app(
         if current:
             current.push(protocol.level(level))
         return _reply({"level": level, "saved": saved})
+
+    @app.get("/api/screen")
+    async def get_screen(request: Request) -> JSONResponse:
+        """Whether the server can capture the screen, so that the page need not ask to."""
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        works = bool(open_screen) and await asyncio.to_thread(open_screen().available)
+        return _reply({"server": works})
 
     @app.get("/healthz")
     async def health() -> dict:

@@ -4,6 +4,7 @@ import logging
 import os
 import signal
 import socket
+import time
 from contextlib import asynccontextmanager, contextmanager
 
 import pytest
@@ -12,6 +13,7 @@ from evdev.uinput import UInputError
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from test_live import FakeConnect, FakeSession, calls
+from test_screen import FakeScreen
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
@@ -38,6 +40,7 @@ class FakeBridge:
         self.mic_allowed = self.raise_allowed = True
         self.acting = False
         self.guard: Guard | None = None  # set by Rig
+        self.sends_pictures = False
         self.overviews = []  # with the number of frames before each
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
@@ -83,13 +86,21 @@ class FakeBridge:
 
 
 class Rig:
-    def __init__(self, static_dir=None, port=8765, make=FakeBridge, settings_file=None):
+    def __init__(
+        self, static_dir=None, port=8765, make=FakeBridge, settings_file=None, open_screen=None
+    ):
         self.guard = Guard()
         self.bridges: list[FakeBridge] = []
         self.make = make
         settings = Settings(api_key=KEY, port=port)
         self.app = server.create_app(
-            settings, self.guard, self.factory, TOKEN, static_dir, settings_file=settings_file
+            settings,
+            self.guard,
+            self.factory,
+            TOKEN,
+            static_dir,
+            settings_file=settings_file,
+            open_screen=open_screen,
         )
 
     def factory(self, emit):
@@ -1313,3 +1324,171 @@ def test_service_without_a_runtime_dir_stops(monkeypatch, tmp_path, capsys, serv
     assert stopped.value.code == 1 and calls == {}
     assert "XDG_RUNTIME_DIR" in captured.err
     assert "sekrit-token" not in captured.out + captured.err
+
+
+# --- pictures that the server takes ---
+
+LOOK = b"\x04"
+
+
+class Desk:
+    """An app that can capture the screen, and what it opened for that."""
+
+    def __init__(self):
+        self.screens = []
+        self.works = True
+        self.rig = Rig(open_screen=self.open)
+
+    def open(self):
+        self.screens.append(FakeScreen())
+        self.screens[-1].available = lambda: self.works
+        return self.screens[-1]
+
+    @property
+    def screen(self):
+        return self.screens[-1]
+
+
+@pytest.fixture
+def desk():
+    return Desk()
+
+
+@pytest.fixture
+def desk_client(desk):
+    with TestClient(desk.rig.app, base_url=BASE) as client:
+        yield client
+
+
+def ws_seeing(client, screen="server"):
+    return client.websocket_connect(f"/ws?token={TOKEN}&screen={screen}", headers=headers())
+
+
+def look(sock):
+    """Ask for a picture and return what the page is told, if that has changed."""
+    sock.send_bytes(LOOK)
+    return sock.receive_json()
+
+
+def wait_for(true):
+    deadline = time.monotonic() + 5
+    while not true():
+        assert time.monotonic() < deadline
+        time.sleep(0.005)
+
+
+def ask_screen(client, **sent):
+    return client.get("/api/screen", headers={"host": HOST, "x-skyhand-token": TOKEN, **sent})
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_says_whether_it_can_capture(desk, desk_client, works):
+    desk.works = works
+    answer = ask_screen(desk_client)
+    assert answer.json() == {"server": works}
+    assert answer.headers["cache-control"] == "no-store"
+    assert desk.screen.grabs == 0
+
+
+def test_cannot_capture_without_a_way_to(client):
+    assert ask_screen(client).json() == {"server": False}
+
+
+def test_only_the_page_may_ask_whether(desk, desk_client):
+    assert ask_screen(desk_client, **{"x-skyhand-token": "x"}).status_code == 401
+    assert ask_screen(desk_client, origin="http://evil.example").status_code == 403
+    assert desk.screens == []
+
+
+def test_takes_a_picture_when_the_page_asks(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        sync(sock)
+        assert desk.screen.grabs == 0
+        assert look(sock) == protocol.screen(True, False)
+        bridge = desk.rig.bridge
+        wait_for(lambda: bridge.frames)
+        assert bridge.sends_pictures
+        assert bridge.frames[0].startswith(b"\xff\xd8\xff")
+        assert [(len(pixels), before) for pixels, before in bridge.overviews] == [(SIZE, 0)]
+
+
+def test_takes_no_frames_from_a_page_that_leaves_it_to_the_server(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        sock.send_bytes(b"\x03" + bytes(SIZE))
+        sock.send_bytes(b"\x02" + JPEG)
+        sync(sock)
+        assert (desk.rig.bridge.frames, desk.rig.bridge.overviews) == ([], [])
+
+
+@pytest.mark.parametrize("query", ["", "&screen=page", "&screen=server&screen=server"])
+def test_does_not_capture_for_a_page_that_does_so_itself(desk, desk_client, query):
+    with desk_client.websocket_connect(f"/ws?token={TOKEN}{query}", headers=headers()) as sock:
+        sock.send_bytes(LOOK)
+        sock.send_bytes(b"\x02" + JPEG)
+        sync(sock)
+        assert desk.screens == []
+        assert desk.rig.bridge.frames == [JPEG]
+        assert not desk.rig.bridge.sends_pictures
+
+
+def test_stops_capturing_when_the_page_goes(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+    assert desk.screen.closed.wait(5)
+    assert desk.screen.ended.is_set()
+
+
+def test_stops_capturing_at_once_even_if_the_bridge_lingers(desk, desk_client):
+    class Slow(FakeBridge):
+        async def close(self):
+            await asyncio.to_thread(desk.screen.closed.wait, 5)
+            self.closed_after = desk.screen.closed.is_set()
+            await super().close()
+
+    desk.rig.make = Slow
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+    wait_for(lambda: desk.rig.bridge.closed)
+    assert desk.rig.bridge.closed_after
+
+
+def test_stops_capturing_when_the_model_is_given_up(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+        desk_client.portal.call(desk.rig.bridge.done.set)
+        assert desk.screen.closed.wait(5)
+        grabs = desk.screen.grabs
+        sock.send_bytes(LOOK)
+        sync(sock)
+        assert desk.screen.grabs == grabs
+
+
+def test_a_second_output_turns_control_off_and_keeps_it_off(desk, desk_client):
+    guard = desk.rig.guard
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+        arm(sock)
+        desk.screen.outputs = 2
+        assert look(sock) == protocol.screen(True, True)
+        assert sock.receive_json() == protocol.armed(False)
+        guard.level = "full"
+        for message in ('{"type":"arm"}', json.dumps({"type": "arm", "stops": guard.stops})):
+            sock.send_text(message)
+            assert sock.receive_json() == protocol.armed(False)
+        desk.screen.outputs = 1
+        assert look(sock) == protocol.screen(True, False)
+        assert not guard.armed
+        arm(sock)
+
+
+def test_a_second_output_ends_a_pause(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+        arm(sock)
+        sock.send_text('{"type":"pause"}')
+        assert sock.receive_json() == protocol.armed(False)
+        desk.screen.outputs = 2
+        look(sock)
+        assert sock.receive_json() == protocol.armed(False)
+        sock.send_text('{"type":"resume"}')
+        assert sock.receive_json() == protocol.armed(False)

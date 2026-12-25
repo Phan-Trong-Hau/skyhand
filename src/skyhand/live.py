@@ -453,6 +453,7 @@ class LiveBridge:
         self._overview: bytes | None = None  # of the frame about to come
         self._newest: Shot | None = None  # the page's latest, sent on or not
         self._frames = 0  # how many the page has sent, which it counts too
+        self.sends_pictures = False  # with a request, to a page that has no frames itself
         self._newest_after = float("-inf")  # grabbed later than this, but for the lag
         self._utterance = ""
         self._stops_seen = 0
@@ -1151,6 +1152,7 @@ class LiveBridge:
         voice = self._voice_allowed() and not self._model_said_yes
         timeout = asyncio.create_task(self._sleep(_CONFIRM_TIMEOUT))
         approval = None
+        aimed, newest = call.name in ("click", "drag"), self._newest
         try:
             await self._emit(
                 protocol.confirm_request(
@@ -1162,7 +1164,8 @@ class LiveBridge:
                     typed=list(self._unsent),
                     typed_before=list(self._before),
                     typed_edited=self._edited,
-                    frame=self._frames if call.name in ("click", "drag") else None,
+                    frame=self._frames if aimed and not self.sends_pictures else None,
+                    jpeg=newest.jpeg if aimed and self.sends_pictures and newest else None,
                 )
             )
             await self._unless_stopped(

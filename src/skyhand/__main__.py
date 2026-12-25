@@ -21,6 +21,7 @@ from .live import LiveBridge, gemini_connect
 from .logging import show_events
 from .safety import Guard
 from .server import MAX_MESSAGE, create_app
+from .wayland import Screen, socket_path
 
 _UINPUT_HELP = """\
 skyhand cannot open /dev/uinput. Allow your login session to use it:
@@ -141,6 +142,7 @@ def main() -> None:
             static_dir(),
             history,
             settings_path(os.environ),
+            lambda: Screen(socket_path(os.environ)),
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

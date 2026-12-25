@@ -1,4 +1,5 @@
 import asyncio
+import base64
 import itertools
 import logging
 import statistics
@@ -3263,6 +3264,20 @@ async def test_request_for_a_click_names_the_frame_that_shows_its_target(bench):
     b.bridge.confirm("d", False)
     await answer(session, 2)
     assert "frame" not in await request_keys(b, session, "space")
+
+
+async def test_request_for_a_click_carries_its_picture_if_the_page_has_none(bench):
+    b, session = await watching(bench, auto=False)
+    b.bridge.sends_pictures = True
+    await show_screen(b, b"latest", screen())
+    session.say(calls(click("a")))
+    await until(lambda: b.of("confirm_request"))
+    request = b.of("confirm_request")[0]
+    assert base64.b64decode(request["jpeg"]) == b"latest"
+    assert "frame" not in request
+    b.bridge.confirm("a", False)
+    await answer(session)
+    assert "jpeg" not in await request_keys(b, session, "space")
 
 
 async def test_user_is_not_asked_about_a_target_the_model_has_not_seen(bench, rig):

@@ -1,5 +1,7 @@
 """The JSON events sent to the browser."""
 
+import base64
+
 
 def transcript(who: str, text: str, typed: bool = False) -> dict:
     """A piece of speech, not the whole line; who is "user" or "model".
@@ -32,6 +34,7 @@ def confirm_request(
     typed_before: list[str] | None = None,
     typed_edited: bool = False,
     frame: int | None = None,
+    jpeg: bytes | None = None,
 ) -> dict:
     """Ask the user to approve a risky call, showing exactly what it would do.
 
@@ -42,8 +45,9 @@ def confirm_request(
     typed_edited says that it has pressed keys that may have changed them, or may
     have put other text there. frame,
     for a click or drag, is the number of the page's frame that shows the target,
-    counted from 1 on each connection. The click goes ahead only if the screen
-    still looks the same around the target.
+    counted from 1 on each connection; jpeg is that picture itself, sent in base64
+    when the server takes them. The click goes ahead only if the screen still looks
+    the same around the target.
     """
     event = {
         "type": "confirm_request",
@@ -61,6 +65,8 @@ def confirm_request(
         event["typed_edited"] = True
     if frame:
         event["frame"] = frame
+    if jpeg:
+        event["jpeg"] = base64.b64encode(jpeg).decode()
     return event
 
 
@@ -125,3 +131,11 @@ def warning(code: str) -> dict:
     code is "history": this session is no longer being saved.
     """
     return {"type": "warning", "code": code}
+
+
+def screen(watching: bool, many: bool) -> dict:
+    """Whether the server gets pictures of the screen, for a page that leaves that to it.
+
+    many: there is more than one output, so control stays off.
+    """
+    return {"type": "screen", "watching": watching, "many": many}
