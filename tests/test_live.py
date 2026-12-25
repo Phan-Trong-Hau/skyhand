@@ -4862,3 +4862,37 @@ async def test_both_stop_words_stop_in_every_language(bench, rig, language, word
         session.say(heard(word))
     await until(lambda: not b.guard.armed)
     assert b.of("armed") == [protocol.armed(False)]
+
+
+# --- a turn that begins from nothing the model is known to have seen ---
+
+
+async def test_a_click_with_nothing_seen_is_refused_with_the_picture_and_then_works(bench, rig):
+    """Noise interrupts, no transcript follows, and the frames of the last request are gone."""
+    b, session = await watching(bench, level="needed")
+    for _ in range(12):
+        b.now += 1.05
+        await show_screen(b, b"now", screen())
+    session.say(content(interrupted=True))
+    session.say(calls(click("a")))
+    refused = await answer(session)
+    assert "look at this picture" in refused.response["error"]
+    assert pictures(session) == [[("image/jpeg", b"now")]] and not rig.log
+    # The page looks its text up in a list, so there it stays the same.
+    error = "not clicked: no current picture of the screen, try again"
+    assert b.of("action")[-1]["result"] == {"error": error}
+    b.now += 0.5
+    session.say(calls(click("b")))
+    assert (await answer(session, 2)).response == SENT
+    assert button_presses(rig) == 1
+
+
+async def test_a_picture_from_before_the_last_action_is_not_passed_off_as_current(bench, rig):
+    b, session = await watching(bench, level="needed")
+    for _ in range(12):
+        b.now += 1.05
+        await show_screen(b, b"now", screen())
+    session.say(content(interrupted=True))
+    session.say(calls(move("a"), click("b")))
+    await assert_no_current_picture(b, session, 2)
+    assert button_presses(rig) == 0

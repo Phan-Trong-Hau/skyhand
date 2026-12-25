@@ -140,6 +140,11 @@ _CHANGED = {
     "error": "not clicked: the screen changed there since you last saw it; look at this picture"
 }
 _NO_FRAME = {"error": "not clicked: no current picture of the screen, try again"}
+# The same for the model, when there is one after all, but it had not been shown it.
+_NOT_SEEN = {
+    "error": "not clicked: you had not seen the screen as it is now; look at this picture, and "
+    "click again if that is still right"
+}
 _USER_THERE = {"error": str(UserIsThere())}
 _UNSEEN = {
     "error": "nothing was sent: the focus has moved to the window named here, and there is no "
@@ -1005,6 +1010,8 @@ class LiveBridge:
                 picture = await self._see_result(link)
             elif result is _CHANGED:
                 picture = self._newest
+            elif result is _NO_FRAME:  # with it, the model's next click has something to go by
+                picture = self._current(_MAX_FRAME_AGE if risky else _STALLED)
             elif result is _MOVED or result is _ELSEWHERE:
                 await self._sheet_gone()
                 picture = await self._see_result(link)
@@ -1017,6 +1024,8 @@ class LiveBridge:
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
                 told = (_UNSEEN if result is _MOVED and not picture else result) | _name(window)
+                if result is _NO_FRAME and picture:
+                    told = _NOT_SEEN
                 if "ok" in result:
                     told = self._report(call, picture) | _name(window)
                 used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
@@ -1049,6 +1058,16 @@ class LiveBridge:
         link.after = self._clock() + _CAPTURE_LAG
         await _first_of(sent, self._sleep(_FRAME_WAIT))  # which cancels it if late
         return None if sent.cancelled() else sent.result()
+
+    def _current(self, max_age: float) -> Shot | None:
+        """The newest frame, if it shows the screen as it is since the last action."""
+        newest = self._newest
+        if newest is None or newest.overview is None:
+            return None
+        if self._clock() - self._frame_arrived > max_age:
+            return None
+        since = max(self._acted_at + _CAPTURE_LAG, self._clear_from)
+        return newest if newest.after >= since else None
 
     def _still_allowed(self, generation: int) -> bool:
         return self._guard.armed and self._guard.generation == generation
