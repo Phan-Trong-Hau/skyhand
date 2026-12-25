@@ -16,19 +16,19 @@ _GAP = 2
 async def _visit(desktop: Desktop) -> None:
     for x, y in _TARGETS:
         await asyncio.sleep(_GAP)
-        print(f"Di chuột tới x={x}, y={y} ({x / 10:g}% ngang, {y / 10:g}% dọc)", flush=True)
+        print(f"Moving to x={x}, y={y} ({x / 10:g}% across, {y / 10:g}% down)", flush=True)
         await desktop.move(x, y)
 
 
 def main() -> None:
     argparse.ArgumentParser(
-        description="Di chuột thật tới 5 điểm, cách nhau 2 giây, không bấm gì. "
-        "Cần quyền ghi /dev/uinput. Ctrl+C để dừng.",
+        description="Move the real pointer to 5 points, 2 seconds apart, without clicking. "
+        "Needs write access to /dev/uinput. Ctrl+C to stop.",
     ).parse_args()  # exits on --help, before any device exists
     try:
         desktop = open_desktop()
     except (PermissionError, UInputError):
-        sys.exit("Không mở được /dev/uinput. Xem mục cấp quyền uinput trong README.")
+        sys.exit('Cannot open /dev/uinput. See "Access to uinput" in the README.')
     try:
         asyncio.run(_visit(desktop))
     except KeyboardInterrupt:

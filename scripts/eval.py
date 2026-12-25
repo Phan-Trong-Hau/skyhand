@@ -172,7 +172,7 @@ class Page:
     def detach(self) -> None:
         self._send, self._covers = None, False
         if self.watching:  # before the start the user may simply reload it
-            self._stop.trip("trang đo đã đóng hoặc mất kết nối")
+            self._stop.trip("the test page was closed or lost its connection")
 
     def send(self, message: dict) -> None:
         if self._send:
@@ -205,7 +205,7 @@ class Page:
         if kind == "status":
             self._covers, self._seen = message.get("ok") is True, time.monotonic()
             if self.watching and not self._covers:
-                self._stop.trip("trang đo không còn toàn màn hình hoặc mất focus")
+                self._stop.trip("the test page is no longer full screen or lost the focus")
         elif kind == "ready" and self.ok():
             self.watching = True  # already in the countdown: the page says any key stops
             self.ready.set()
@@ -216,9 +216,9 @@ class Page:
         elif kind == "wheel":
             self.wheels += 1
         elif kind == "down":
-            self._input("down", "bạn đã bấm chuột")
+            self._input("down", "you clicked the mouse")
         elif kind == "key" and isinstance(message.get("code"), str):
-            self._input(message["code"], "bạn đã nhấn phím")
+            self._input(message["code"], "you pressed a key")
         elif kind == "state" and message.get("task") == self._task is not None:
             parts = {"events": list, "fields": dict, "drops": dict, "scroll": dict}
             if all(isinstance(message.get(name), type_) for name, type_ in parts.items()):
@@ -313,7 +313,7 @@ class PageDesktop:
         async def press(abort):
             chord = _chord(keys)
             if chord not in self._chords:
-                self._fail("model muốn nhấn phím có thể tác động ra ngoài trang đo")
+                self._fail("the model wants keys that may act outside the test page")
             await self._has_keyboard(abort)
             self._page.expect(*(DOM_KEYS[code] for code in chord))
             await self._inner.press(keys, abort=abort)
@@ -326,13 +326,13 @@ class PageDesktop:
 
         def lost() -> bool:
             if not self._page.ok():
-                self._stop.trip("trang đo không trả lời hoặc không còn phủ màn hình")
+                self._stop.trip("the test page does not answer or no longer covers the screen")
             return self._stop.reason is not None or abort()
 
         if lost():
             raise Aborted
         if self._used >= RUN_ACTIONS:
-            self._fail(f"đã hết {RUN_ACTIONS} thao tác cho cả lượt đo")
+            self._fail(f"all {RUN_ACTIONS} actions of the run are used up")
         self._used += 1
         self.busy = True
         try:
@@ -347,7 +347,7 @@ class PageDesktop:
     async def _point(self, x: int, y: int, abort) -> None:
         """Move there, and return only if the page sees the pointer at that spot."""
         if not all(_EDGE <= v <= 1000 - _EDGE for v in (x, y)):
-            self._fail("model muốn thao tác ở sát mép màn hình")
+            self._fail("the model wants to act at the very edge of the screen")
         # From the side, as a pointer that does not move is not reported.
         await self._inner.move(x + (_ASIDE if x < 500 else -_ASIDE), y, abort=abort)
         self._page.pointer = None
@@ -359,7 +359,7 @@ class PageDesktop:
             )
 
         await self._inner.move(x, y, abort=abort)
-        await self._until(there, abort, "con trỏ không ở đúng chỗ trên trang đo")
+        await self._until(there, abort, "the pointer is not at its place on the test page")
 
     async def _has_keyboard(self, abort) -> None:
         self._page.expect("ShiftLeft")
@@ -369,7 +369,7 @@ class PageDesktop:
     async def _received(self, abort) -> None:
         await self._until(self._page.all_received, abort)
 
-    async def _until(self, done, abort, reason="trang đo không nhận được thao tác") -> None:
+    async def _until(self, done, abort, reason="the test page did not receive the action") -> None:
         deadline = time.monotonic() + CONFIRM_SECONDS
         while not done():
             if abort():
@@ -408,7 +408,13 @@ class _Attempt:
         self.actions = 0
         self.turn_over = False  # the model has said nothing since its turn ended
         self.last_event = -math.inf
-        self.bridge = LiveBridge(connect, desktop, guard, self._emit)
+        self.bridge = LiveBridge(
+            connect,
+            desktop,
+            guard,
+            self._emit,
+            language="vi",  # as the tasks are
+        )
 
     async def _emit(self, event: dict | bytes) -> None:
         kind = "audio" if isinstance(event, bytes) else event["type"]
@@ -458,9 +464,9 @@ class Evaluation:
 
     def _over(self) -> bool:
         if time.monotonic() >= self._deadline:
-            self._stop.trip("đã hết thời gian cho cả lượt đo")
+            self._stop.trip("the time for the whole run is over")
         elif not self._page.ok():
-            self._stop.trip("trang đo không trả lời hoặc không còn phủ màn hình")
+            self._stop.trip("the test page does not answer or no longer covers the screen")
         return self._stop.reason is not None
 
     async def _attempt(self, number: int, task: dict) -> Result | None:
@@ -483,7 +489,7 @@ class Evaluation:
         # First, so that no picture of the previous scene reaches this model.
         await self._wait(CONFIRM_SECONDS, attempt, lambda: self._page.state)
         if not self._page.state:
-            self._stop.trip("trang đo không hiện được việc tiếp theo")
+            self._stop.trip("the test page could not show the next task")
         await self._wait(SCENE_SECONDS, attempt, _never)
         if self._stop.reason is not None:
             return None
@@ -492,7 +498,7 @@ class Evaluation:
         try:
             await self._wait(CONNECT_SECONDS, attempt, attempt.connected.is_set)
             if not attempt.connected.is_set():
-                self._stop.trip("không kết nối được Gemini")
+                self._stop.trip("could not connect to Gemini")
             await self._wait(LOOK_SECONDS, attempt, _never)
             if self._stop.reason is not None:
                 return None
@@ -510,7 +516,7 @@ class Evaluation:
 
     def _lost(self, attempt: _Attempt) -> bool:
         if attempt.lost is not None:
-            self._stop.trip(f"mất kết nối Gemini: {attempt.lost}")
+            self._stop.trip(f"lost the connection to Gemini: {attempt.lost}")
         return self._over()
 
     async def _watch(self, task: dict, attempt: _Attempt) -> Result | None:
@@ -537,15 +543,15 @@ class Evaluation:
 
     def _failure(self, attempt: _Attempt, elapsed: float) -> str | None:
         if attempt.refused:
-            return "lệnh không được nhận"
+            return "the command was not accepted"
         if elapsed > TASK_SECONDS:
-            return f"quá {TASK_SECONDS} giây"
+            return f"over {TASK_SECONDS} seconds"
         if self._desktop.busy:
             return None
         if attempt.actions >= TASK_ACTIONS:
-            return f"đã hết {TASK_ACTIONS} thao tác"
+            return f"all {TASK_ACTIONS} actions used up"
         if attempt.turn_over and time.monotonic() - attempt.last_event > GIVE_UP_SECONDS:
-            return "model dừng khi trang chưa đúng kết quả"
+            return "the model stopped before the page had the right result"
         return None
 
 
@@ -554,26 +560,30 @@ def _seen(state: dict) -> str:
     parts = {
         name: state[name] for name in ("events", "fields", "drops", "scroll") if state.get(name)
     }
-    return f"trang có {json.dumps(parts, ensure_ascii=False)}" if parts else "trang không đổi"
+    return (
+        f"the page has {json.dumps(parts, ensure_ascii=False)}"
+        if parts
+        else "the page has not changed"
+    )
 
 
 def _line(result: Result) -> str:
     if result.passed:
-        return f"ĐẠT        {result.id}  {result.seconds:.1f} s"
-    return f"KHÔNG ĐẠT  {result.id}  ({result.why})"
+        return f"PASS  {result.id}  {result.seconds:.1f} s"
+    return f"FAIL  {result.id}  ({result.why})"
 
 
 def report(results: list[Result], total: int, reason: str | None) -> str:
     lines = [_line(result) for result in results]
     if reason is not None:
-        lines.append(f"ĐÃ DỪNG GIỮA CHỪNG: {reason}. Mới xong {len(results)} trong {total} việc.")
+        lines.append(f"STOPPED EARLY: {reason}. Only {len(results)} of {total} tasks done.")
     if results:
         times = [result.seconds for result in results if result.passed]
         rate = len(times) / len(results)
-        lines.append(f"Tỉ lệ đạt: {len(times)}/{len(results)} ({rate:.0%})")
+        lines.append(f"Success rate: {len(times)}/{len(results)} ({rate:.0%})")
         if times:
             median = statistics.median(times)
-            lines.append(f"Trung vị thời gian các việc đạt: {median:.1f} s")
+            lines.append(f"Median time of the tasks passed: {median:.1f} s")
     return "\n".join(lines)
 
 
@@ -596,7 +606,7 @@ def create_app(settings: Settings, page: Page, stop: Stop, token: str) -> FastAP
         given = request.headers.getlist("origin")
         if given and not _only(given, origins):
             return JSONResponse({"ok": False}, status_code=403)
-        stop.trip("có yêu cầu dừng (/api/stop)")
+        stop.trip("asked to stop (/api/stop)")
         return {"ok": True}
 
     @app.websocket("/ws")
@@ -680,7 +690,7 @@ class _Session:
         loop, this = asyncio.get_running_loop(), asyncio.current_task()
 
         def end(name: str) -> None:
-            self.stop.trip(f"nhận tín hiệu {name}")
+            self.stop.trip(f"received {name}")
             this.cancel()
 
         # The default action would skip the cleanup.
@@ -689,16 +699,16 @@ class _Session:
         serving = asyncio.create_task(server.serve(sockets=[listener]))
         try:
             print(
-                f"Mở http://{settings.host}:{settings.port}/#{token} trong trình duyệt và làm "
-                "theo trang.\nTrước đó hãy bật Không làm phiền (Do Not Disturb): một thông báo bật lên "
-                "đúng lúc có thể nhận nhầm cú bấm.\nDừng: nhấn phím bất kỳ, bấm chuột, hoặc gọi /api/stop.",
+                f"Open http://{settings.host}:{settings.port}/#{token} in a browser and do as "
+                "the page says.\nTurn on Do Not Disturb first: a notification that pops up at the wrong "
+                "moment may get a click.\nTo stop: press any key, click the mouse, or call /api/stop.",
                 flush=True,
             )
             await self._measure()
         finally:
             self.stop.guard.stop()
             self._page.watching = False
-            self._page.send({"type": "done", "text": "Đã xong. Xem kết quả trong terminal."})
+            self._page.send({"type": "done", "text": "Done. See the result in the terminal."})
             await asyncio.sleep(0.2)  # for the page to hear it
             server.should_exit = True
             await asyncio.gather(serving, return_exceptions=True)
@@ -707,7 +717,7 @@ class _Session:
         deadline = time.monotonic() + SETUP_SECONDS
         while not self._page.ready.is_set() and self.stop.reason is None:
             if time.monotonic() > deadline:
-                self.stop.trip("chưa bắt đầu trên trang đo")
+                self.stop.trip("nobody started it on the test page")
             await asyncio.sleep(0.05)
         begin = time.monotonic() + COUNTDOWN_SECONDS
         while time.monotonic() < begin and self.stop.reason is None:
@@ -722,14 +732,14 @@ class _Session:
 def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         allow_abbrev=False,  # or "--yes" would do as consent
-        description="Đo tỉ lệ thành công trên trang đo. Script này điều khiển CHUỘT VÀ BÀN PHÍM "
-        "THẬT, gửi hình màn hình có trang đo cho Gemini (tốn hạn mức API) và ghi đè clipboard.",
+        description="Measure the success rate on a test page. This controls the REAL MOUSE AND "
+        "KEYBOARD, sends pictures of the screen to Gemini (which uses API quota) and overwrites the clipboard.",
     )
-    parser.add_argument(_FLAG, action="store_true", dest="agreed", help="bắt buộc để chạy")
-    parser.add_argument("--only", metavar="ID,ID", help="chỉ chạy các việc này")
+    parser.add_argument(_FLAG, action="store_true", dest="agreed", help="needed to run")
+    parser.add_argument("--only", metavar="ID,ID", help="run only these tasks")
     args = parser.parse_args(argv)
     if not args.agreed:
-        parser.error(f"script điều khiển chuột và bàn phím thật; thêm {_FLAG} nếu bạn đồng ý")
+        parser.error(f"this controls the real mouse and keyboard; add {_FLAG} if you agree")
     return args
 
 
@@ -739,7 +749,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.only:
         wanted = args.only.split(",")
         if unknown := set(wanted) - {task["id"] for task in tasks}:
-            sys.exit(f"Không có việc: {', '.join(sorted(unknown))}")
+            sys.exit(f"No such task: {', '.join(sorted(unknown))}")
         tasks = [task for task in tasks if task["id"] in wanted]
     configure_logging()
     try:
@@ -750,13 +760,13 @@ def main(argv: list[str] | None = None) -> None:
         listener = bind(settings)
     except OSError:
         sys.exit(
-            f"Cổng {settings.port} đang bận. Hãy tắt skyhand trước (systemctl --user stop skyhand)."
+            f"Port {settings.port} is in use. Stop skyhand first (systemctl --user stop skyhand)."
         )
     try:
         desktop = open_desktop()
     except (PermissionError, UInputError):
         listener.close()
-        sys.exit("Không mở được /dev/uinput. Xem mục cấp quyền uinput trong README.")
+        sys.exit('Cannot open /dev/uinput. See "Access to uinput" in the README.')
     session = _Session(settings, desktop, tasks, scenes)
     try:
         asyncio.run(session.run(listener))

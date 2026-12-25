@@ -26,9 +26,9 @@ def _page() -> bytes:
         for n, (x, y) in enumerate(_POSITIONS, 1)
     )
     return f"""<!doctype html>
-<html lang="vi">
+<html lang="en">
 <meta charset="utf-8">
-<title>skyhand: kiểm tra định vị</title>
+<title>skyhand: click accuracy</title>
 <style>
   body {{ margin: 0; height: 100vh; overflow: hidden; font: 18px system-ui, sans-serif;
          background: #fff; color: #111; user-select: none; }}
@@ -40,7 +40,7 @@ def _page() -> bytes:
       pointer-events: none; }}
 </style>
 {buttons}
-<p id="score" role="status">Bấm lần lượt từ 1 đến 10. F5 để làm lại.</p>
+<p id="score" role="status">Click the buttons from 1 to 10 in order. F5 to start again.</p>
 <script>
   // One attempt per number: any click on the page is the attempt for the next one.
   let next = 1, correct = 0;
@@ -49,8 +49,8 @@ def _page() -> bytes:
     const hit = event.target.dataset.n === String(next);
     if (hit) correct += 1;
     document.querySelector(`[data-n="${{next}}"]`).className = hit ? "hit" : "miss";
-    let text = `Đúng ${{correct}}/${{next}}`;
-    if (next === 10) text += correct >= 8 ? ": ĐẠT" : ": KHÔNG ĐẠT (cần ít nhất 8/10)";
+    let text = `Correct: ${{correct}}/${{next}}`;
+    if (next === 10) text += correct >= 8 ? ": PASS" : ": FAIL (at least 8/10 needed)";
     document.getElementById("score").textContent = text;
     next += 1;
   }});
@@ -78,12 +78,12 @@ class _Handler(BaseHTTPRequestHandler):
 
 def main() -> None:
     argparse.ArgumentParser(
-        description=f"Mở trang 10 nút đánh số tại http://127.0.0.1:{_PORT}/ . "
-        "Đạt khi bấm đúng thứ tự ít nhất 8/10. Script không động vào chuột.",
+        description=f"Serve a page of 10 numbered buttons at http://127.0.0.1:{_PORT}/ . "
+        "It takes at least 8/10 clicked in order to pass. This does not touch the mouse.",
     ).parse_args()
     with ThreadingHTTPServer(("127.0.0.1", _PORT), _Handler) as server:
         print(
-            f"Mở http://127.0.0.1:{_PORT}/ (nhấn F11 cho toàn màn hình). Ctrl+C để thoát.",
+            f"Open http://127.0.0.1:{_PORT}/ (F11 for full screen). Ctrl+C to quit.",
             flush=True,
         )
         try:

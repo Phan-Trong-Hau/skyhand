@@ -293,20 +293,20 @@ $("share").addEventListener("click", async () => {
     const [track] = screen.getVideoTracks();
     if ((track.getSettings().displaySurface ?? "monitor") !== "monitor") {
       track.stop();
-      return say("Hãy chọn cả màn hình, không phải một cửa sổ hay thẻ.");
+      return say("Choose the whole screen, not a window or a tab.");
     }
     video = make("video", { muted: true, srcObject: screen });
     await video.play();
     track.addEventListener("ended", () => {
       if (!running) return;
       send({ type: "status", ok: false });
-      finish("Đã ngừng chia sẻ màn hình.");
+      finish("Screen sharing has stopped.");
     });
     $("share").disabled = true;
     $("start").disabled = false;
-    say("Bấm nút 2, rồi đừng chạm vào chuột và bàn phím.");
+    say("Click button 2, then leave the mouse and keyboard alone.");
   } catch {
-    say("Chưa chia sẻ được màn hình.");
+    say("The screen could not be shared.");
   }
 });
 
@@ -320,18 +320,18 @@ $("start").addEventListener("click", async () => {
   try {
     await document.documentElement.requestFullscreen({ navigationUI: "hide" });
   } catch {
-    return again("Không vào được chế độ toàn màn hình.");
+    return again("Could not go full screen.");
   }
   if (!(await sharesThisPage()))
-    return again("Hình chia sẻ không phải màn hình chứa trang này. Tải lại trang và chọn lại.");
-  if (!covers()) return again("Trang chưa phủ hết màn hình hoặc chưa được chọn.");
+    return again("The shared picture is not of the screen with this page. Reload the page and choose again.");
+  if (!covers()) return again("The page does not cover the whole screen or does not have the focus.");
   $("setup").hidden = true;
   stage.hidden = false;
   $("banner").hidden = false;
   running = true;
   status();
   send({ type: "ready" });
-  streamFrames().catch(() => finish("Không gửi được hình màn hình."));
+  streamFrames().catch(() => finish("The picture of the screen could not be sent."));
 });
 
 socket.addEventListener("message", ({ data }) => {
@@ -339,4 +339,4 @@ socket.addEventListener("message", ({ data }) => {
   if (message.type === "scene") show(message);
   else if (message.type === "done") finish(message.text);
 });
-socket.addEventListener("close", () => finish("Đã ngắt kết nối. Xem kết quả trong terminal."));
+socket.addEventListener("close", () => finish("Disconnected. See the result in the terminal."));

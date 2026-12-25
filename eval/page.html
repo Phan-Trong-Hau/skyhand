@@ -1,7 +1,7 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <meta charset="utf-8">
-<title>skyhand: đo tỉ lệ thành công</title>
+<title>skyhand: success rate</title>
 <style>
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: #111;
@@ -28,16 +28,16 @@
   .box { width: 240px; height: 170px; padding: 8px; border: 3px dashed #555; }
 </style>
 <main id="setup">
-  <h1>Đo tỉ lệ thành công</h1>
-  <p>Trong lúc chạy, skyhand điều khiển <b>chuột và bàn phím thật</b> trong trang này, gửi hình
-    màn hình cho Gemini và ghi đè clipboard. Nhấn <b>phím bất kỳ</b> hoặc bấm chuột để dừng.</p>
-  <p>Hãy bật <b>Không làm phiền</b> trước: một thông báo bật lên đúng lúc có thể nhận nhầm cú bấm.</p>
-  <button id="share">1. Chia sẻ toàn màn hình</button>
-  <button id="start" disabled>2. Toàn màn hình và bắt đầu</button>
+  <h1>Measure the success rate</h1>
+  <p>While it runs, skyhand controls the <b>real mouse and keyboard</b> in this page, sends pictures of the
+    screen to Gemini and overwrites the clipboard. Press <b>any key</b> or click the mouse to stop.</p>
+  <p>Turn on <b>Do Not Disturb</b> first: a notification that pops up at the wrong moment may get a click.</p>
+  <button id="share">1. Share the whole screen</button>
+  <button id="start" disabled>2. Go full screen and start</button>
   <p id="message" role="status"></p>
 </main>
 <div id="stage" hidden></div>
-<div id="banner" hidden>Đang đo. Nhấn phím bất kỳ để dừng.</div>
+<div id="banner" hidden>Measuring. Press any key to stop.</div>
 <div id="check" hidden></div>
 <script src="/page.js"></script>
 </html>

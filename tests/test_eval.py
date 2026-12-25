@@ -228,7 +228,7 @@ def test_report_gives_the_pass_rate_and_the_median_of_passed_tasks():
 
 def test_report_of_an_aborted_run_says_so_and_scores_only_finished_tasks():
     text = ev.report([ev.Result("a", True, 2.0)], 30, "bạn đã nhấn phím")
-    assert "bạn đã nhấn phím" in text and "1/1" in text and "1 trong 30" in text
+    assert "bạn đã nhấn phím" in text and "1/1" in text and "1 of 30" in text
     assert "0/0" not in ev.report([], 30, "x")
 
 
@@ -342,7 +342,7 @@ async def test_the_whole_run_has_an_action_budget(rig, monkeypatch):
     await rig.desktop.move(400, 300)
     with pytest.raises(Aborted):
         await rig.desktop.move(500, 300)
-    assert "thao tác" in rig.stop.reason
+    assert "actions" in rig.stop.reason
 
 
 # --- what stops a run
@@ -587,7 +587,7 @@ async def test_a_task_that_uses_up_its_actions_fails(rig, monkeypatch):
     model = Model(_call("move", x=300, y=300), _call("move", id="c2", x=400, y=300))
     run = rig.evaluation(FakeConnect(model), [SAVE])
     await run.run()
-    assert not run.results[0].passed and "thao tác" in run.results[0].why
+    assert not run.results[0].passed and "actions" in run.results[0].why
 
 
 async def test_a_declared_key_is_approved_once(rig):
@@ -602,7 +602,7 @@ async def test_a_declared_key_is_approved_once(rig):
     model = Twice(_call("press_keys", keys=["enter"]))
     await rig.evaluation(FakeConnect(model), [SEARCH]).run()
     first, second = (r.response for r in model.responses)
-    assert first["sent"] and "said no" in second["error"]
+    assert first["sent"] and second == {"error": "user did not approve"}
     assert rig.browser.count(ecodes.KEY_ENTER) == 1
 
 
@@ -659,7 +659,7 @@ async def test_the_whole_run_has_a_time_budget(rig, monkeypatch):
     monkeypatch.setattr(ev, "RUN_SECONDS", 0)
     run = rig.evaluation(FakeConnect(Model()), [SAVE])
     await run.run()
-    assert run.results == [] and "thời gian" in rig.stop.reason
+    assert run.results == [] and "time" in rig.stop.reason
 
 
 async def test_calibration_stops_when_the_pointer_lands_elsewhere(rig):
@@ -722,4 +722,4 @@ def test_a_signal_ends_the_run_and_closes_the_devices(monkeypatch, capsys, name)
     assert exit.value.code == 1 and device.closed == 1
     assert device.events[-1] == (ecodes.EV_KEY, ecodes.BTN_LEFT, 0)
     out = capsys.readouterr().out
-    assert name in out and "Không làm phiền" in out
+    assert name in out and "Do Not Disturb" in out
