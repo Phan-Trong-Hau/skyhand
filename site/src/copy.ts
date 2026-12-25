@@ -119,7 +119,7 @@ const vi = {
       title: "Những gì không bị khoá ở mức Cần thiết",
       items: [
         "Bấm chuột, kể cả lên nút “Gửi” hay “Xoá”, và kéo thả",
-        "Phím Backspace, trừ khi vừa chọn tất cả bằng Ctrl+A",
+        "Phím Backspace, và gõ chữ, trừ khi vừa chọn tất cả bằng Ctrl+A",
         "Phím chữ, số, mũi tên, Space, và Alt cộng phím chữ",
         "Gõ chữ trên một dòng",
       ],
@@ -331,7 +331,7 @@ const en: Copy = {
       title: "Not locked at When needed",
       items: [
         "Clicks, even on a “Send” or “Delete” button, and drags",
-        "Backspace, unless everything was just selected with Ctrl+A",
+        "Backspace and typing, unless everything was just selected with Ctrl+A",
         "Letters, numbers, arrows, Space, and Alt with a letter",
         "Typing a single line of text",
       ],

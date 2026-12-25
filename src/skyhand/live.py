@@ -200,6 +200,7 @@ _PLAIN_CTRL_KEYS = {
 }
 _ALT_KEYS = {ecodes.KEY_LEFTALT, ecodes.KEY_RIGHTALT}
 _CHARACTER_KEYS = {code for name, code in KEY_NAMES.items() if len(name) == 1}
+_TEXT_KEYS = _CHARACTER_KEYS | {ecodes.KEY_SPACE}
 # What they type, on a US layout. The desktop's own may differ.
 _PLAIN = {code: name for name, code in KEY_NAMES.items() if len(name) == 1}
 _PLAIN[ecodes.KEY_SPACE] = " "
@@ -287,10 +288,17 @@ def _code(name: str) -> int | None:
         return None
 
 
+def _types(codes: set[int | None]) -> bool:
+    """Whether the keys put a character into a text. AltGr does so on many layouts."""
+    chord = _CTRL_KEYS | _META_KEYS | {ecodes.KEY_LEFTALT}
+    return bool(codes & _TEXT_KEYS) and not codes & chord
+
+
 def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = False) -> bool:
     """Whether the call needs the user's approval. Refused calls do not.
 
-    all_selected: the model has pressed ctrl+a, so backspace may delete everything.
+    all_selected: the model has pressed ctrl+a, so backspace may delete everything, and
+    whatever is typed may replace it.
     """
     if guard.level == "full":
         return False
@@ -300,6 +308,8 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
         return checked(name, args) is not None and (asks_all or args.get("button") == "middle")
     if name == "type_text":
         text = args.get("text")
+        if all_selected and checked(name, args) is not None:
+            return True
         # Any control character but tab: a terminal acts on a pasted newline,
         # and on others as it would on the matching ctrl chord.
         return isinstance(text, str) and any(
@@ -324,6 +334,8 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
     if codes & (_SUBMIT_KEYS | _META_KEYS | _FUNCTION_KEYS):
         return True
     if all_selected and ecodes.KEY_BACKSPACE in codes:
+        return True
+    if all_selected and _types(codes):
         return True
     if codes & _SHIFT_KEYS and ecodes.KEY_INSERT in codes:
         return True
@@ -1431,6 +1443,8 @@ class LiveBridge:
             self._all_selected = False
         elif call.name == "press_keys":
             codes = {_code(key) for key in call.args["keys"]}
+            if _types(codes):
+                self._all_selected = False
             if codes & _CTRL_KEYS and ecodes.KEY_A in codes:
                 self._all_selected = True
             elif codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}:

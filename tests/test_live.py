@@ -2440,12 +2440,60 @@ async def test_backspace_after_selecting_everything_needs_approval(bench, rig, s
     assert session.responses[-1].response == SENT and len(b.of("confirm_request")) == 1
 
 
-@pytest.mark.parametrize("before", [[], [SELECT_ALL, ("type_text", {"text": "new"})]])
-async def test_plain_backspace_runs_unasked(bench, before):
+async def test_plain_backspace_runs_unasked(bench):
     session = FakeSession()
     b = bench(session)
     await b.start()
-    await run_all(b, session, *before, BACKSPACE)
+    await run_all(b, session, BACKSPACE)
+
+
+@pytest.mark.parametrize(
+    "replace",
+    [
+        ("type_text", {"text": "new"}),
+        ("press_keys", {"keys": ["x"]}),
+        ("press_keys", {"keys": ["shift", "x"]}),
+        ("press_keys", {"keys": ["space"]}),
+        ("press_keys", {"keys": ["minus"]}),
+    ],
+    ids=["text", "letter", "capital", "space", "sign"],
+)
+async def test_typing_over_everything_that_is_selected_needs_approval(bench, rig, replace):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL, ("click", {"x": 1, "y": 2}))
+    before = list(rig.log)
+    session.say(calls(("r", *replace)))
+    await until(lambda: b.of("confirm_request"))
+    assert rig.log == before
+    b.bridge.confirm("r", True)
+    await until(lambda: session.responses[-1].id == "r")
+    assert session.responses[-1].response == SENT
+    for n, call in enumerate((replace, BACKSPACE)):  # it is replaced now
+        session.say(calls((f"s{n}", *call)))
+        await until(lambda n=n: session.responses[-1].id == f"s{n}")
+    assert session.responses[-1].response == SENT and len(b.of("confirm_request")) == 1
+
+
+@pytest.mark.parametrize("keys", [["alt", "x"], ["ctrl", "c"], ["left"], ["alt", "tab"]])
+async def test_keys_that_replace_nothing_run_unasked_after_selecting_everything(bench, keys):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL, ("press_keys", {"keys": keys}))
+
+
+async def test_typing_over_a_selection_is_still_asked_for_after_a_refusal(bench):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    await run_all(b, session, SELECT_ALL)
+    for n in range(2):
+        session.say(calls((f"r{n}", "type_text", {"text": "new"})))
+        await until(lambda n=n: len(b.of("confirm_request")) == n + 1)
+        b.bridge.confirm(f"r{n}", False)
+        await until(lambda n=n: session.responses[-1].id == f"r{n}")
 
 
 # --- the spoken code ---
