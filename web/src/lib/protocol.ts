@@ -1,5 +1,7 @@
 /** The wire protocol shared with src/skyhand/protocol.py and server.py. */
 
+import { isLevel, type Level } from "./level";
+
 export type Who = "user" | "model";
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "error";
 export type ToolResult = { ok: true } | { error: string };
@@ -32,25 +34,31 @@ export type ServerEvent =
   /** "off": only the button can approve now; "repeat": the phrase was ignored, as the model was audible. */
   | { type: "confirm_voice"; id: string; state: "off" | "repeat" }
   | { type: "confirm_closed"; id: string; allowed: boolean }
+  /** The wait after Allow is over; the sheet may cover the target, so it has to go. */
+  | { type: "confirm_done"; id: string }
   /** "busy": the model is or was just acting, or is not connected; "echo": it repeats what the model typed. */
   | { type: "text_refused"; reason: "busy" | "echo" }
   /** The reply to "mic"; refused when the model may have pressed the switch. */
   | { type: "mic_answer"; on: boolean; allowed: boolean }
   | { type: "speaker_answer"; on: boolean; allowed: boolean }
-  /** The mode that now holds; not accepted when the model may have asked for it. */
-  | { type: "click_mode"; fast: boolean; accepted: boolean }
+  /** The permission level that now holds. */
+  | { type: "level"; level: Level }
   /** "history": this session is no longer being saved. */
   | { type: "warning"; code: "history" };
 
+export type StopBy = "button" | "switch" | "esc" | "monitor";
+
 export type ClientMessage =
   | { type: "arm" }
-  | { type: "stop" }
+  /** "by" is for the history. */
+  | { type: "stop"; by?: StopBy }
+  /** Off while the user chooses a level; "resume" does nothing if anything else has stopped it. */
+  | { type: "pause" }
+  | { type: "resume" }
   | { type: "confirm"; id: string; allow: boolean }
   /** Asks to turn the microphone on or off. */
   | { type: "mic"; on: boolean }
   | { type: "speaker"; on: boolean }
-  /** Fast lets clicks, drags and Space go unasked; taken only while control is off. */
-  | { type: "click_mode"; fast: boolean }
   /** Made by `messageText`; the server ignores anything else without a word. */
   | { type: "text"; text: string };
 
@@ -94,11 +102,12 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     (e.typed_edited === undefined || typeof e.typed_edited === "boolean") &&
     (e.frame === undefined || typeof e.frame === "number"),
   confirm_voice: (e) => isString(e.id) && (e.state === "off" || e.state === "repeat"),
+  confirm_done: (e) => isString(e.id),
   confirm_closed: (e) => isString(e.id) && typeof e.allowed === "boolean",
   text_refused: (e) => e.reason === "busy" || e.reason === "echo",
   mic_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
   speaker_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
-  click_mode: (e) => typeof e.fast === "boolean" && typeof e.accepted === "boolean",
+  level: (e) => isLevel(e.level),
   warning: (e) => e.code === "history",
 };
 

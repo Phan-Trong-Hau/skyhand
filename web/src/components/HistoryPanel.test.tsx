@@ -319,3 +319,18 @@ test("it takes the focus, closes by its button, and is inert under a request", a
   view.update({ held: true });
   expect(panel.closest("[inert]")).toBeTruthy();
 });
+
+test("what turned control on and off is said, whatever the file holds", async () => {
+  stored = [
+    { at: at(2), kind: "control", data: { on: true, by: "switch" } },
+    { at: at(2), kind: "control", data: { on: false, by: "esc", acting: true } },
+    { at: at(2), kind: "control", data: { on: false, by: "<b>" } },
+    { at: at(2), kind: "control", data: { on: "no", by: 5 } },
+  ];
+  await show();
+  await open(0);
+  const text = screen.getByRole("group", { name: "Nội dung phiên" }).textContent!;
+  expect(text).toMatch(/Điều khiển bật: bấm công tắc/);
+  expect(text).toMatch(/Điều khiển tắt: phím Esc.*ngay lúc skyhand thao tác/);
+  expect(text.match(/Điều khiển/g)).toHaveLength(3);
+});

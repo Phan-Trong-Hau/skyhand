@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EncodedFrame, FrameEncoder } from "./jpeg";
-import { SkyhandClient, takeToken } from "./session";
+import { SkyhandClient } from "./session";
 import { FakeAudioContext } from "./testing";
+import { takeToken } from "./token";
 
 class FakeTrack {
   readyState = "live";
@@ -98,6 +99,9 @@ let encoder: {
   encode: ReturnType<typeof vi.fn<FrameEncoder["encode"]>>;
   close: ReturnType<typeof vi.fn<FrameEncoder["close"]>>;
 };
+let level: { status: number; body: object };
+let asked: { method: string; body?: string; token: string }[];
+let inApp: boolean;
 let video: { srcObject: unknown; videoWidth: number; videoHeight: number };
 
 beforeEach(() => {
@@ -107,6 +111,14 @@ beforeEach(() => {
   screen = new FakeTrack({ displaySurface: "monitor" });
   mic = new FakeTrack();
   now = 10_000;
+  inApp = false;
+  level = { status: 200, body: { level: "needed" } };
+  asked = [];
+  vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+    const token = (init.headers as Record<string, string>)["X-Skyhand-Token"]!;
+    asked.push({ method: init.method!, body: init.body as string | undefined, token });
+    return { status: level.status, json: async () => level.body };
+  });
   location = { hash: "#tok", host: "127.0.0.1:8765", pathname: "/", search: "" };
   storage = new Map();
   devices = {
@@ -150,11 +162,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const make = () => new SkyhandClient(() => encoder);
+const make = () => new SkyhandClient(() => encoder, () => inApp);
 const state = (client: SkyhandClient) => client.getSnapshot().state;
 const socket = () => FakeSocket.all.at(-1)!;
 const flush = async () => {
-  for (let i = 0; i < 10; i++) await Promise.resolve();
+  for (let i = 0; i < 20; i++) await Promise.resolve();
 };
 const chunk = async (ms = 40) => {
   now += ms;
@@ -552,7 +564,7 @@ describe("controls", () => {
     expect(state(client).armed).toBe(true);
     client.stop();
     expect(state(client).armed).toBe(false);
-    expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
+    expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop", by: "button" }]);
   });
 
   describe("with a second monitor", () => {
@@ -589,7 +601,7 @@ describe("controls", () => {
       client.arm();
       socket().receive({ type: "armed", value: true });
       plug();
-      expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
+      expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop", by: "monitor" }]);
       expect(state(client).armed).toBe(false);
       expect(state(client).armProblem?.text).toMatch(/một màn hình/);
     });
@@ -598,7 +610,7 @@ describe("controls", () => {
       const client = await live();
       client.arm();
       plug();
-      expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop" }]);
+      expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop", by: "monitor" }]);
       client.end();
       const sent = socket().texts.length;
       plug();
@@ -623,7 +635,7 @@ describe("controls", () => {
     socket().receive({ type: "confirm_closed", id: "c1", allowed: true });
     expect(state(client).confirm?.decision).toBe("countdown");
     client.confirm("c1", false); // only STOP can still cancel it
-    expect(socket().texts.at(-1)).toEqual({ type: "stop" });
+    expect(socket().texts.at(-1)).toEqual({ type: "stop", by: "button" });
     expect(state(client).confirm).toBeNull();
   });
 
@@ -860,16 +872,159 @@ describe("typed messages", () => {
   });
 });
 
-describe("click mode and targets", () => {
-  it("asks the server for the mode and shows only its answer", async () => {
+describe("the permission level", () => {
+  const full = () => (level = { status: 200, body: { level: "full", saved: true } });
+
+  it("is read from the server, and asked for there", async () => {
     const client = await live();
-    client.setFast(true);
-    expect(socket().texts).toEqual([{ type: "click_mode", fast: true }]);
-    expect(state(client).fast).toBe(false);
-    socket().receive({ type: "click_mode", fast: true, accepted: true });
-    expect(state(client).fast).toBe(true);
+    expect(state(client).level).toBe("needed");
+    full();
+    await client.setLevel("full");
+    expect(asked.at(-1)).toEqual({ method: "PUT", body: '{"level":"full"}', token: "tok" });
+    expect(state(client)).toMatchObject({ level: "full", levelProblem: null });
+    client.end();
+    expect(state(client).level).toBe("full");
+    socket().receive({ type: "level", level: "ask" });
   });
 
+  it.each([
+    [409, { ok: false }, "needed", /thao tác/],
+    [503, {}, "needed", /không kết nối/],
+    [200, { level: "full", saved: false }, "full", /không lưu/],
+  ])("says so on %s %o", async (status, body, holds, problem) => {
+    const client = await live();
+    level = { status, body };
+    await client.setLevel("full");
+    expect(state(client).level).toBe(holds);
+    expect(state(client).levelProblem?.text).toMatch(problem);
+  });
+
+  it("follows a change made elsewhere", async () => {
+    const client = await live();
+    socket().receive({ type: "level", level: "ask" });
+    expect(state(client).level).toBe("ask");
+  });
+
+  it("pauses control for the choice", async () => {
+    const client = await live();
+    socket().receive({ type: "armed", value: true });
+    client.pause();
+    expect(state(client).armed).toBe(false);
+    client.resume();
+    expect(state(client).armed).toBe(false); // the server decides
+    expect(socket().texts).toEqual([{ type: "pause" }, { type: "resume" }]);
+  });
+
+  const connected = { type: "status", state: "connected", detail: "" };
+
+  it("turns control on by itself in full, once in each session", async () => {
+    full();
+    const client = make();
+    await client.start();
+    socket().receive({ type: "status", state: "connecting", detail: "" });
+    expect(socket().texts).toEqual([]);
+    socket().receive(connected);
+    expect(socket().texts).toEqual([{ type: "arm" }]);
+    socket().receive({ type: "armed", value: true });
+    client.stop();
+    socket().receive({ type: "armed", value: false });
+    socket().receive({ type: "status", state: "reconnecting", detail: "" });
+    socket().receive(connected);
+    expect(socket().texts).toHaveLength(2);
+    client.end();
+    await client.start();
+    socket().receive(connected);
+    expect(socket().texts).toEqual([{ type: "arm" }]);
+  });
+
+  it.each([
+    ["STOP on the page", (client: SkyhandClient) => client.stop()],
+    ["a stop from elsewhere", () => socket().receive({ type: "armed", value: false })],
+  ])("does not turn it on after %s, even before the connection", async (_, stop) => {
+    full();
+    const client = make();
+    await client.start();
+    socket().receive({ type: "status", state: "connecting", detail: "" });
+    stop(client);
+    socket().receive(connected);
+    expect(socket().texts).not.toContainEqual({ type: "arm" });
+  });
+
+  it.each(["ask", "needed"])("leaves control off in %s", async (value) => {
+    level = { status: 200, body: { level: value } };
+    await live();
+    expect(socket().texts).toEqual([]);
+  });
+
+  it("does not turn it on with a second monitor", async () => {
+    full();
+    vi.stubGlobal("screen", Object.assign(new EventTarget(), { isExtended: true }));
+    const client = await live();
+    expect(socket().texts).toEqual([]);
+    expect(state(client).armProblem?.text).toMatch(/một màn hình/);
+  });
+});
+
+describe("the screen in the desktop app", () => {
+  beforeEach(() => void (inApp = true));
+
+  it("is asked for once, and nothing of it is sent between sessions", async () => {
+    const client = await live();
+    const first = socket();
+    await chunk(1100);
+    client.end();
+    expect(screen.stops).toBe(0);
+    expect(mic.stops).toBe(1);
+    expect(client.getSnapshot().screen).toBeNull();
+    expect(state(client)).toMatchObject({ phase: "ended", sharing: true });
+    expect(FakeWorklet.all[0]!.port.onmessage).toBeNull(); // it paced the frames
+    const [sent, encoded] = [first.sent.length, encoder.encode.mock.calls.length];
+    await flush();
+    expect([first.sent.length, encoder.encode.mock.calls.length]).toEqual([sent, encoded]);
+    expect(first.closes).toBe(1);
+
+    await client.start();
+    socket().receive({ type: "status", state: "connected", detail: "" });
+    await chunk(1100);
+    expect(socket()).not.toBe(first);
+    expect(socket().tagged(2)).toHaveLength(1);
+    expect(devices.getDisplayMedia).toHaveBeenCalledOnce();
+    expect(client.getSnapshot().screen).not.toBeNull();
+  });
+
+  it("can be let go of, which ends the session", async () => {
+    const client = await live();
+    client.stopSharing();
+    expect(state(client)).toMatchObject({ phase: "ended", sharing: false });
+    expectReleased();
+    screen = new FakeTrack({ displaySurface: "monitor" });
+    await client.start();
+    expect(devices.getDisplayMedia).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([true, false])("is asked for again once the desktop has ended it, in a session: %s", async (during) => {
+    const client = await live();
+    if (!during) client.end();
+    screen.lose();
+    expect(state(client)).toMatchObject({ phase: "ended", sharing: false });
+    expect(state(client).detail).toBe(during ? "Đã ngừng chia sẻ màn hình." : "");
+    screen = new FakeTrack({ displaySurface: "monitor" });
+    mic = new FakeTrack();
+    await client.start();
+    expect(devices.getDisplayMedia).toHaveBeenCalledTimes(2);
+    expect(state(client).sharing).toBe(true);
+  });
+
+  it("is let go of when a window was picked, or the session ended meanwhile", async () => {
+    screen = new FakeTrack({ displaySurface: "window" });
+    const client = make();
+    await client.start();
+    expect(screen.stops).toBe(1);
+    expect(state(client)).toMatchObject({ phase: "idle", sharing: false });
+  });
+});
+
+describe("targets", () => {
   const ask = (frame?: number) => ({
     type: "confirm_request",
     id: `r${frame}`,

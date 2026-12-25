@@ -25,13 +25,16 @@ const session = vi.hoisted(() => ({
   sendText: vi.fn(() => true),
   setMic: vi.fn(),
   setSpeaker: vi.fn(),
-  setFast: vi.fn(),
+  setLevel: vi.fn(async () => {}),
+  pause: vi.fn(),
+  resume: vi.fn(),
+  stopSharing: vi.fn(),
   micLevel: () => 0,
   outLevel: () => 0,
 }));
 vi.mock("./lib/useSkyhand", () => ({ useSkyhand: () => ({ ...session }) }));
 
-const live: AppState = { ...initialState, phase: "live", status: "connected" };
+const live: AppState = { ...initialState, phase: "live", status: "connected", level: "needed" };
 const request: Confirm = {
   id: "c1",
   name: "type_text",
@@ -788,72 +791,97 @@ test("the wait after Allow says what to do for a click, and for a key", async ()
   expect(marks()).toHaveLength(1); // still there to compare with
 });
 
-// --- the click mode
+// --- the permission level
 
-const modeButton = () => button(/^Chế độ bấm/);
-const warning = () => screen.queryByRole("alertdialog", { name: /Nhanh/ });
+const levelButton = () => button(/^Mức quyền/);
+const levels = () => screen.queryByRole("alertdialog", { name: /hỏi bạn khi nào/ });
+const pick = (name: RegExp) => fireEvent.click(within(levels()!).getByRole("radio", { name }));
+const use = () => within(levels()!).getByRole<HTMLButtonElement>("button", { name: /^Dùng/ });
 
-test("the mode shows in a live session, and Fast needs a second click on a warning", () => {
+test("the level is chosen among three, before a session too", async () => {
   const view = show(initialState);
-  expect(screen.queryByRole("button", { name: /^Chế độ bấm/ })).toBeNull();
-  view.update({});
-  expect(modeButton().textContent).toContain("An toàn");
-  fireEvent.click(modeButton());
-  expect(session.setFast).not.toHaveBeenCalled();
-  expect(session.stop).not.toHaveBeenCalled(); // control is off already
-  expect(warning()!.textContent).toMatch(/không hỏi/);
-  expect(document.activeElement).toBe(warning()); // no button: a stray key does nothing
+  expect(screen.queryByRole("button", { name: /^Mức quyền/ })).toBeNull(); // not known yet
+  view.update({ ...initialState, level: "needed" });
+  expect(levelButton().textContent).toBe("Cần thiết");
+  fireEvent.click(levelButton());
+  expect(within(levels()!).getAllByRole("radio")).toHaveLength(3);
+  expect(within(levels()!).getByRole<HTMLInputElement>("radio", { name: /^Cần thiết/ }).checked).toBe(true);
+  expect(document.activeElement).toBe(levels()); // no button: a stray key does nothing
   expect(view.container.querySelector("main")!.hasAttribute("inert")).toBe(true);
   expect(button(/^STOP/).closest("[inert]")).toBeNull();
-  fireEvent.click(within(warning()!).getByRole("button", { name: /^Giữ/ }));
-  expect(warning()).toBeNull();
-  expect(session.setFast).not.toHaveBeenCalled();
-  fireEvent.click(modeButton());
-  fireEvent.click(within(warning()!).getByRole("button", { name: /^Chuyển/ }));
-  expect(session.setFast).toHaveBeenCalledExactlyOnceWith(true);
-  expect(warning()).toBeNull();
+  expect(levels()!.textContent).not.toMatch(/không lấy lại/);
+  pick(/^Toàn quyền/);
+  expect(levels()!.textContent).toMatch(/không lấy lại/);
+  expect(session.setLevel).not.toHaveBeenCalled();
+  await act(async () => void fireEvent.click(use()));
+  expect(session.setLevel).toHaveBeenCalledExactlyOnceWith("full");
+  expect(levels()).toBeNull();
+  expect(session.pause).not.toHaveBeenCalled();
+  expect(session.resume).not.toHaveBeenCalled(); // control was off
 });
 
-test("asking for Fast turns control off first, as the server demands", () => {
+test("full says its price only when it is chosen", () => {
+  show({ level: "full", armed: true });
+  expect(document.body.textContent).not.toMatch(/không lấy lại/);
+  fireEvent.click(levelButton());
+  expect(levels()!.textContent).not.toMatch(/không lấy lại/);
+});
+
+test("control pauses for the choice and comes back, whatever is chosen", async () => {
   show({ armed: true });
-  fireEvent.click(modeButton());
-  expect(session.stop).toHaveBeenCalledOnce();
-  expect(warning()!.textContent).toMatch(/Điều khiển đã tắt/);
-});
-
-test("Fast is said in words while control is on, and one click ends it, also during a request", () => {
-  const view = show({ fast: true, armed: true });
-  expect(modeButton().textContent).toContain("Nhanh");
-  expect(screen.getByText(/bấm không hỏi/)).toBeTruthy();
-  view.update({ fast: true, armed: true, confirm: request });
-  fireEvent.click(modeButton());
-  expect(session.setFast).toHaveBeenCalledExactlyOnceWith(false);
+  fireEvent.click(levelButton());
+  expect(session.pause).toHaveBeenCalledOnce();
   expect(session.stop).not.toHaveBeenCalled();
-  expect(warning()).toBeNull();
+  expect(levels()!.textContent).toMatch(/tạm dừng/);
+  pick(/^Toàn quyền/);
+  expect(use().disabled).toBe(true); // the server would refuse
+  pick(/^Hỏi tất cả/);
+  expect(use().disabled).toBe(false);
+  pick(/^Toàn quyền/);
+  act(() => void vi.advanceTimersByTime(2300));
+  await act(async () => void fireEvent.click(use()));
+  expect(session.setLevel).toHaveBeenCalledExactlyOnceWith("full");
+  expect(session.resume).toHaveBeenCalledOnce();
+
+  fireEvent.click(levelButton());
+  fireEvent.click(within(levels()!).getByRole("button", { name: /^Giữ/ }));
+  expect(session.resume).toHaveBeenCalledTimes(2);
+  expect(session.setLevel).toHaveBeenCalledOnce();
 });
 
-test("the warning goes with Esc, with a request and with the session", () => {
-  const view = show({});
-  modeButton().focus();
-  fireEvent.click(modeButton());
+test("the choice goes with Esc, which stops, with a request and with the session", () => {
+  const view = show({ armed: true });
+  levelButton().focus();
+  fireEvent.click(levelButton());
   fireEvent.keyDown(document.activeElement!, { key: "Escape" });
-  expect(session.stop).toHaveBeenCalledOnce();
-  expect(warning()).toBeNull();
-  expect(document.activeElement).toBe(modeButton());
+  expect(session.stop).toHaveBeenCalledExactlyOnceWith("esc");
+  expect(session.resume).not.toHaveBeenCalled();
+  expect(levels()).toBeNull();
+  expect(document.activeElement).toBe(levelButton());
 
-  fireEvent.click(modeButton());
+  fireEvent.click(levelButton());
   view.update({ armed: true, confirm: request });
-  expect(warning()).toBeNull();
-  expect(modeButton().disabled).toBe(true);
+  expect(levels()).toBeNull();
+  expect(levelButton().disabled).toBe(true);
   view.update({});
-  expect(warning()).toBeNull();
+  expect(levels()).toBeNull();
 
-  fireEvent.click(modeButton());
+  fireEvent.click(levelButton());
   view.update({ phase: "ended" });
-  expect(warning()).toBeNull();
+  expect(levels()).toBeNull();
 });
 
-test("a refused change of mode is said", () => {
-  show({ modeProblem: { text: "Chưa chuyển được" } });
-  expect(screen.getByRole("alert").textContent).toContain("Chưa chuyển được");
+test("a level that could not be changed is said", () => {
+  show({ levelProblem: { text: "Chưa đổi được" } });
+  expect(screen.getByRole("alert").textContent).toContain("Chưa đổi được");
+});
+
+test("a screen still shared after the session is said, and can be let go of", () => {
+  const view = show({ sharing: true });
+  expect(screen.queryByRole("button", { name: "Ngừng chia sẻ" })).toBeNull();
+  view.update({ sharing: true, phase: "ended" });
+  fireEvent.click(button(/^Ngừng chia sẻ/));
+  expect(session.stopSharing).toHaveBeenCalledOnce();
+  view.update({ phase: "ended" });
+  expect(screen.queryByRole("button", { name: "Ngừng chia sẻ" })).toBeNull();
 });

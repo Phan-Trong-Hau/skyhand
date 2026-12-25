@@ -304,7 +304,7 @@ function Countdown({ click }: { click: boolean }) {
         {left === 0
           ? "Đang thực hiện…"
           : click
-            ? "Nếu bị che, hãy đưa cửa sổ đó ra trước. Không bị che thì cứ để yên. Chỗ đó khác trong hình thì skyhand sẽ không bấm."
+            ? "Nếu bị che, hãy đưa cửa sổ đó ra trước. Không bị che thì cứ để yên. Bảng này sẽ tự ẩn trước khi bấm. Chỗ đó khác trong hình thì skyhand không bấm."
             : "Phím sẽ được gửi tới cửa sổ đang chọn khi đếm xong."}
       </p>
     </div>

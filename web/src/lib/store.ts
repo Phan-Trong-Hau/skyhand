@@ -1,3 +1,4 @@
+import type { Level } from "./level";
 import type { ConnectionStatus, ServerEvent, ToolResult, Who } from "./protocol";
 
 export type Phase = "idle" | "starting" | "live" | "ended";
@@ -42,8 +43,10 @@ export interface AppState {
   status: ConnectionStatus | null;
   detail: string;
   armed: boolean;
-  /** Whether clicks, drags and the keys that do as much go unasked. */
-  fast: boolean;
+  /** What goes unasked; null until the server has said. */
+  level: Level | null;
+  /** Whether the screen is still captured, also between sessions. */
+  sharing: boolean;
   lines: Line[];
   /** How many older lines have been let go; numbers the rest. */
   dropped: number;
@@ -65,8 +68,8 @@ export interface AppState {
   armProblem: Notice | null;
   micProblem: Notice | null;
   speakerProblem: Notice | null;
-  /** Why the click mode was not changed, until it is. */
-  modeProblem: Notice | null;
+  /** What went wrong when the level was last changed. */
+  levelProblem: Notice | null;
   /** The server could not go on saving the session. */
   unsaved: boolean;
   confirm: Confirm | null;
@@ -94,6 +97,8 @@ export type LocalEvent =
   | { type: "arm_checked"; problem: string | null }
   | { type: "mic"; on: boolean; problem?: string }
   | { type: "speaker"; on: boolean; problem?: string }
+  | { type: "sharing"; on: boolean }
+  | { type: "level_problem"; problem: string | null }
   | { type: "sending"; text: string }
   | { type: "not_sent"; reason: string };
 
@@ -101,9 +106,6 @@ const REFUSED = {
   busy: "Chưa gửi: skyhand đang thao tác hoặc đang kết nối lại. Đợi vài giây rồi gửi lại.",
   echo: "Chưa gửi: tin này trùng với chữ skyhand vừa gõ. Hãy nói câu đó hoặc viết khác đi.",
 };
-
-const FAST_REFUSED =
-  "Chưa chuyển sang chế độ Nhanh: điều khiển đang bật hoặc skyhand vừa thao tác. Đợi vài giây rồi thử lại.";
 
 const MAX_LINES = 200;
 const MAX_ACTIONS = 50;
@@ -113,7 +115,8 @@ export const initialState: AppState = {
   status: null,
   detail: "",
   armed: false,
-  fast: false,
+  level: null,
+  sharing: false,
   lines: [],
   dropped: 0,
   actions: [],
@@ -126,18 +129,19 @@ export const initialState: AppState = {
   armProblem: null,
   micProblem: null,
   speakerProblem: null,
-  modeProblem: null,
+  levelProblem: null,
   unsaved: false,
   confirm: null,
 };
 
 export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState {
-  const { confirm, speaker, typed } = state;
+  const { confirm, speaker, typed, level, sharing } = state;
+  const kept = { speaker, level, sharing }; // from one session to the next
   switch (ev.type) {
     case "starting":
-      return { ...initialState, phase: "starting", mic: ev.mic ?? true, speaker };
+      return { ...initialState, phase: "starting", mic: ev.mic ?? true, ...kept };
     case "failed":
-      return { ...initialState, warning: ev.warning, failures: state.failures + 1, speaker };
+      return { ...initialState, warning: ev.warning, failures: state.failures + 1, ...kept };
     case "warning":
       return "code" in ev ? { ...state, unsaved: true } : { ...state, warning: ev.warning };
     case "not_sent":
@@ -147,8 +151,12 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
     case "mic_answer":
     case "speaker_answer":
       return state; // the session acts on it
-    case "click_mode":
-      return { ...state, fast: ev.fast, modeProblem: ev.accepted ? null : { text: FAST_REFUSED } };
+    case "level":
+      return { ...state, level: ev.level };
+    case "level_problem":
+      return { ...state, levelProblem: ev.problem ? { text: ev.problem } : null };
+    case "sharing":
+      return { ...state, sharing: ev.on };
     case "speaker":
       return { ...state, speaker: ev.on, speakerProblem: ev.problem ? { text: ev.problem } : null };
     case "sending":
@@ -165,7 +173,6 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
         phase: "ended",
         detail: ev.detail,
         armed: false,
-        fast: false,
         typed: settle(typed, "refused"),
         confirm: null,
       };
@@ -228,6 +235,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return confirm?.id === ev.id
         ? { ...state, confirm: { ...confirm, decision: "countdown" } }
         : state;
+    case "confirm_done":
+      return confirm?.id === ev.id ? { ...state, confirm: null } : state;
     case "confirm_closed":
       // A voice approval acts at once; after our own click the countdown runs on.
       if (confirm?.id !== ev.id || (ev.allowed && confirm.decision === "countdown")) return state;

@@ -1,20 +1,24 @@
 import clsx from "clsx";
-import { History, MousePointer2, ShieldCheck, Zap } from "lucide-react";
+import { History, MousePointer2, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
 import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
+import { levelOf } from "../lib/level";
 import type { AppState } from "../lib/store";
+
+const ICONS = { ask: ShieldQuestion, needed: ShieldCheck, full: ShieldOff };
 
 interface Props {
   state: AppState;
   browsing: boolean;
   browse: () => void;
-  /** Whether the page asks about the click mode. */
-  asking: boolean;
-  changeMode: () => void;
+  /** Whether the choice of a level is open. */
+  choosing: boolean;
+  openLevels: () => void;
 }
 
-export function StatusBar({ state, browsing, browse, asking, changeMode }: Props) {
+export function StatusBar({ state, browsing, browse, choosing, openLevels }: Props) {
   const [label, dot] = connection(state);
+  const LevelIcon = ICONS[state.level ?? "needed"];
   return (
     <header className="relative z-41 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 px-5 pt-3 md:h-14 md:grid-cols-[1fr_auto_1fr] md:pt-0">
       <div className="flex items-center gap-3">
@@ -41,39 +45,31 @@ export function StatusBar({ state, browsing, browse, asking, changeMode }: Props
             className="flex h-7 items-center gap-1.5 rounded-full bg-amber px-3.5 text-[13px] font-semibold text-amber-on max-md:mt-2"
           >
             <MousePointer2 className="size-3.5" fill="currentColor" aria-hidden />
-            {state.fast ? "Đang điều khiển, bấm không hỏi" : "Đang cho phép điều khiển"}
+            Đang cho phép điều khiển
           </m.span>
         )}
       </div>
       <div className="flex h-7 items-center gap-2.5 justify-self-end">
         {state.phase === "live" && <SessionTimer />}
-        {state.phase === "live" && (
+        {state.level && (
           <button
             type="button"
-            onClick={changeMode}
-            // Going back to safe is always possible.
-            disabled={!state.fast && (asking || state.confirm !== null)}
-            aria-label={`Chế độ bấm: ${state.fast ? "Nhanh. Về An toàn" : "An toàn. Đổi sang Nhanh"}`}
-            aria-haspopup={state.fast ? undefined : "dialog"}
-            title={state.fast ? "Bấm không hỏi. Bấm để về An toàn" : "Hỏi trước mỗi cú bấm. Bấm để đổi"}
-            className={clsx(
-              "press flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium disabled:text-ink-3",
-              state.fast ? "bg-amber text-amber-on" : "bg-well text-ink-2 hover:text-ink",
-            )}
+            onClick={openLevels}
+            disabled={choosing || state.confirm !== null || state.phase === "starting"}
+            aria-label={`Mức quyền: ${levelOf(state.level).name}. Đổi`}
+            aria-haspopup="dialog"
+            title={levelOf(state.level).text}
+            className="press flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-well px-2.5 text-[12px] font-medium text-ink-2 hover:text-ink disabled:text-ink-3"
           >
-            {state.fast ? (
-              <Zap className="size-3.5" aria-hidden />
-            ) : (
-              <ShieldCheck className="size-3.5" aria-hidden />
-            )}
-            {state.fast ? "Nhanh" : "An toàn"}
+            <LevelIcon className="size-3.5" aria-hidden />
+            {levelOf(state.level).name}
           </button>
         )}
         {/* This bar is above the approval sheet, so the button waits for its answer. */}
         <button
           type="button"
           onClick={browse}
-          disabled={asking || state.confirm !== null}
+          disabled={choosing || state.confirm !== null}
           aria-label="Lịch sử"
           aria-expanded={browsing}
           aria-controls={browsing ? "history" : undefined}

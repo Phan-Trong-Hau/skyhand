@@ -1,7 +1,8 @@
 /** The saved sessions, over the REST API of src/skyhand/server.py. */
 
 import type { ToolResult, Who } from "./protocol";
-import { NO_TOKEN, takeToken } from "./session";
+import { NO_TOKEN } from "./session";
+import { takeToken } from "./token";
 
 export interface Summary {
   id: number;
@@ -16,6 +17,8 @@ export type Entry = { at: number } & (
   | { kind: Who; text: string }
   | { kind: "action"; name: string; args: Record<string, unknown>; result: ToolResult }
   | { kind: "confirm"; name: string; args: Record<string, unknown>; allowed: boolean }
+  /** What turned control on or off; `acting` if skyhand was or had just been at work. */
+  | { kind: "control"; on: boolean; by: string; acting: boolean }
 );
 
 type Fields = Record<string, any>; // what the file holds is checked before use
@@ -92,6 +95,11 @@ function parseEntry(entry: unknown): Entry[] {
   const at = typeof entry.at === "number" ? entry.at * 1000 : 0;
   if (kind === "user" || kind === "model") {
     return typeof data.text === "string" ? [{ at, kind, text: data.text }] : [];
+  }
+  if (kind === "control") {
+    const { on, by, acting } = data;
+    if (typeof on !== "boolean" || typeof by !== "string") return [];
+    return [{ at, kind, on, by, acting: acting === true }];
   }
   const { name, args, result, allowed } = data;
   if (typeof name !== "string" || !isObject(args)) return [];

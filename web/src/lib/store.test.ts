@@ -194,27 +194,33 @@ describe("typed messages", () => {
   });
 });
 
-describe("the click mode", () => {
-  const live = reduce(reduce(initialState, { type: "starting" }), {
-    type: "status",
-    state: "connected",
-    detail: "",
+describe("what outlives a session", () => {
+  it("is the level, the speaker and a shared screen", () => {
+    const events: LocalEvent[] = [{ type: "sharing", on: true }, { type: "speaker", on: false }];
+    const before = events.reduce(reduce, reduce(initialState, { type: "level", level: "full" }));
+    const kept = { level: "full", sharing: true, speaker: false };
+    for (const event of [
+      { type: "starting" },
+      { type: "ended", detail: "" },
+      { type: "failed", warning: "x" },
+    ] satisfies LocalEvent[]) {
+      expect(reduce(before, event)).toMatchObject(kept);
+    }
   });
-  const fast = reduce(live, { type: "click_mode", fast: true, accepted: true });
+});
 
-  it("is safe until the server says otherwise, and again in the next session", () => {
-    expect(live.fast).toBe(false);
-    expect(fast).toMatchObject({ fast: true, modeProblem: null });
-    expect(reduce(fast, { type: "stop_clicked" }).fast).toBe(true);
-    expect(reduce(fast, { type: "ended", detail: "" }).fast).toBe(false);
-    expect(reduce(fast, { type: "starting" }).fast).toBe(false);
-  });
-
-  it("explains a refusal, until a change is accepted", () => {
-    const refused = reduce(live, { type: "click_mode", fast: false, accepted: false });
-    expect(refused.fast).toBe(false);
-    expect(refused.modeProblem?.text).toMatch(/Nhanh/);
-    const accepted = reduce(refused, { type: "click_mode", fast: true, accepted: true });
-    expect(accepted.modeProblem).toBeNull();
+describe("the sheet", () => {
+  const ask: LocalEvent = {
+    type: "confirm_request", id: "a", name: "click", args: {}, code: "5", voice: true,
+  };
+  it("stays through the wait after Allow, and goes when that is over", () => {
+    const waiting = [
+      ask,
+      { type: "allow_clicked", id: "a" } as const,
+      { type: "confirm_closed", id: "a", allowed: true } as const,
+    ].reduce(reduce, initialState);
+    expect(waiting.confirm?.decision).toBe("countdown");
+    expect(reduce(waiting, { type: "confirm_done", id: "b" }).confirm).not.toBeNull();
+    expect(reduce(waiting, { type: "confirm_done", id: "a" }).confirm).toBeNull();
   });
 });

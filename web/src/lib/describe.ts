@@ -67,6 +67,21 @@ export function errorText(error: string): string {
   return ERRORS.get(error) ?? error;
 }
 
+const CONTROL_BY = new Map([
+  ["button", "bấm nút dừng"],
+  ["switch", "bấm công tắc"],
+  ["esc", "phím Esc trong cửa sổ skyhand"],
+  ["monitor", "có thêm màn hình"],
+  ["level", "đổi mức quyền"],
+  ["word", "nói hoặc gõ “dừng”"],
+  ["shortcut", "phím tắt hoặc biểu tượng trên khay"],
+]);
+
+/** What turned control on or off, from the history. */
+export function controlReason(by: string): string {
+  return CONTROL_BY.get(by) ?? "trang skyhand";
+}
+
 /** What to do about a session error, when we know. */
 export function errorHint(detail: string): string | null {
   if (detail.includes("RESOURCE_EXHAUSTED"))

@@ -5,6 +5,7 @@
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Window } from "./App";
+import type { Level } from "./lib/level";
 import { messageText, type ServerEvent, type Who } from "./lib/protocol";
 import { type AppState, initialState, type LocalEvent, reduce } from "./lib/store";
 import type { Session } from "./lib/useSkyhand";
@@ -65,6 +66,7 @@ const ask = (voice = true, text = "git status\nrm -rf ./build\u202e# hsilbup\n",
 });
 
 const LIVE: Event[] = [
+  { type: "level", level: "needed" },
   { type: "starting" },
   { type: "status", state: "connected", detail: "" },
   ...say("user", "Chào skyhand, bạn thấy màn hình của mình không?"),
@@ -95,7 +97,8 @@ const press = (name: string, args: Record<string, unknown>): Event => ({
 const LIMIT = "action limit reached, ask the user";
 
 const SCENES = {
-  idle: [],
+  idle: [{ type: "level", level: "needed" }],
+  idlefull: [{ type: "level", level: "full" }],
   live: LIVE,
   armed: ARMED,
   confirm: [...ARMED, ask()],
@@ -114,8 +117,9 @@ const SCENES = {
       typed_edited: true,
     } as Event,
   ],
-  fast: [...LIVE, { type: "click_mode", fast: true, accepted: true }, { type: "armed", value: true }],
-  notfast: [...ARMED, { type: "click_mode", fast: false, accepted: false }],
+  full: [{ type: "level", level: "full" }, ...ARMED.slice(1)],
+  notlevel: [...ARMED, { type: "level_problem", problem: "Chưa đổi được mức quyền: skyhand vừa thao tác. Đợi vài giây rồi thử lại." }],
+  sharing: [...ARMED, { type: "sharing", on: true }, { type: "ended", detail: "" }],
   repeat: [...ARMED, ask(true, "git status\n", "again"), { type: "confirm_voice", id: "again", state: "repeat" }],
   reconnecting: [...ARMED, { type: "status", state: "reconnecting", detail: "" }],
   long: [...ARMED, ask(true, `echo xong${"\n".repeat(60)}rm -rf ~\n`)],
@@ -161,6 +165,7 @@ function fakeHistory(mode: string | null) {
   const entries = [
     ["user", { text: "Mở trình soạn thảo và gõ xin chào giúp mình." }],
     ["model", { text: "Được, mình mở trình soạn thảo." }],
+    ["control", { on: true, by: "switch" }],
     ["action", { name: "click", args: { x: 512, y: 978 }, result: { ok: true } }],
     ["action", { name: "type_text", args: { text: "Xin chào! Hôm nay mình cùng viết ghi chú nhé." }, result: { ok: true } }],
     ["confirm", { name: "press_keys", args: { keys: ["ctrl", "s"] }, allowed: true }],
@@ -191,6 +196,7 @@ class DemoSession {
   private timers: ReturnType<typeof setTimeout>[] = [];
 
   constructor(scene: string | null) {
+    if (scene === null || scene === "") this.apply({ type: "level", level: "needed" });
     if (scene && Object.hasOwn(SCENES, scene)) {
       this.apply(...SCENES[scene as keyof typeof SCENES]);
     }
@@ -210,7 +216,7 @@ class DemoSession {
   };
   end = () => this.finish({ type: "ended", detail: "" });
   arm = () => this.apply({ type: "armed", value: true });
-  stop = () => {
+  stop = (_by?: string) => {
     this.cancel();
     this.apply({ type: "stop_clicked" });
   };
@@ -241,10 +247,10 @@ class DemoSession {
   };
   setMic = (on: boolean) => this.apply({ type: "mic", on });
   setSpeaker = (on: boolean) => this.apply({ type: "speaker", on });
-  setFast = (fast: boolean) => {
-    const accepted = !fast || !this.snapshot.state.armed;
-    this.apply({ type: "click_mode", fast: fast && accepted, accepted });
-  };
+  setLevel = async (level: Level) => this.apply({ type: "level", level });
+  pause = () => this.apply({ type: "armed", value: false });
+  resume = () => this.apply({ type: "armed", value: true });
+  stopSharing = () => this.apply({ type: "sharing", on: false });
 
   micLevel = () => Math.max(0, Math.sin(Date.now() / 900)) * wave(130);
   outLevel = () => (Date.now() % 9000 > 6000 ? 0.02 + wave(170) : 0);
@@ -292,7 +298,8 @@ export default function Demo() {
     document.documentElement.dataset.ready = "skyhand-demo";
     Object.assign(window, { demo }); // for `demo.apply(event)` from the console
   }, []);
-  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, setFast, micLevel, outLevel } = demo;
+  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, micLevel, outLevel } = demo;
+  const { setLevel, pause, resume, stopSharing } = demo;
   const session: Session = {
     state,
     screen,
@@ -304,7 +311,10 @@ export default function Demo() {
     sendText,
     setMic,
     setSpeaker,
-    setFast,
+    setLevel,
+    pause,
+    resume,
+    stopSharing,
     micLevel,
     outLevel,
   };

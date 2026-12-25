@@ -9,6 +9,7 @@ import type { AppState } from "../lib/store";
 import type { Session } from "../lib/useSkyhand";
 import { OnboardingCard } from "./OnboardingCard";
 import { Orb } from "./Orb";
+import { Button } from "./ui/button";
 
 /** The centre of the window: the orb and one line on what is going on. */
 export function Stage({ session, compact }: { session: Session; compact: boolean }) {
@@ -41,7 +42,7 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
               : "-mb-8 mt-auto size-[400px]",
         )}
       />
-      {idle && <OnboardingCard />}
+      {idle && <OnboardingCard level={state.level} />}
       {/* The live regions stay mounted, or their first message may go unread. */}
       <div
         role="status"
@@ -66,6 +67,14 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
           </m.div>
         )}
       </div>
+      {state.sharing && (idle || state.phase === "ended") && (
+        <div className="mt-5 flex max-w-[400px] shrink-0 flex-col items-center gap-2.5 px-6 text-center text-[13px] text-ink-2">
+          <p className="text-pretty">
+            Màn hình vẫn đang chia sẻ để lần sau khỏi chọn lại. Hình không được gửi đi khi không có phiên.
+          </p>
+          <Button onClick={session.stopSharing}>Ngừng chia sẻ</Button>
+        </div>
+      )}
       <div role="status" className="shrink-0 px-4">
         {limited && (
           <m.div
@@ -87,7 +96,7 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
 }
 
 function describe(
-  { phase, status, detail, armed, confirm, mic, speaker }: AppState,
+  { phase, status, detail, armed, confirm, mic, speaker, sharing }: AppState,
   mode: OrbMode,
 ): { title: string; text: string; detail?: string } {
   if (phase === "ended") {
@@ -104,7 +113,8 @@ function describe(
     };
   }
   if (phase === "starting") {
-    const text = mic ? "Chọn toàn màn hình rồi cho phép dùng micro." : "Chọn toàn màn hình.";
+    const ask = mic ? "Chọn toàn màn hình rồi cho phép dùng micro." : "Chọn toàn màn hình.";
+    const text = sharing ? "Sắp xong rồi." : ask;
     return { title: "Đang bắt đầu…", text };
   }
   if (status === "error") {

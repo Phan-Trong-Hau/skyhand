@@ -2,6 +2,7 @@
 
 import { checkSurface, frameSize, manyMonitors, onMonitorChange } from "./capture";
 import { createEncoder, type EncodedFrame, type FrameEncoder } from "./jpeg";
+import { type Level, readLevel, writeLevel } from "./level";
 import { floatTo16k, rms } from "./pcm";
 import { PcmPlayer } from "./playback";
 import {
@@ -13,8 +14,10 @@ import {
   OVERVIEW_TAG,
   parseEvent,
   type ServerEvent,
+  type StopBy,
 } from "./protocol";
 import { type AppState, initialState, type LocalEvent, reduce } from "./store";
+import { takeToken } from "./token";
 
 const FRAME_MS = 1050; // the server drops frames less than 1 s apart
 // While armed the server takes the first frame after an action at once, so offer
@@ -26,7 +29,6 @@ const MAX_BUFFERED = 256 * 1024;
 const MAX_MESSAGE = 1 << 20;
 const RETRY_MS = [500, 1000, 2000, 4000, 8000]; // past the server's 15 s teardown
 const TRY_LATER = 1013;
-const TOKEN_KEY = "skyhand-token";
 // Sent after the microphone goes off: the model takes speech to be over only
 // when it hears silence.
 const SILENT_CHUNKS = 25; // 1 s
@@ -47,14 +49,17 @@ const NO_SESSION = "Chưa gửi: chưa có phiên nào đang chạy.";
 const CHECK_MONITOR =
   "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.";
 
-/** Move the token from the address bar to this tab's storage and return it. */
-export function takeToken(): string {
-  const hash = location.hash.slice(1);
-  if (hash) {
-    sessionStorage.setItem(TOKEN_KEY, hash);
-    history.replaceState(history.state, "", location.pathname + location.search);
-  }
-  return sessionStorage.getItem(TOKEN_KEY) ?? "";
+/**
+ * Whether to go on capturing the screen between sessions. In the app every capture
+ * starts with a question from the desktop; a browser tab shows its own bar meanwhile.
+ */
+const inApp = () => /\bElectron\//.test(navigator.userAgent);
+
+/** A captured screen. The video plays on between sessions, so its picture is never old. */
+interface Shared {
+  stream: MediaStream;
+  track: MediaStreamTrack;
+  video: HTMLVideoElement;
 }
 
 export interface Snapshot {
@@ -72,6 +77,7 @@ class Run {
   worklet: AudioWorkletNode | null = null;
   mic: MediaStream | null = null;
   source: MediaStreamAudioSourceNode | null = null; // of the microphone
+  armedOnce = false; // control was turned on by itself, or may no longer be
   asking: symbol | null = null; // the request for a microphone still open
   silence = 0; // chunks of it left to send
   level = 0; // of the microphone
@@ -86,12 +92,6 @@ class Run {
   defer(cleanup: () => void): void {
     if (this.dead) cleanup();
     else this.cleanups.push(cleanup);
-  }
-
-  /** Stop the stream's tracks on dispose. False if it arrived too late. */
-  own(stream: MediaStream): boolean {
-    this.defer(() => stopTracks(stream));
-    return !this.dead;
   }
 
   /** Let go of the microphone, or of the request for one. */
@@ -147,8 +147,12 @@ export class SkyhandClient {
   private snapshot: Snapshot = { state: initialState, screen: null };
   private readonly listeners = new Set<() => void>();
   private run: Run | null = null;
+  private shared: Shared | null = null; // kept for the next session
 
-  constructor(private readonly encoderFactory: () => FrameEncoder = createEncoder) {}
+  constructor(
+    private readonly encoderFactory: () => FrameEncoder = createEncoder,
+    private readonly keepsScreen: () => boolean = inApp,
+  ) {}
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
@@ -176,6 +180,34 @@ export class SkyhandClient {
     if (this.run) this.finish(this.run, "");
   };
 
+  /** Let go of the screen, which ends the session too. */
+  stopSharing = (): void => {
+    this.end();
+    this.unshare();
+  };
+
+  /** Learn the level that holds. */
+  loadLevel = async (): Promise<void> => {
+    const level = await readLevel();
+    if (level) this.apply({ type: "level", level });
+  };
+
+  /** Ask for a level. The server judges whether it was the user who raised it. */
+  setLevel = async (wanted: Level): Promise<void> => {
+    const { level, problem } = await writeLevel(wanted);
+    if (level) this.apply({ type: "level", level });
+    this.apply({ type: "level_problem", problem: problem ?? null });
+  };
+
+  /** Control off while the user chooses a level, and on again unless it was stopped. */
+  pause = (): void => {
+    if (this.run?.send({ type: "pause" })) this.apply({ type: "stop_clicked" });
+  };
+
+  resume = (): void => {
+    this.run?.send({ type: "resume" });
+  };
+
   arm = (): void => {
     if (!this.run?.accepted || this.snapshot.state.armed) return;
     const refused = manyMonitors();
@@ -186,11 +218,12 @@ export class SkyhandClient {
   private monitorsChanged(): void {
     if (!manyMonitors()) return;
     if (this.snapshot.state.armed) this.apply({ type: "arm_checked", problem: MANY_MONITORS });
-    this.stop(); // in any case: an arm may be on its way
+    this.stop("monitor"); // in any case: an arm may be on its way
   }
 
-  stop = (): void => {
-    this.run?.send({ type: "stop" });
+  stop = (by: StopBy = "button"): void => {
+    if (this.run) this.run.armedOnce = true;
+    this.run?.send({ type: "stop", by });
     this.apply({ type: "stop_clicked" });
   };
 
@@ -222,11 +255,6 @@ export class SkyhandClient {
   /** The model can press the switch too, so the server is asked who did. */
   setMic = (on: boolean): void => {
     if (this.run?.worklet) this.run.send({ type: "mic", on });
-  };
-
-  /** Whether clicks go unasked. The model must not decide that, so the server judges this too. */
-  setFast = (fast: boolean): void => {
-    this.run?.send({ type: "click_mode", fast });
   };
 
   private changeMic(run: Run, on: boolean, allowed: boolean): void {
@@ -274,15 +302,9 @@ export class SkyhandClient {
     resume();
 
     // Before the microphone: the screen picker needs the gesture too.
-    const screen = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: CAPTURE_FPS, displaySurface: "monitor" },
-    });
-    if (!run.own(screen)) return;
-    const track = screen.getVideoTracks()[0]!;
-    const verdict = checkSurface(track.getSettings());
-    if (verdict === "rejected") return this.fail(run, PICK_MONITOR);
-    if (verdict === "unknown") this.apply({ type: "warning", warning: CHECK_MONITOR });
-    track.addEventListener("ended", () => this.finish(run, "Đã ngừng chia sẻ màn hình."));
+    const shared = await this.share(run);
+    if (!shared) return;
+    const { stream: screen, track, video } = shared;
 
     run.defer(onMonitorChange(() => this.monitorsChanged()));
 
@@ -292,11 +314,6 @@ export class SkyhandClient {
     await audio.audioWorklet.addModule("/pcm-worklet.js");
     if (run.dead) return;
 
-    const video = document.createElement("video");
-    video.muted = true;
-    video.srcObject = screen;
-    run.defer(() => (video.srcObject = null));
-    video.play().catch(() => {});
     const encoder = this.encoderFactory();
     run.defer(() => encoder.close());
 
@@ -325,9 +342,52 @@ export class SkyhandClient {
       worklet.disconnect();
     });
 
+    await this.loadLevel(); // another page may have changed it
+    if (run.dead) return;
     this.snapshot = { ...this.snapshot, screen };
     this.notify();
     this.connect(run, token, 0);
+  }
+
+  /** The screen still captured, or a new capture. Null if the session is over. */
+  private async share(run: Run): Promise<Shared | null> {
+    if (this.shared) return this.shared;
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: CAPTURE_FPS, displaySurface: "monitor" },
+    });
+    if (run.dead) {
+      stopTracks(stream);
+      return null;
+    }
+    const track = stream.getVideoTracks()[0]!;
+    const verdict = checkSurface(track.getSettings());
+    if (verdict === "rejected") {
+      stopTracks(stream);
+      this.fail(run, PICK_MONITOR);
+      return null;
+    }
+    if (verdict === "unknown") this.apply({ type: "warning", warning: CHECK_MONITOR });
+    const video = document.createElement("video");
+    video.muted = true;
+    video.srcObject = stream;
+    video.play().catch(() => {});
+    const shared = (this.shared = { stream, track, video });
+    track.addEventListener("ended", () => {
+      if (this.shared !== shared) return;
+      if (this.run) this.finish(this.run, "Đã ngừng chia sẻ màn hình.");
+      this.unshare();
+    });
+    this.apply({ type: "sharing", on: true });
+    return shared;
+  }
+
+  private unshare(): void {
+    if (!this.shared) return;
+    const { stream, video } = this.shared;
+    this.shared = null;
+    stopTracks(stream);
+    video.srcObject = null;
+    this.apply({ type: "sharing", on: false });
   }
 
   /** Ask for the microphone. Without it the session goes on, by typing. */
@@ -435,7 +495,13 @@ export class SkyhandClient {
       return this.apply({ ...event, picture: jpeg ? new Blob([jpeg], { type: "image/jpeg" }) : null });
     }
     if (event.type === "interrupted") run.player?.flush();
+    // Stopped, in whatever way: only the user turns it on again in this session.
+    if (event.type === "armed" && !event.value) run.armedOnce = true;
     this.apply(event);
+    if (event.type === "status" && event.state === "connected" && !run.armedOnce) {
+      run.armedOnce = true;
+      if (this.snapshot.state.level === "full") this.arm();
+    }
     // The server has given up on the model, so stop capturing for it.
     if (event.type === "status" && event.state === "error") this.finish(run, event.detail);
   }
@@ -456,6 +522,7 @@ export class SkyhandClient {
     this.run = null;
     this.snapshot = { ...this.snapshot, screen: null };
     run.dispose();
+    if (!this.keepsScreen()) this.unshare();
   }
 
   private apply(event: ServerEvent | LocalEvent): void {

@@ -52,13 +52,13 @@ export function ControlDock({ session }: { session: Session }) {
           <Switch
             checked={armed}
             disabled={phase !== "live"}
-            onCheckedChange={(on) => (on ? arm() : stop())}
+            onCheckedChange={(on) => (on ? arm() : stop("switch"))}
           />
           Cho phép điều khiển
         </label>
         <Button
           variant={running ? "danger" : "dangerQuiet"}
-          onClick={stop}
+          onClick={() => stop()}
           aria-keyshortcuts="Escape"
           title="Dừng ngay mọi thao tác"
           className="text-[15px] font-bold sm:min-w-[132px]"

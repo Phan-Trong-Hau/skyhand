@@ -8,7 +8,7 @@ import { ConfirmSheet } from "./components/ConfirmSheet";
 import { ControlDock } from "./components/ControlDock";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { HistoryPanel } from "./components/HistoryPanel";
-import { ModeSheet } from "./components/ModeSheet";
+import { LevelSheet } from "./components/LevelSheet";
 import { ScreenPreview } from "./components/ScreenPreview";
 import { Stage } from "./components/Stage";
 import { StatusBar } from "./components/StatusBar";
@@ -17,6 +17,7 @@ import { Transcript } from "./components/Transcript";
 import { Segmented } from "./components/ui/segmented";
 import { useDraft } from "./lib/draft";
 import { useMediaQuery } from "./lib/hooks";
+import type { Phase } from "./lib/store";
 import { type Session, useSkyhand } from "./lib/useSkyhand";
 
 export default function App() {
@@ -35,19 +36,23 @@ function Page({ restart }: { restart: () => void }) {
 }
 
 export function Window({ session }: { session: Session }) {
-  const { state, screen, stop, confirm, setFast } = session;
+  const { state, screen, stop, confirm, setLevel, pause, resume } = session;
   const wide = useMediaQuery("(min-width: 1000px)");
   const draft = useDraft(state); // here, to outlive a change of layout
   const [browsing, setBrowsing] = useState(false);
-  // The warning before Fast mode, and whether it had to turn control off.
-  const [asking, setAsking] = useState<{ disarmed: boolean } | null>(null);
-  if (asking && (state.phase !== "live" || state.confirm || state.fast)) setAsking(null);
-  const changeMode = () => {
-    if (state.fast) return setFast(false);
-    // The server takes Fast only while control is off, and some time after an action.
-    if (state.armed) stop();
+  // The choice of a level: in which phase it was opened, and whether that paused control.
+  const [choosing, setChoosing] = useState<{ phase: Phase; paused: boolean } | null>(null);
+  if (choosing && (state.phase !== choosing.phase || state.confirm)) setChoosing(null);
+  const openLevels = () => {
+    // The server lets the level rise only while control is off, and some time after an
+    // action. It also keeps the model from choosing: paused, it can press nothing.
+    if (state.armed) pause();
     setBrowsing(false);
-    setAsking({ disarmed: state.armed });
+    setChoosing({ phase: state.phase, paused: state.armed });
+  };
+  const closeLevels = () => {
+    if (choosing?.paused) resume();
+    setChoosing(null);
   };
   // A new session is to be watched, not covered by the old ones.
   useEffect(() => {
@@ -56,9 +61,9 @@ export function Window({ session }: { session: Session }) {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      stop();
+      stop("esc");
       setBrowsing(false);
-      setAsking(null);
+      setChoosing(null);
     };
     // Capturing, so that no widget can swallow it.
     addEventListener("keydown", onKey, true);
@@ -87,13 +92,13 @@ export function Window({ session }: { session: Session }) {
             state={state}
             browsing={browsing}
             browse={() => setBrowsing(!browsing)}
-            asking={asking !== null}
-            changeMode={changeMode}
+            choosing={choosing !== null}
+            openLevels={openLevels}
           />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {/* In a short window this scrolls; the dock stays where it is. */}
             <main
-              inert={state.confirm !== null || asking !== null || browsing}
+              inert={state.confirm !== null || choosing !== null || browsing}
               className={clsx(
                 "flex min-h-0 flex-1 transition-opacity duration-200 max-[999px]:flex-col max-[999px]:overflow-y-auto",
                 browsing && "opacity-0",
@@ -137,16 +142,15 @@ export function Window({ session }: { session: Session }) {
             </AnimatePresence>
           </div>
           <ConfirmSheet confirm={state.confirm} mic={state.mic} answer={confirm} />
-          <ModeSheet
-            open={asking !== null}
-            disarmed={asking?.disarmed ?? false}
-            close={() => setAsking(null)}
-            confirm={() => {
-              if (state.armed) stop(); // turned on again meanwhile
-              setFast(true);
-              setAsking(null);
-            }}
-          />
+          {state.level && (
+            <LevelSheet
+              open={choosing !== null}
+              level={state.level}
+              paused={choosing?.paused ?? false}
+              close={closeLevels}
+              choose={(level) => void setLevel(level).then(closeLevels)}
+            />
+          )}
           <ControlDock session={session} />
           <Toasts state={state} />
           <ComposerStatus draft={draft} />

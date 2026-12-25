@@ -3,7 +3,7 @@ import { ChevronLeft, ShieldCheck, ShieldX, Trash2, X } from "lucide-react";
 import { useIsPresent } from "motion/react";
 import * as m from "motion/react-m";
 import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { actionLabel, asText } from "../lib/describe";
+import { actionLabel, asText, controlReason } from "../lib/describe";
 import { deleteSessions, type Entry, listSessions, readSession, type Summary } from "../lib/history";
 import { ActionItem } from "./ActionFeed";
 import { WAKE_MS } from "./ConfirmSheet";
@@ -332,7 +332,18 @@ function Line({ entry, first }: { entry: Entry; first: boolean }) {
       );
     case "confirm":
       return <Answer entry={entry} />;
+    case "control":
+      return <Control entry={entry} />;
   }
+}
+
+function Control({ entry: { on, by, acting } }: { entry: Entry & { kind: "control" } }) {
+  return (
+    <p className="shrink-0 px-3 py-1 text-center text-[12px] text-ink-2">
+      {on ? "Điều khiển bật" : "Điều khiển tắt"}: {controlReason(by)}
+      {acting && ", ngay lúc skyhand thao tác"}
+    </p>
+  );
 }
 
 /** How a request for approval ended; refusing, STOP and no answer look alike. */

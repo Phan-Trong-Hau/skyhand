@@ -1,6 +1,7 @@
 import { Info, Mic, Monitor, MousePointer2 } from "lucide-react";
 import * as m from "motion/react-m";
 import type { ReactNode } from "react";
+import type { Level } from "../lib/level";
 
 const STEPS: { icon: typeof Mic; title: string; text: ReactNode }[] = [
   {
@@ -21,11 +22,13 @@ const STEPS: { icon: typeof Mic; title: string; text: ReactNode }[] = [
   {
     icon: MousePointer2,
     title: "Bật điều khiển",
-    text: "Tắt thì skyhand chỉ xem và trả lời. Bật thì skyhand hỏi bạn trước mỗi cú bấm.",
+    text: "Tắt thì skyhand chỉ xem và trả lời. Khi nào nó hỏi bạn: chọn ở góc trên bên phải.",
   },
 ];
 
-export function OnboardingCard() {
+const FULL = "Ở mức Toàn quyền, điều khiển tự bật và skyhand không hỏi. Đổi mức ở góc trên bên phải.";
+
+export function OnboardingCard({ level }: { level: Level | null }) {
   return (
     <m.div
       initial={{ opacity: 0, y: 16, scale: 0.98 }}
@@ -43,7 +46,9 @@ export function OnboardingCard() {
               </span>
               <span>
                 <span className="block text-[14px] font-semibold text-ink">{title}</span>
-                <span className="block text-pretty text-[13px] text-ink-2">{text}</span>
+                <span className="block text-pretty text-[13px] text-ink-2">
+                  {level === "full" && Icon === MousePointer2 ? FULL : text}
+                </span>
               </span>
             </li>
           ))}

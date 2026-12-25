@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { SkyhandClient, takeToken } from "./session";
+import { SkyhandClient } from "./session";
+import { takeToken } from "./token";
 
 /** The one session of the page; call it once, near the root. */
 export function useSkyhand() {
@@ -7,14 +8,29 @@ export function useSkyhand() {
   const { state, screen } = useSyncExternalStore(client.subscribe, client.getSnapshot);
   useEffect(() => {
     // A new link pasted into this tab only changes the hash.
-    const onHash = () => void takeToken();
+    const onHash = () => {
+      takeToken();
+      void client.loadLevel();
+    };
+    // From the desktop app, which destroys the window unless they are taken.
+    const take = (act: () => void) => (event: Event) => {
+      act();
+      event.preventDefault();
+    };
+    const [onEnd, onUnshare] = [take(client.end), take(client.stopSharing)];
     addEventListener("hashchange", onHash);
+    addEventListener("skyhand:end", onEnd);
+    addEventListener("skyhand:unshare", onUnshare);
+    if (takeToken()) void client.loadLevel(); // in the app it comes later, in the hash
     return () => {
       removeEventListener("hashchange", onHash);
-      client.end();
+      removeEventListener("skyhand:end", onEnd);
+      removeEventListener("skyhand:unshare", onUnshare);
+      client.stopSharing();
     };
   }, [client]);
-  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, setFast } = client;
+  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker } = client;
+  const { setLevel, pause, resume, stopSharing } = client;
   const { micLevel, outLevel } = client;
   return {
     state,
@@ -27,7 +43,10 @@ export function useSkyhand() {
     sendText,
     setMic,
     setSpeaker,
-    setFast,
+    setLevel,
+    pause,
+    resume,
+    stopSharing,
     micLevel,
     outLevel,
   };
