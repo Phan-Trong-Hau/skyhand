@@ -957,6 +957,7 @@ class LiveBridge:
     async def _end_phrase(self, link: _Link) -> None:
         await self._sleep(_PHRASE_GAP)
         if self._phrase_echo and self._is_surely_the_user():
+            self._guard.user_spoke()
             self.hand_over()
         phrase, self._phrase = self._phrase, ""
         # Only speech begun after the request can answer it.
@@ -997,7 +998,6 @@ class LiveBridge:
         return covered and _differs(self._phrase, self._said, self._voice)
 
     async def _heard(self, link: _Link, delta: str) -> None:
-        self._guard.user_spoke()
         self._asked_at = self._clock() - _SILENCE_MS / 1000  # it is transcribed after that
         self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
@@ -1014,6 +1014,7 @@ class LiveBridge:
             stops = _count_stops(utterance)
         self._utterance, self._stops_seen = utterance, stops
         if not self._phrase_echo and re.search(r"\w", delta):
+            self._guard.user_spoke()
             self.hand_over()
         await self._emit(protocol.transcript("user", delta))
         if disarmed:

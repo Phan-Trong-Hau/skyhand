@@ -5187,3 +5187,33 @@ async def test_a_quick_answer_still_has_to_be_repeated_to_approve(bench, rig):
     await say_and_pause(b, session, "cho phép {c}")
     assert b.of("confirm_voice") == [protocol.confirm_voice("r", "repeat")]
     assert not b.of("confirm_closed") and not rig.log
+
+
+@pytest.mark.parametrize(
+    "phrase,left",
+    [("open the file", 0), ("yes, do it", 0), ("yes", 15), ("close that window please", 15)],
+)
+async def test_what_may_be_an_echo_does_not_reset_the_action_limit(bench, rig, phrase, left):
+    session = FakeSession()
+    b = bench(session, language="en")
+    await b.start()
+    session.say(*map(said, QUESTION), audio_out(2), content(turn_complete=True))
+    await until(lambda: b.of("turn_complete"))
+    b.guard._used = b.guard.max_actions
+    b.now += 3
+    await hears(b, session, phrase)
+    assert b.guard._used == b.guard.max_actions
+    await pauses(b)
+    assert b.guard.max_actions - b.guard._used == left
+
+
+async def test_speech_long_after_the_model_resets_the_action_limit_at_once(bench):
+    session = FakeSession()
+    b = bench(session, language="en")
+    await b.start()
+    session.say(*map(said, QUESTION), audio_out(2), content(turn_complete=True))
+    await until(lambda: b.of("turn_complete"))
+    b.guard._used = b.guard.max_actions
+    b.now += 7
+    await hears(b, session, "open the file")
+    assert b.guard._used == 0
