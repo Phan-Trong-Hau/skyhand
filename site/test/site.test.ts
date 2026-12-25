@@ -152,7 +152,6 @@ describe.each(langs)("in %s", (lang) => {
     expect(safety.open.items.join(" ")).toMatch(/Backspace.*Ctrl\+A/);
     expect(read("src/skyhand/live.py").match(/.*KEY_BACKSPACE.*:$/gm)).toEqual([
       "    if all_selected and ecodes.KEY_BACKSPACE in codes:",
-      "            elif codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}:",
     ]);
     expect(limits.items.flat().join(" ")).toMatch(lang === "vi" ? /tai nghe/ : /headphones/);
     expect(install.next.start.join(" ")).toMatch(lang === "vi" ? /toàn màn hình/ : /entire screen/);

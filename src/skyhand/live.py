@@ -229,6 +229,7 @@ _EDITING_KEYS = {
     ecodes.KEY_PAGEDOWN,
     ecodes.KEY_TAB,  # it completes, or moves on to the next field
 }
+_ERASING_KEYS = {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}
 _ALT_TAB = {ecodes.KEY_LEFTALT, ecodes.KEY_TAB}
 _EDITING_WITH_CTRL = {ecodes.KEY_A, ecodes.KEY_V, ecodes.KEY_X, ecodes.KEY_Y, ecodes.KEY_Z}
 # These press the focused button, or open a menu that a plain letter then runs.
@@ -1501,8 +1502,7 @@ class LiveBridge:
             return  # a click may keep a selection, as one on a toolbar does
         if call.name == "press_keys":
             codes = {_code(key) for key in call.args["keys"]}
-            erases = codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}
-            if not (erases or _types(codes)) or codes & _CTRL_KEYS:
+            if codes & _CTRL_KEYS or not (codes & _ERASING_KEYS or _types(codes)):
                 return
         self._selected_in.discard(self._keys_went_to)
 
