@@ -362,7 +362,7 @@ def test_level_is_kept_for_the_next_start(kept, saved):
     again = Rig(settings_file=saved)
     assert again.guard.level == "full"
     saved.write_text("{")
-    assert Rig(settings_file=saved).guard.level == "needed"
+    assert Rig(settings_file=saved).guard.level == "ask"
 
 
 def test_level_that_cannot_be_saved_holds_for_now(kept, saved):

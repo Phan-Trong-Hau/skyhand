@@ -3593,9 +3593,9 @@ async def test_click_can_be_stopped_while_the_sheet_goes_away(bench, rig, how):
 
 
 @pytest.mark.parametrize("level", ["needed", "full"])
-async def test_unasked_click_goes_through_whatever_has_changed(bench, rig, level):
+async def test_unasked_click_goes_through_small_changes(bench, rig, level):
     b, session = await watching(bench, level=level)
-    await show_screen(b, b"spinner", screen(255))
+    await show_screen(b, b"spinner and shade", screen(20))
     session.say(calls(click("a"), ("b", "drag", DRAG)))
     await answer(session, 2)
     assert [r.response for r in session.responses] == [{"ok": True}] * 2
@@ -3603,6 +3603,41 @@ async def test_unasked_click_goes_through_whatever_has_changed(bench, rig, level
     b.now += 2.9  # a frame or two late
     session.say(calls(click("c")))
     assert (await answer(session, 3)).response == {"ok": True}
+
+
+async def test_full_level_clicks_whatever_is_there(bench, rig):
+    b, session = await watching(bench, level="full")
+    await show_screen(b, b"popup", screen(255))
+    session.say(calls(click("a")))
+    assert (await answer(session)).response == {"ok": True}
+
+
+async def test_unasked_click_on_a_covered_target_is_refused_once(bench, rig):
+    b, session = await watching(bench, level="needed")
+    await show_screen(b, b"popup", screen(255))
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert pictures(session) == [[("image/jpeg", b"popup")]] and not rig.log
+    await show_screen(b, b"video", screen(128))  # not still for a moment
+    session.say(calls(("b", "click", {"x": 3, "y": 2})))
+    assert (await answer(session, 2)).response == {"ok": True}
+    assert button_presses(rig) == 1
+
+
+async def test_unasked_click_waits_for_what_covers_it_to_pass(bench, rig):
+    b, session = await watching(bench, level="needed")
+    await show_screen(b, b"menu fading", screen(255))
+    b.now += 0.05
+    b.frame_timeout.clear()
+    session.say(calls(click("a")))
+    await until(lambda: b.frame_waits)
+    b.now += 0.1
+    await show_screen(b, b"fading", screen(255))
+    b.now += 0.1
+    await show_screen(b, b"gone", screen())
+    b.frame_timeout.set()
+    assert (await answer(session)).response == {"ok": True}
+    assert button_presses(rig) == 1
 
 
 @pytest.mark.parametrize("level", ["needed", "full"])

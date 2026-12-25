@@ -5,9 +5,9 @@ import { useEffect, useRef } from "react";
 type Point = [number, number]; // 0-1000 across the screen
 type Look = "wait" | "shown" | "failed";
 
-// Of the picture the model gets, which is 1536 pixels wide: about its real size.
-const ONE = [384, 200] as const;
-const EACH_OF_TWO = [192, 192] as const;
+// The share of the screen's width and height that is cut out: exactly what the server
+// compares before the click, see src/skyhand/frames.py.
+const SHARE = [60 / 384, 30 / 216] as const;
 
 interface Props {
   picture: Blob | null;
@@ -20,7 +20,6 @@ interface Props {
 /** The places about to be pressed, cut out of the picture of the screen. */
 export function TargetPicture({ picture, points, look, onLook }: Props) {
   const canvases = useRef<(HTMLCanvasElement | null)[]>([]);
-  const [width, height] = points.length > 1 ? EACH_OF_TWO : ONE;
   // The sheet keeps one request for its whole life, so this runs once.
   useEffect(() => {
     let gone = false;
@@ -28,8 +27,10 @@ export function TargetPicture({ picture, points, look, onLook }: Props) {
       if (!picture || points.length === 0) throw new Error("nothing to show");
       const bitmap = await createImageBitmap(picture);
       if (gone) return bitmap.close();
+      const [width, height] = [Math.floor(bitmap.width * SHARE[0]), Math.floor(bitmap.height * SHARE[1])];
       points.forEach(([x, y], i) => {
         const canvas = canvases.current[i]!;
+        [canvas.width, canvas.height] = [width, height];
         const [left, top] = [start(x, bitmap.width, width), start(y, bitmap.height, height)];
         canvas.getContext("2d")!.drawImage(bitmap, left, top, width, height, 0, 0, width, height);
         const mark = canvas.nextElementSibling as HTMLElement;
@@ -67,8 +68,8 @@ export function TargetPicture({ picture, points, look, onLook }: Props) {
             >
               <canvas
                 ref={(canvas) => void (canvases.current[i] = canvas)}
-                width={width}
-                height={height}
+                width={240} // until it is drawn
+                height={120}
                 className="block h-auto w-full"
               />
               {/* A dot, found by a line above and below it: a ring would hide the label. */}

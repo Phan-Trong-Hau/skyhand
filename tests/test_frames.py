@@ -1,6 +1,17 @@
+import re
+from pathlib import Path
+
 import pytest
 
-from skyhand.frames import HEIGHT, SIZE, WIDTH, changed_at
+from skyhand.frames import (
+    CUT_HEIGHT,
+    CUT_WIDTH,
+    HEIGHT,
+    SIZE,
+    WIDTH,
+    changed_at,
+    covered_at,
+)
 
 BLANK = bytes([200]) * SIZE
 
@@ -34,3 +45,45 @@ def test_changes_count_only_around_the_point(new, changed):
 def test_the_edges_of_the_screen(x, y, column, row):
     assert changed_at(BLANK, drawn(column, row, 5, 3), x, y)
     assert not changed_at(BLANK, BLANK, x, y)
+
+
+@pytest.mark.parametrize(
+    "x,y,left,top",
+    [(500, 500, 162, 93), (0, 0, 0, 0), (1000, 1000, 324, 186), (550, 45, 181.2, 0)],
+)
+def test_all_the_user_is_shown_is_compared_and_no_more(x, y, left, top):
+    right, bottom = left + CUT_WIDTH, top + CUT_HEIGHT
+    for column in range(0, WIDTH - 2, 3):
+        for row in (int(top), int(top) + 15, int(bottom) - 3):
+            inside = column + 3 > left and column < right
+            if left <= column and column + 3 <= right:
+                assert changed_at(BLANK, drawn(column, row, 3, 3), x, y)
+            elif not inside:
+                assert not changed_at(BLANK, drawn(column, row, 3, 3), x, y)
+
+
+def test_the_page_shows_the_same_part():
+    page = Path(__file__).parents[1] / "web/src/components/TargetPicture.tsx"
+    [share] = re.findall(r"= \[(\d+) / (\d+), (\d+) / (\d+)\] as const", page.read_text())
+    assert [int(n) for n in share] == [CUT_WIDTH, WIDTH, CUT_HEIGHT, HEIGHT]
+
+
+@pytest.mark.parametrize(
+    "new,covered",
+    [
+        (BLANK, False),
+        (drawn(190, 106, 4, 4), False),  # a spinner
+        (drawn(180, 107, 40, 2), False),  # another title
+        (drawn(0, 0, WIDTH, HEIGHT, shade=180), False),  # the window lost focus
+        (drawn(150, 60, 100, 80), True),  # a window on top
+        (drawn(150, 60, 100, 80, shade=170), True),
+        (drawn(230, 60, 100, 80), False),  # beside it
+    ],
+)
+def test_covered_means_something_else_is_there(new, covered):
+    assert covered_at(BLANK, new, 500, 500) is covered
+
+
+@pytest.mark.parametrize("x,y", [(0, 0), (1000, 1000)])
+def test_covered_at_the_edges(x, y):
+    assert covered_at(BLANK, bytes(SIZE), x, y) and not covered_at(BLANK, BLANK, x, y)

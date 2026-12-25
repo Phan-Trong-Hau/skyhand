@@ -17,7 +17,7 @@ from google.genai import errors, types
 
 from . import protocol
 from .config import Settings
-from .frames import SIZE, Shot, changed_at
+from .frames import SIZE, Shot, changed_at, covered_at
 from .input import KEY_NAMES, Desktop, key_code
 from .logging import event as log_event
 from .safety import LEVELS, Guard
@@ -81,7 +81,7 @@ _THINKING = 1.0  # a turn's first output is based on frames at least this old
 # Of the latest frame, to check a click against. While armed the page sends one every
 # 120 ms or so; just after arming it may still be older, and the model tries again.
 _MAX_FRAME_AGE = 0.5
-# An unasked click is not compared with anything, but the model must not work blind.
+# An unasked click needs no such fresh picture, but the model must not work blind.
 _STALLED = 3.0
 _SHEET_FADE = 0.4  # until the page has taken its approval sheet off the screen; 0.15 was seen
 _SILENCE_MS = 500  # of silence ends the user's turn
@@ -429,6 +429,8 @@ class LiveBridge:
         self._code = ""  # of the latest request, so the next one differs
         self._model_text = ""  # the end of what the model has said
         self._model_said_yes = False  # an approval phrase, since the latest request
+        # The last unasked click refused because something had covered its target.
+        self._warned: types.FunctionCall | None = None
         self._playing_until = float("-inf")  # the model's audio, as the page plays it
         # When the model last said an approval phrase, and until when that plays.
         self._yes_at = self._yes_until = float("-inf")
@@ -958,11 +960,9 @@ class LiveBridge:
     ) -> dict | None:
         """Why a button may not go down there now.
 
-        With `asked`, for a call the user approves, because the screen is no longer as
-        `seen` by the model, or as `shown` to the user. Only what is next to the target
-        counts: skyhand's own window, which never stands still, is often in the rest.
-        Other clicks go ahead on any screen that is still being sent: a spinner or a
-        blinking tab would refuse them again and again.
+        With `asked`, for a call the user approves, because the place around the target
+        is no longer as `seen` by the model, or as `shown` to the user. Other clicks need
+        only a screen that is still being sent; see also _refuse_covered_click.
         """
         args, newest = call.args or {}, self._newest
         ends = {"click": [("x", "y")], "drag": [("x1", "y1"), ("x2", "y2")]}.get(call.name)
@@ -992,6 +992,41 @@ class LiveBridge:
             refusal = None
         if not refusal:
             return None
+        return self._refused(refusal)
+
+    async def _refuse_covered_click(
+        self, call: types.FunctionCall, seen: Shot | None
+    ) -> dict | None:
+        """For a click nobody approves: refuse it once if its target has gone or is covered.
+
+        The model gets the new picture. The same click again goes ahead, or a video under
+        it would refuse for ever.
+        """
+        again = self._warned is not None and _is_same(call, self._warned)
+        self._warned = None
+        if again or self._guard.level == "full" or not (seen and seen.overview):
+            return None
+        args = checked(call.name, call.args) or {}
+        points = [
+            (args[x], args[y]) for x, y in (("x", "y"), ("x1", "y1"), ("x2", "y2")) if x in args
+        ]
+
+        def covered() -> bool:
+            now = self._newest
+            return bool(now and now.overview) and any(
+                covered_at(seen.overview, now.overview, *point) for point in points
+            )
+
+        if call.name not in ("click", "drag") or not covered():
+            return None
+        # It may be passing, such as a menu fading out: look once more.
+        await _first_of(self._frame_after(self._clock()), self._sleep(_FRAME_WAIT))
+        if not covered():
+            return None
+        self._warned = call
+        return self._refused(_CHANGED)
+
+    def _refused(self, refusal: dict) -> dict:
         # Counted as an action, or a moving picture could keep the model trying for ever.
         reason = self._guard.check_action()
         return {"error": reason} if reason else refusal
@@ -1030,6 +1065,8 @@ class LiveBridge:
             if not self._still_allowed(generation):
                 return _DENIED
             link.unapproved = False
+        if not asked and (refusal := await self._refuse_covered_click(call, seen)):
+            return refusal
         if refusal := self._refuse_blind_click(call, asked, seen, shown):
             return refusal
         acted = functools.partial(setattr, link, "acted", True)

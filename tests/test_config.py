@@ -65,12 +65,13 @@ def test_level_is_kept(tmp_path, level):
         b"[" * 100_000,
     ],
 )
-def test_damaged_settings_mean_needed(tmp_path, content):
+def test_damaged_settings_mean_ask(tmp_path, content, caplog):
     path = tmp_path / "settings.json"
     path.write_bytes(content)
-    assert read_level(path) == "needed"
+    assert read_level(path) == "ask"
+    assert "settings unreadable" in caplog.text
 
 
-def test_missing_or_unreadable_settings_mean_needed(tmp_path):
-    assert read_level(tmp_path / "no") == "needed"
-    assert read_level(tmp_path) == "needed"
+def test_only_missing_settings_mean_needed(tmp_path, caplog):
+    assert read_level(tmp_path / "no" / "file") == "needed" and not caplog.text
+    assert read_level(tmp_path) == "ask"  # there, but not readable as a file

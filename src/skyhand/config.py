@@ -1,12 +1,15 @@
 """Settings, read from the environment and an optional .env file."""
 
 import json
+import logging
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from .safety import DEFAULT_LEVEL, LEVELS
+
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -35,12 +38,18 @@ def settings_path(env: Mapping[str, str]) -> Path:
 
 
 def read_level(path: Path) -> str:
-    """The saved permission level, or the default if there is no sound one."""
+    """The saved permission level: the default without a file, the strictest with a bad one."""
     try:
         level = json.loads(path.read_bytes())["level"]
-    except (OSError, ValueError, LookupError, TypeError, RecursionError):
+        if isinstance(level, str) and level in LEVELS:
+            return level
+        problem = "unknown level"
+    except FileNotFoundError:
         return DEFAULT_LEVEL
-    return level if isinstance(level, str) and level in LEVELS else DEFAULT_LEVEL
+    except (OSError, ValueError, LookupError, TypeError, RecursionError) as exc:
+        problem = type(exc).__name__
+    log.warning("settings unreadable (%s), so everything is asked for: %s", problem, path)
+    return LEVELS[0]
 
 
 def save_level(path: Path, level: str) -> None:
