@@ -41,11 +41,12 @@ async function request(init: RequestInit): Promise<{ status: number; body: Recor
   return { status: response.status, body: await response.json() };
 }
 
-/** The level that holds, or null if the server did not say. */
-export async function readLevel(): Promise<Level | null> {
+/** The level that holds, and how often the user has pressed STOP. Null if the server did not say. */
+export async function readLevel(): Promise<{ level: Level; stops: number } | null> {
   try {
     const { body } = await request({ method: "GET" });
-    return isLevel(body.level) ? body.level : null;
+    const { level, stops } = body;
+    return isLevel(level) && typeof stops === "number" ? { level, stops } : null;
   } catch {
     return null;
   }

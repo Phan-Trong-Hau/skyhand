@@ -355,10 +355,10 @@ def kept(saved):
 
 def test_level_is_kept_for_the_next_start(kept, saved):
     rig, client = kept
-    assert level(client).json() == {"level": "needed"}
+    assert level(client).json() == {"level": "needed", "stops": 0}
     for value in ("full", "ask", "full"):
         assert level(client, value).json() == {"level": value, "saved": True}
-        assert level(client).json() == {"level": value} and rig.guard.level == value
+        assert level(client).json()["level"] == value and rig.guard.level == value
     again = Rig(settings_file=saved)
     assert again.guard.level == "full"
     saved.write_text("{")
@@ -407,6 +407,81 @@ def test_bad_level_is_refused(kept, body):
     sent = {"host": HOST, "x-skyhand-token": TOKEN}
     assert client.put("/api/level", headers=sent, content=body).status_code == 400
     assert rig.guard.level == "needed"
+
+
+def begin(client):
+    """What the page reads when the user presses Start."""
+    return client.get("/api/level", headers={"host": HOST, "x-skyhand-token": TOKEN}).json()[
+        "stops"
+    ]
+
+
+def arm_itself(sock, stops):
+    sock.send_json({"type": "arm", "stops": stops})
+    return sock.receive_json()
+
+
+def test_full_control_turns_on_by_itself(kept):
+    client = kept[1]
+    level(client, "full")
+    with ws(client) as sock:  # its own end is no STOP
+        arm(sock)
+    stops = begin(client)
+    with ws(client) as sock:
+        assert arm_itself(sock, stops) == protocol.armed(True)
+
+
+def shortcut(client, sock):
+    client.post("/api/stop", headers={"host": HOST})
+    if sock:
+        sock.receive_json()
+
+
+@pytest.mark.parametrize("when", ["before the socket", "before the connection", "by the page"])
+def test_control_does_not_turn_on_by_itself_after_a_stop(kept, when):
+    rig, client = kept
+    level(client, "full")
+    stops = begin(client)
+    if when == "before the socket":
+        shortcut(client, None)
+    with ws(client) as sock:
+        if when == "before the connection":
+            shortcut(client, sock)
+        elif when == "by the page":
+            assert arm_itself(sock, stops) == protocol.armed(True)
+            sync(sock)
+        assert arm_itself(sock, stops) == protocol.armed(False)
+        assert not rig.guard.armed
+        arm(sock)  # the user still can
+
+
+@pytest.mark.parametrize("value", ["ask", "needed"])
+def test_control_turns_on_by_itself_only_in_full(kept, value):
+    client = kept[1]
+    level(client, value)
+    with ws(client) as sock:
+        assert arm_itself(sock, begin(client)) == protocol.armed(False)
+
+
+@pytest.mark.parametrize("stops", [None, True, "0", 0.0, [0]])
+def test_bad_automatic_arm_is_ignored(kept, stops):
+    rig, client = kept
+    level(client, "full")
+    with ws(client) as sock:
+        sock.send_json({"type": "arm", "stops": stops})
+        sync(sock)
+        assert not rig.guard.armed
+
+
+def test_the_users_new_level_starts_a_new_count_of_actions(kept, monkeypatch):
+    rig, client = kept
+    monkeypatch.setattr(server, "_QUIET", 0)
+    level(client, "full")
+    rig.guard.arm()
+    for _ in range(50):
+        assert rig.guard.check_action() is None
+    level(client, "needed")
+    assert rig.guard.check_action() is None
 
 
 def test_the_bridge_judges_the_level_in_a_session(kept, saved):

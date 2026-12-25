@@ -50,6 +50,8 @@ export type StopBy = "button" | "switch" | "esc" | "monitor";
 
 export type ClientMessage =
   | { type: "arm" }
+  /** By itself, as a session begins; refused if STOP has come since `stops` was read. */
+  | { type: "arm"; stops: number }
   /** "by" is for the history. */
   | { type: "stop"; by?: StopBy }
   /** Off while the user chooses a level; "resume" does nothing if anything else has stopped it. */

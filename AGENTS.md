@@ -39,11 +39,13 @@ cd web && npm test                            # also in desktop/ and site/
 ## Safety rules the code must keep
 
 - STOP always wins: button, `Esc`, "dừng"/"stop", the tray, `skyhand --stop`, `POST /api/stop`. Nothing turns control
-  back on after it but the user. A pause for the level sheet comes back only if nothing else stopped it meanwhile.
+  back on after it but the user; in `full` the server refuses the automatic start if STOP came since Start was pressed. A pause for the level sheet comes back only if nothing else stopped it meanwhile.
 - The approval gate is in `live.py` (`_is_risky`), not in the prompt. It names what is asked for: a new tool runs unasked until
   it is added there.
 - Levels: `ask` (every click and pressing key too), `needed` (default; Enter, Delete, most shortcuts, multi-line
-  text), `full` (nothing). Kept in `~/.config/skyhand/settings.json`; no file means `needed`, a bad file means `ask`.
+  text), `full` (nothing). Kept in `~/.config/skyhand/settings.json`, signed with `settings.key`; no trace of either means `needed`,
+  anything unsigned, damaged or half missing means `ask`. The signature stops the model editing the file, not code that
+  runs as the user, such as an approved terminal command.
 - Only the user raises the level: control must be off, and 2 s past the last action. The model can click in skyhand's
   own window, so every new control there needs the same thought. Typed text never approves anything.
 - What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in

@@ -70,6 +70,7 @@ export function errorText(error: string): string {
 const CONTROL_BY = new Map([
   ["button", "bấm nút dừng"],
   ["switch", "bấm công tắc"],
+  ["start", "tự bật khi bắt đầu phiên"],
   ["esc", "phím Esc trong cửa sổ skyhand"],
   ["monitor", "có thêm màn hình"],
   ["level", "đổi mức quyền"],

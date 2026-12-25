@@ -77,6 +77,7 @@ class Run {
   worklet: AudioWorkletNode | null = null;
   mic: MediaStream | null = null;
   source: MediaStreamAudioSourceNode | null = null; // of the microphone
+  stops: number | null = null; // the server's count when the user pressed Start
   armedOnce = false; // control was turned on by itself, or may no longer be
   asking: symbol | null = null; // the request for a microphone still open
   silence = 0; // chunks of it left to send
@@ -188,8 +189,8 @@ export class SkyhandClient {
 
   /** Learn the level that holds. */
   loadLevel = async (): Promise<void> => {
-    const level = await readLevel();
-    if (level) this.apply({ type: "level", level });
+    const answer = await readLevel();
+    if (answer) this.apply({ type: "level", level: answer.level });
   };
 
   /** Ask for a level. The server judges whether it was the user who raised it. */
@@ -208,12 +209,14 @@ export class SkyhandClient {
     this.run?.send({ type: "resume" });
   };
 
-  arm = (): void => {
+  arm = (): void => this.turnOn({ type: "arm" });
+
+  private turnOn(message: ClientMessage): void {
     if (!this.run?.accepted || this.snapshot.state.armed) return;
     const refused = manyMonitors();
     this.apply({ type: "arm_checked", problem: refused ? MANY_MONITORS : null });
-    if (!refused) this.run.send({ type: "arm" });
-  };
+    if (!refused) this.run.send(message);
+  }
 
   private monitorsChanged(): void {
     if (!manyMonitors()) return;
@@ -301,6 +304,8 @@ export class SkyhandClient {
     audio.onstatechange = resume;
     resume();
 
+    // Any STOP from here on, even before there is a connection, keeps control off.
+    const begun = readLevel();
     // Before the microphone: the screen picker needs the gesture too.
     const shared = await this.share(run);
     if (!shared) return;
@@ -342,6 +347,7 @@ export class SkyhandClient {
       worklet.disconnect();
     });
 
+    run.stops = (await begun)?.stops ?? null;
     await this.loadLevel(); // another page may have changed it
     if (run.dead) return;
     this.snapshot = { ...this.snapshot, screen };
@@ -500,7 +506,8 @@ export class SkyhandClient {
     this.apply(event);
     if (event.type === "status" && event.state === "connected" && !run.armedOnce) {
       run.armedOnce = true;
-      if (this.snapshot.state.level === "full") this.arm();
+      const { stops } = run;
+      if (this.snapshot.state.level === "full" && stops !== null) this.turnOn({ type: "arm", stops });
     }
     // The server has given up on the model, so stop capturing for it.
     if (event.type === "status" && event.state === "error") this.finish(run, event.detail);

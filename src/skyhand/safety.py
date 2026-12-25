@@ -48,6 +48,7 @@ class Guard:
         # One of LEVELS. Only the user may raise it, see LiveBridge.set_level.
         self.level = DEFAULT_LEVEL
         self.generation = 0
+        self.stops = 0  # by the user, not by the end of a session
         self._paused: int | None = None  # the generation that pause() began
         self._used = 0
         # Spoken approval codes that were wrong. Here, as the guard outlives every
@@ -56,17 +57,27 @@ class Guard:
 
     def arm(self) -> None:
         # The action budget is left alone: the model moves the mouse, so it can
-        # click the page's switch. Only user_spoke() resets it.
+        # click the page's switch. Only user_spoke() resets it, for what is surely the user.
         self.armed = True
 
+    def arm_at_start(self, stops: int) -> None:
+        """As the "full" level does by itself, unless STOP has come since `stops` was read."""
+        if self.level == "full" and self.stops == stops:
+            self.arm()
+
     def stop(self) -> None:
+        self.stops += 1
+        self.release()
+
+    def release(self) -> None:
+        """Turn control off, though nobody pressed STOP."""
         self.armed = False
         self.generation += 1
 
     def pause(self) -> None:
         """Stop, but let resume() turn control on again unless anything else stops it too."""
         if self.armed:
-            self.stop()
+            self.release()
             self._paused = self.generation
 
     def resume(self) -> None:

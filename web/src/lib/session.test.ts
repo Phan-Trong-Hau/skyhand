@@ -112,7 +112,7 @@ beforeEach(() => {
   mic = new FakeTrack();
   now = 10_000;
   inApp = false;
-  level = { status: 200, body: { level: "needed" } };
+  level = { status: 200, body: { level: "needed", stops: 4 } };
   asked = [];
   vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
     const token = (init.headers as Record<string, string>)["X-Skyhand-Token"]!;
@@ -873,7 +873,7 @@ describe("typed messages", () => {
 });
 
 describe("the permission level", () => {
-  const full = () => (level = { status: 200, body: { level: "full", saved: true } });
+  const full = () => (level = { status: 200, body: { level: "full", saved: true, stops: 4 } });
 
   it("is read from the server, and asked for there", async () => {
     const client = await live();
@@ -924,7 +924,7 @@ describe("the permission level", () => {
     socket().receive({ type: "status", state: "connecting", detail: "" });
     expect(socket().texts).toEqual([]);
     socket().receive(connected);
-    expect(socket().texts).toEqual([{ type: "arm" }]);
+    expect(socket().texts).toEqual([{ type: "arm", stops: 4 }]);
     socket().receive({ type: "armed", value: true });
     client.stop();
     socket().receive({ type: "armed", value: false });
@@ -934,7 +934,7 @@ describe("the permission level", () => {
     client.end();
     await client.start();
     socket().receive(connected);
-    expect(socket().texts).toEqual([{ type: "arm" }]);
+    expect(socket().texts).toEqual([{ type: "arm", stops: 4 }]);
   });
 
   it.each([
@@ -947,7 +947,30 @@ describe("the permission level", () => {
     socket().receive({ type: "status", state: "connecting", detail: "" });
     stop(client);
     socket().receive(connected);
-    expect(socket().texts).not.toContainEqual({ type: "arm" });
+    expect(socket().texts).not.toContainEqual({ type: "arm", stops: 4 });
+  });
+
+  it("counts the stops from the click on Start, before the screen is picked", async () => {
+    full();
+    let pick!: (s: unknown) => void;
+    devices.getDisplayMedia.mockReturnValue(new Promise((resolve) => (pick = resolve)));
+    const client = make();
+    const starting = client.start();
+    await flush();
+    level = { status: 200, body: { level: "full", stops: 5 } }; // the tray's STOP
+    pick(stream(screen));
+    await starting;
+    socket().receive(connected);
+    expect(socket().texts).toEqual([{ type: "arm", stops: 4 }]); // which the server refuses
+  });
+
+  it("does not turn it on when the server did not say", async () => {
+    level = { status: 503, body: {} };
+    const client = make();
+    await client.start();
+    socket().receive({ type: "level", level: "full" });
+    socket().receive(connected);
+    expect(socket().texts).toEqual([]);
   });
 
   it.each(["ask", "needed"])("leaves control off in %s", async (value) => {

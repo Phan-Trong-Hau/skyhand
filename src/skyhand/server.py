@@ -148,7 +148,7 @@ class _Client:
     def fail(self) -> None:
         self.closed = True
         self.outbox.clear()
-        self.guard.stop()  # at once: the teardown may not run for a while
+        self.guard.release()  # at once: the teardown may not run for a while
         self.failed.set()
 
     async def send_from(self, socket: WebSocket) -> None:
@@ -241,6 +241,10 @@ def _handle_control(
         if not ended:  # nothing is left to control then
             guard.arm()
         client.show_control(was_on, "switch")
+    elif kind == "arm" and fields == {"type", "stops"} and type(message["stops"]) is int:
+        if not ended:  # by itself, when a session has begun
+            guard.arm_at_start(message["stops"])
+        client.show_control(was_on, "start")
     elif kind == "pause" and fields == {"type"}:  # while the user chooses a level
         guard.pause()
         client.show_control(was_on, "level")
@@ -269,7 +273,7 @@ async def _run_bridge(bridge: LiveBridge, client: _Client, guard: Guard) -> None
         log.error("bridge failed: %s", type(exc).__name__)
         client.push(protocol.status("error", type(exc).__name__))
     if not client.closed:
-        guard.stop()
+        guard.release()
         client.push(protocol.armed(False))
 
 
@@ -312,7 +316,7 @@ async def _serve_client(
     finally:
         # Disarm first: everything below may wait, or be cancelled.
         client.closed = True
-        guard.stop()
+        guard.release()
         for task in tasks:
             task.cancel()
         try:
@@ -504,15 +508,22 @@ def create_app(
     def set_level(level: str) -> bool:
         if current and current.bridge:
             return current.bridge.set_level(level)
-        raised = LEVELS.index(level) > LEVELS.index(guard.level)
-        if raised and (guard.armed or time.monotonic() < quiet_from):
+        raised, unsure = (
+            LEVELS.index(level) > LEVELS.index(guard.level),
+            time.monotonic() < quiet_from,
+        )
+        if raised and (guard.armed or unsure):
             return False
+        if not unsure:
+            guard.user_spoke()
         guard.level = level
         return True
 
     @app.get("/api/level")
     async def get_level(request: Request) -> JSONResponse:
-        return _refuse_stranger(request, origins, token) or _reply({"level": guard.level})
+        return _refuse_stranger(request, origins, token) or _reply(
+            {"level": guard.level, "stops": guard.stops}
+        )
 
     @app.put("/api/level")
     async def put_level(request: Request) -> JSONResponse:
