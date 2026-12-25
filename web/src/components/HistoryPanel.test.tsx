@@ -20,6 +20,8 @@ const ENTRIES = [
   { at: at(2), kind: "model", data: { text: "<b>Đã gửi</b>" } },
 ];
 
+const TRACE = [{ at: at(2), kind: "note", data: { text: "[skyhand] Control is on." } }];
+
 let sessions = [summary(1, 1, "mở trình duyệt"), summary(2, 2, "")];
 let status = 200;
 let entriesStatus = 200;
@@ -40,6 +42,8 @@ async function server(path: string, init: RequestInit = {}) {
     return reply({ ok: true }, 200);
   }
   if (path === "/api/sessions") return reply({ sessions }, 200);
+  if (path.endsWith("/trace")) return reply({ id, trace: TRACE }, 200);
+  if (path.startsWith("/api/stats")) return reply({}, 503);
   return reply({ id, entries: stored }, entriesStatus);
 }
 
@@ -344,4 +348,43 @@ test("dates and words follow the language", async () => {
   } finally {
     act(() => setLanguage("en"));
   }
+});
+
+const tab = async (name: string) => {
+  fireEvent.mouseDown(screen.getByRole("tab", { name }));
+  await flush();
+};
+
+test("the numbers have a tab of their own, without anything to delete", async () => {
+  const view = await show();
+  await press(/^Delete all/);
+  await tab("Numbers");
+  expect(calls.at(-1)).toEqual(["GET", "/api/stats?days=30", "t0k"]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.queryByRole("button", { name: /^Delete/ })).toBeNull();
+  view.update({ armed: true });
+  expect(screen.queryByText(/Turn control off to delete/)).toBeNull();
+  await tab("Sessions");
+  expect(items()).toHaveLength(2);
+});
+
+test("an opened session has its trace beside the conversation", async () => {
+  await show();
+  await open(0);
+  expect(calls.map(([, path]) => path)).not.toContain("/api/sessions/2/trace");
+  await tab("Trace");
+  expect(calls.at(-1)).toEqual(["GET", "/api/sessions/2/trace", "t0k"]);
+  expect(screen.getByRole("group", { name: "Trace of the session" }).textContent).toContain("Control is on.");
+  await tab("Conversation");
+  expect(screen.getByRole("group", { name: "Content of the session" })).toBeTruthy();
+});
+
+test("one session in a narrow window hides the tabs above it, the numbers keep them", async () => {
+  const view = await show();
+  await open(0);
+  await tab("Numbers");
+  view.update({ wide: false });
+  expect(screen.queryByRole("button", { name: /^All sessions/ })).toBeNull();
+  await tab("Sessions");
+  expect(screen.getByRole("tablist", { name: "History views", hidden: true }).className).toContain("hidden");
 });

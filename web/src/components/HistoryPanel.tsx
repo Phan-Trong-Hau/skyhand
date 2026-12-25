@@ -5,11 +5,16 @@ import * as m from "motion/react-m";
 import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { actionLabel, asText, controlReason } from "../lib/describe";
 import { deleteSessions, type Entry, listSessions, readSession, type Summary } from "../lib/history";
+import { useLoad } from "../lib/hooks";
 import { useText } from "../lib/language";
 import { ActionItem } from "./ActionFeed";
 import { WAKE_MS } from "./ConfirmSheet";
+import { Numbers } from "./Numbers";
+import { TraceView } from "./TraceView";
 import { Bubble } from "./Transcript";
 import { Button } from "./ui/button";
+import { Loading, Problem } from "./ui/loading";
+import { Segmented } from "./ui/segmented";
 import { VisibleText } from "./VisibleText";
 
 interface Props {
@@ -51,6 +56,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
 
   const sessions = useLoad(listSessions);
   const [selected, setSelected] = useState<number | null>(null);
+  const [numbers, setNumbers] = useState(false); // instead of the sessions
   const [question, setQuestion] = useState<Question | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState("");
@@ -58,7 +64,8 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
   const last = useRef<number | null>(null); // the session last opened, to go back to
 
   const current = sessions.data?.find(({ id }) => id === selected) ?? null;
-  const showList = wide || !current;
+  const showList = wide || !current || numbers;
+  const deleting = showList && !numbers; // it is about the list
   const any = !!sessions.data?.length;
   const deletable = any || !!sessions.error;
 
@@ -134,7 +141,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
           </h2>
           <span className="flex-1" />
           {/* A file that cannot be read can still be deleted. */}
-          {showList && deletable && (
+          {deleting && deletable && (
             <Small
               disabled={armed || busy}
               onClick={(event) => ask(null, event.currentTarget)}
@@ -149,7 +156,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
         </div>
 
         <div role="status" className="shrink-0">
-          {armed && deletable && (
+          {armed && deletable && !numbers && (
             <p className="mx-3 mb-2 rounded-[13px] bg-amber-soft px-3 py-2 text-[12px] text-amber-ink">
               {t.past.armed}
             </p>
@@ -164,60 +171,80 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
             no={cancel}
           />
         )}
-        <div role="status" className="shrink-0">
-          {failure && <p className="mx-4 mb-2 text-[13px] text-stop-ink">{failure}</p>}
-          {sessions.error && (
-            <Problem
-              text={sessions.error}
-              retry={() => {
-                hold(); // the button is about to go
-                sessions.retry();
-              }}
-            />
-          )}
-          {!sessions.data && !sessions.error && <Loading />}
-        </div>
-        {sessions.data?.length === 0 && (
-          <p className="m-auto max-w-[260px] px-4 pb-8 text-center text-[13px] text-ink-2">
-            {t.past.empty}
-          </p>
-        )}
+        <Segmented
+          label={t.numbers.views}
+          bare={!showList}
+          onChange={(id) => {
+            setNumbers(id === "numbers");
+            setQuestion(null);
+            setFailure("");
+          }}
+          tabs={[
+            {
+              id: "sessions",
+              name: t.past.sessions,
+              content: (
+                <>
+                  <div role="status" className="shrink-0">
+                    {failure && <p className="mx-4 mb-2 text-[13px] text-stop-ink">{failure}</p>}
+                    {sessions.error && (
+                      <Problem
+                        text={sessions.error}
+                        retry={() => {
+                          hold(); // the button is about to go
+                          sessions.retry();
+                        }}
+                      />
+                    )}
+                    {!sessions.data && !sessions.error && <Loading />}
+                  </div>
+                  {sessions.data?.length === 0 && (
+                    <p className="m-auto max-w-[260px] px-4 pb-8 text-center text-[13px] text-ink-2">
+                      {t.past.empty}
+                    </p>
+                  )}
 
-        {any && (
-          <div className="border-t-hair flex min-h-0 flex-1 border-hairline">
-            {showList && (
-              <ul
-                ref={list}
-                aria-label={t.past.sessions}
-                className={clsx("scroller p-2", wide ? "w-[290px] shrink-0" : "flex-1")}
-              >
-                {sessions.data!.map((session) => (
-                  <Row
-                    key={session.id}
-                    session={session}
-                    current={session.id === selected}
-                    open={open}
-                  />
-                ))}
-              </ul>
-            )}
-            {current ? (
-              <Detail
-                key={current.id}
-                session={current}
-                alone={!wide}
-                disabled={armed || busy}
-                ask={(from) => ask(current.id, from)}
-              />
-            ) : (
-              wide && (
-                <p className="m-auto px-4 text-center text-[13px] text-ink-2">
-                  {t.past.choose}
-                </p>
-              )
-            )}
-          </div>
-        )}
+                  {any && (
+                    <div className={clsx("border-t-hair flex min-h-0 flex-1 border-hairline", showList && "mt-3")}>
+                      {showList && (
+                        <ul
+                          ref={list}
+                          aria-label={t.past.sessions}
+                          className={clsx("scroller p-2", wide ? "w-[290px] shrink-0" : "flex-1")}
+                        >
+                          {sessions.data!.map((session) => (
+                            <Row
+                              key={session.id}
+                              session={session}
+                              current={session.id === selected}
+                              open={open}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                      {current ? (
+                        <Detail
+                          key={current.id}
+                          session={current}
+                          alone={!wide}
+                          disabled={armed || busy}
+                          ask={(from) => ask(current.id, from)}
+                        />
+                      ) : (
+                        wide && (
+                          <p className="m-auto px-4 text-center text-[13px] text-ink-2">
+                            {t.past.choose}
+                          </p>
+                        )
+                      )}
+                    </div>
+                  )}
+                </>
+              ),
+            },
+            { id: "numbers", name: t.numbers.tab, content: <Numbers /> },
+          ]}
+        />
       </m.div>
     </div>
   );
@@ -308,16 +335,28 @@ function Detail({ session: { id, startedAt }, alone, disabled, ask }: DetailProp
         )}
         {!entries.data && !entries.error && <Loading />}
       </div>
-      <div
-        role="group"
-        aria-label={t.past.content}
-        tabIndex={0}
-        className="scroller flex flex-1 select-text flex-col gap-1.5 px-3 pb-3"
-      >
-        {entries.data?.map((entry, i) => (
-          <Line key={i} entry={entry} first={entries.data![i - 1]?.kind !== entry.kind} />
-        ))}
-      </div>
+      <Segmented
+        label={t.trace.views}
+        tabs={[
+          {
+            id: "conversation",
+            name: t.conversation,
+            content: (
+              <div
+                role="group"
+                aria-label={t.past.content}
+                tabIndex={0}
+                className="scroller flex flex-1 select-text flex-col gap-1.5 px-3 py-3"
+              >
+                {entries.data?.map((entry, i) => (
+                  <Line key={i} entry={entry} first={entries.data![i - 1]?.kind !== entry.kind} />
+                ))}
+              </div>
+            ),
+          },
+          { id: "trace", name: t.trace.tab, content: <TraceView id={id} entries={entries.data} /> },
+        ]}
+      />
     </div>
   );
 }
@@ -432,43 +471,4 @@ function Small({ danger, className, ...props }: SmallProps) {
       {...props}
     />
   );
-}
-
-const Loading = () => <p className="px-4 py-2 text-[13px] text-ink-2">{useText().past.loading}</p>;
-
-function Problem({ text, retry }: { text: string; retry: () => void }) {
-  const t = useText();
-  return (
-    <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px] text-stop-ink">
-      <p>{text}</p>
-      <Button onClick={retry}>{t.past.retry}</Button>
-    </div>
-  );
-}
-
-interface Loaded<T> {
-  data?: T;
-  error?: string;
-}
-
-/** `load` must keep its identity; what it brought stays while it is reloaded. */
-function useLoad<T>(load: () => Promise<T>) {
-  const [attempt, setAttempt] = useState(0);
-  const [loaded, setLoaded] = useState<Loaded<T>>({});
-  useEffect(() => {
-    let wanted = true;
-    load().then(
-      (data) => wanted && setLoaded({ data }),
-      (error: Error) => wanted && setLoaded(({ data }) => ({ data, error: error.message })),
-    );
-    return () => {
-      wanted = false;
-    };
-  }, [load, attempt]);
-  const reload = () => setAttempt((n) => n + 1);
-  const retry = () => {
-    setLoaded(({ data }) => ({ data }));
-    reload();
-  };
-  return { ...loaded, reload, retry };
 }

@@ -52,3 +52,30 @@ export function useLimitReached({ actions, lines }: AppState): boolean {
   if (seen.hit !== hit) setSeen({ hit, speech });
   return hit !== null && (seen.hit !== hit || seen.speech === speech);
 }
+
+interface Loaded<T> {
+  data?: T;
+  error?: string;
+}
+
+/** `load` must keep its identity; what it brought stays while it is reloaded. */
+export function useLoad<T>(load: () => Promise<T>) {
+  const [attempt, setAttempt] = useState(0);
+  const [loaded, setLoaded] = useState<Loaded<T>>({});
+  useEffect(() => {
+    let wanted = true;
+    load().then(
+      (data) => wanted && setLoaded({ data }),
+      (error: Error) => wanted && setLoaded(({ data }) => ({ data, error: error.message })),
+    );
+    return () => {
+      wanted = false;
+    };
+  }, [load, attempt]);
+  const reload = () => setAttempt((n) => n + 1);
+  const retry = () => {
+    setLoaded(({ data }) => ({ data }));
+    reload();
+  };
+  return { ...loaded, reload, retry };
+}

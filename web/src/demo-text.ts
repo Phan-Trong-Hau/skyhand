@@ -29,6 +29,12 @@ const en = {
     "Change the text size of the Terminal window",
   ],
   saved: "I typed the greeting and saved the note.",
+  /** In a made-up trace: what the model was told. */
+  instruction:
+    "You are Skyhand, an assistant that controls this computer.\nLook at the screen before each action, and say in one sentence what you will do.",
+  controlNote: "The user has turned control on.",
+  look: "Look at the new picture to see what the action did.",
+  window: "Untitled document",
 };
 
 const vi: typeof en = {
@@ -57,6 +63,11 @@ const vi: typeof en = {
     "Đổi cỡ chữ của cửa sổ Terminal",
   ],
   saved: "Mình đã gõ lời chào và lưu ghi chú.",
+  instruction:
+    "Bạn là Skyhand, trợ lý điều khiển máy tính này.\nHãy nhìn màn hình trước mỗi thao tác, và nói trong một câu bạn sắp làm gì.",
+  controlNote: "Người dùng đã bật điều khiển.",
+  look: "Hãy xem hình mới để biết thao tác đã làm gì.",
+  window: "Tài liệu chưa đặt tên",
 };
 
 export const DEMO_TEXTS: Record<Language, typeof en> = { en, vi };
