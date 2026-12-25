@@ -95,6 +95,21 @@ async def test_a_new_connection_is_a_new_count(desk, windows):
     assert windows.others_focused != before
 
 
+async def test_elsewhere_and_in_sight_are_sure_only_if_skyhand_is_known(desk, windows):
+    assert windows.in_sight and not windows.elsewhere
+    await windows.open()
+    assert windows.in_sight and not windows.elsewhere  # it has the focus
+    desk.focus(desk.browser)
+    await until_active(windows, "brave-browser")
+    assert windows.in_sight and windows.elsewhere
+    await windows.step_aside()
+    assert not windows.in_sight and windows.elsewhere
+    desk.shut(desk.mine)
+    await until(lambda: windows.in_sight)
+    await windows.active()
+    assert not windows.elsewhere  # the page may be in a browser that is not recognised
+
+
 async def test_waits_for_the_first_states(desk, windows):
     """COSMIC sends them up to a tenth of a second after the windows."""
     desk.late = 3
