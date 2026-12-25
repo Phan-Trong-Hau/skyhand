@@ -30,7 +30,6 @@ async function stage(state: HeroState): Promise<() => void> {
 
 /** The three objects, once their section comes near. */
 function objects(states: Map<CardArt, { turn: number }>, wakers: Map<CardArt, () => void>) {
-  const list = one<HTMLElement>("#cards");
   const observer = new IntersectionObserver(
     async (entries) => {
       if (!entries.at(-1)!.isIntersecting) return;
@@ -40,12 +39,12 @@ function objects(states: Map<CardArt, { turn: number }>, wakers: Map<CardArt, ()
         const art = root.dataset.art as CardArt;
         return { root, art, canvas: root.querySelector("canvas")!, state: states.get(art)! };
       });
-      const wake = await cards(found, ["Esc", "Ctrl", "C", list.dataset.typed!]).catch(() => false as const);
+      const wake = await cards(found).catch(() => false as const);
       if (wake) found.forEach(({ art }, i) => wakers.set(art, wake[i]!));
     },
     { rootMargin: "700px" },
   );
-  observer.observe(list);
+  observer.observe(one("#cards"));
 }
 
 /** Speak, look, act: the section stays while the ring closes round the three of them. */

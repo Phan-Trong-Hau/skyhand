@@ -10,6 +10,12 @@
   --sea: #1c7fb3;
   /* Near-black without a colour: what is dark in both themes. */
   --graphite: #17181a;
+  /* The warm side, on the site only: fired clay, honey and cream against umber, a warm dark. */
+  --clay: #b9653c;
+  --honey: #e6ab55;
+  --cream: #fbf3e6;
+  --umber: #33231a;
+  --umber-ink: #d6c5b2;
   /* The orb: deep, middle and light. */
   --orb-idle: #5f646a #a9adb2 #eeeff0;
   --orb-connecting: #4a8794 #9ccfd6 #e6f6f5;
@@ -36,6 +42,9 @@
   --amber-on: #2a1a00;
   --amber-ink: light-dark(#6d4600, #f7c966);
   --amber-soft: light-dark(#fbe7ba, #3d2d0f);
+  --sand: light-dark(#f3e8d7, #2a231b);
+  --clay-soft: light-dark(#efd2bb, #3c281c);
+  --clay-ink: light-dark(#84421f, #efb18c);
   --stop: light-dark(#b00020, #c8102e);
   --stop-on: #ffffff;
   --stop-ink: light-dark(#9a001c, #ff929a);

@@ -61,6 +61,17 @@ describe.each(themes)("in the %s theme", (theme) => {
     expect(contrast(theme, front, back)).toBeGreaterThanOrEqual(4.5);
   });
 
+  // The site's warm section: its wash lies between the canvas and sand.
+  it.each(["sand", "clay-soft"])("text is readable on %s", (ground) => {
+    for (const name of ["ink", "ink-2", "clay-ink"]) expect(contrast(theme, name, ground), name).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("clay-ink is readable on the page", () => {
+    for (const surface of ["canvas", "canvas-glow", "canvas-tint"]) {
+      expect(contrast(theme, "clay-ink", surface)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it.each(["accent", "stop", "ok", "ink-3"])("%s shows as a mark", (name) => {
     expect(contrast(theme, name, "canvas")).toBeGreaterThanOrEqual(name === "stop" && theme === "dark" ? 2.9 : 3);
   });
@@ -71,6 +82,29 @@ test("the armed frame shows on what lies next to it, in both themes, and is not 
   for (const theme of themes) {
     expect(contrast(theme, "amber", "accent")).toBeGreaterThan(1.5);
     expect(contrast(theme, "stop", "accent")).toBeGreaterThan(1.3);
+  }
+});
+
+/** A mix in sRGB; the page mixes in oklab, which comes close enough for two warm tones. */
+const mix = (a: Color, b: Color, share: number) => a.map((v, i) => v * share + b[i]! * (1 - share)) as Color;
+
+test("the keyboard's card is readable at its lightest, where clay shines through the umber", () => {
+  const css = read("site/src/style.css");
+  const share = Number(/var\(--clay\) (\d+)%, var\(--umber\)/.exec(css)![1]) / 100;
+  const ground = luminance(mix(color("clay", "light"), color("umber", "light"), share));
+  for (const name of ["cream", "umber-ink", "honey"]) {
+    expect((luminance(color(name, "light")) + 0.05) / (ground + 0.05), name).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
+test("the warm colours are earth, not the red of STOP", () => {
+  for (const theme of themes) {
+    for (const name of ["clay", "honey", "umber", "umber-ink", "cream", "sand", "clay-soft", "clay-ink"]) {
+      expect(hue(color(name, theme)), name).toBeGreaterThan(17);
+      expect(hue(color(name, theme)), name).toBeLessThan(45);
+    }
+    // Clay is the only one strong enough to be taken for it.
+    expect(hue(color("clay", theme)) + 360 - hue(color("stop", theme))).toBeGreaterThan(25);
   }
 });
 

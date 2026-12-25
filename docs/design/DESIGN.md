@@ -31,19 +31,25 @@ colour there, then here, then redraw the picture (last section).
 | `stop-soft` | `#f7d9d8` | `#4a1a1f` | STOP at rest, failed actions |
 | `ok` | `#3c8a5c` | `#6fbf8b` | connected |
 | `ok-ink` | `#1f6440` | `#8fd3a6` | done, allowed |
+| `sand` | `#f3e8d7` | `#2a231b` | site only: the light behind the warm section, its first card |
+| `clay-soft` | `#efd2bb` | `#3c281c` | site only: its second card |
+| `clay-ink` | `#84421f` | `#efb18c` | site only: small icons there |
 | `control` | `#ffffff` | `#2c2e31` | a neutral button; `control-hover` under the pointer |
 | `raised` | `#ffffff` | `#46494e` | the selected segment |
 | `bubble` | `#ebebea` | `#27292c` | skyhand's messages |
 
 `paper`, `navy` (the ink) and `sea` are the logo's own colours and do not change with the theme. The translucent
 layers (`glass`, `sheet`, `well`, `track`, `hairline`, `outline`, `scrim`) are grey, black or white at low opacity. `graphite`
-is the near-black of things that are dark in both themes, such as those in the site's 3D scenes.
+is the near-black of things that are dark in both themes, such as those in the site's hero. `clay` (terracotta), `honey`, `cream`,
+`umber` (a warm dark) and `umber-ink` (secondary text on it) are the same in both themes too, for the objects on the site's cards.
 
 ### Mostly neutral, blue where it counts
 
 - **Surfaces and text** are off-white, near-black and plain greys, with much empty space. No blue washes, panels or tints; the
-  site has one deep-navy scene (`navy`), for what leaves the computer, and no other.
+  site has one deep-navy scene (`navy`), for what leaves the computer, and one warm section, below.
 - **Blue** is the accent: the main button, links, focus, the user's own messages, the logo, the orb while it listens. It never warns.
+- **Warm**, on the site only: the section "It uses the computer the way you do" is sand, clay and umber, to balance the blue. Earth, never
+  red: it stays well away from `stop` in hue and strength. One section, and nowhere in the app, where warm means amber means control.
 - **STOP** is the only filled red control, a deep crimson, always in the same place, always with its word. The "delete"
   button of a confirmation shares it. With `stop-ink` and `stop-soft` for errors it is the only red anywhere.
 - **Amber** means "skyhand is or may be acting": the frame around the window, the pill, the switch, the approval sheet's
@@ -126,6 +132,8 @@ The product stays flat; only `site/` has depth, and it all comes from the logo: 
 orb, and one object for each of see, touch and type. They are shaders on plain WebGL (`site/src/gl/`), lit from the upper left.
 
 - GSAP moves the page (`site/src/motion.ts`): transforms and opacity only, nothing before the reader's first input.
+- The keyboard on the third card can be tried: buttons lie on the drawn caps, and the real keys move them while the card is on screen.
+  It never stops a key's own effect, takes no focus, and keeps what is typed in the page's memory only (`site/src/keys.ts`).
 - A scene draws only while it is on screen and something moves, then rests. Its resolution is capped, and drops if frames are slow.
 - Without WebGL, without JavaScript and with `prefers-reduced-motion`, pictures of the same scenes stand in, and every text shows.
 - The demo is the app's own window over a made-up session. It is always labelled as a simulation. It sends nothing.

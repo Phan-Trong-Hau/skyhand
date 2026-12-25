@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { COPY, type Lang } from "../src/copy";
 import { at, type Hand, paths } from "../src/hand";
+import { KEYS } from "../src/keys";
 import { REPO, renderPage } from "../src/page";
 
 const repo = join(import.meta.dirname, "../..");
@@ -121,9 +122,9 @@ describe.each(langs)("the %s page", (lang) => {
   it("gives each command box and copy button its own name", () => {
     const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
     const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);
-    expect(buttons).toHaveLength(7); // with the demo's three tasks and its STOP
+    expect(buttons).toHaveLength(7 + KEYS.length); // with the demo's three tasks and its STOP, and the keyboard to try
     expect(boxes).toHaveLength(3);
-    expect(new Set(buttons).size).toBe(7);
+    expect(new Set(buttons).size).toBe(7 + KEYS.length);
     expect(new Set(boxes).size).toBe(3);
     expect(html).toContain('id="copied" role="status"');
   });
@@ -173,7 +174,7 @@ it("has no colours of its own", () => {
   const css = read("site/src/style.css");
   expect(css).toContain('@import "../../docs/design/tokens.css";');
   expect(css.replace(/mask-image:.*/g, "")).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-  for (const file of ["main.ts", "motion.ts", "demo.ts", "gl/painter.ts", "gl/hero.ts", "gl/cards.ts"]) {
+  for (const file of ["main.ts", "motion.ts", "demo.ts", "gl/painter.ts", "gl/hero.ts", "gl/cards.ts", "keys.ts"]) {
     expect(read(`site/src/${file}`), file).not.toMatch(/#[0-9a-f]{6}\b|rgba?\(\d/i);
   }
 });

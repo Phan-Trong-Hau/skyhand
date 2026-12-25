@@ -115,6 +115,17 @@ addEventListener("load", () => later(() => {
   for (const image of document.querySelectorAll<HTMLImageElement>("img[loading=lazy]")) image.loading = "eager";
 }));
 
+const keys = document.querySelector<HTMLElement>("[data-art=type]")!;
+const near = new IntersectionObserver(
+  (entries) => {
+    if (!entries.at(-1)!.isIntersecting) return;
+    near.disconnect();
+    void import("./keys").then(({ start }) => start(keys)).catch(() => {}); // the picture stays
+  },
+  { rootMargin: "700px" },
+);
+near.observe(keys);
+
 const demo = document.querySelector<HTMLElement>(".sim")!;
 demo.hidden = false; // out of sight until it runs, but its place is kept
 new IntersectionObserver(

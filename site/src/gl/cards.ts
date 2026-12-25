@@ -1,7 +1,8 @@
 /**
- * The objects on the three cards: an eye among screens, a mouse with its pointer, and keys.
+ * The objects on the three cards: an eye among screens, a mouse with its pointer, and a keyboard.
  * One WebGL canvas, never shown, draws them all; each card gets a copy of its picture.
  */
+import { drawn, held, KEYS, laid, MIDDLE, ROW, SCALE, settle, spring } from "../keys";
 import { colors, context, painter, whileAwake } from "./painter";
 
 export type CardArt = "see" | "touch" | "type";
@@ -10,7 +11,7 @@ const COMMON = `
 precision highp float;
 uniform vec2 uSize, uPointer;
 uniform float uTime, uTurn;
-uniform vec3 uDark, uSea, uPaper, uDeep, uPale;
+uniform vec3 uDark, uClay, uHoney, uPaper, uDeep, uPale;
 
 mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.,0.,0., 0.,c,-s, 0.,s,c); }
 mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c,0.,s, 0.,1.,0., -s,0.,c); }
@@ -91,9 +92,9 @@ vec4 paint(vec3 p, float m, vec3 n) {
     vec3 e = normalize(gaze() * p);
     float a = acos(clamp(e.z, -1., 1.)), w = atan(e.y, e.x);
     float wide = .22 + .03 * sin(uTime * 1.1);
-    vec3 iris = mix(uSea, uPale, smoothstep(.62, .3, a) * (.6 + .25 * sin(w * 24.) * sin(w * 11. + 1.)));
+    vec3 iris = mix(uClay, uHoney, smoothstep(.62, .3, a) * (.6 + .25 * sin(w * 24.) * sin(w * 11. + 1.)));
     vec3 c = mix(iris, uDeep, smoothstep(.6, .66, a));
-    c += uSea * .5 * smoothstep(.02, 0., abs(a - .8)); // rings of glass further in
+    c += uHoney * .4 * smoothstep(.02, 0., abs(a - .8)); // rings of glass further in
     return vec4(mix(uDark, c, smoothstep(wide, wide + .025, a)), 1.6);
   }
   vec3 q = m < 2.5 ? inPane(p, 0) : m < 3.5 ? inPane(p, 1) : inPane(p, 2);
@@ -102,10 +103,10 @@ vec4 paint(vec3 p, float m, vec3 n) {
     vec2 s = q.xy;
     c = mix(c, uPale, step(.24, s.y));
     float dots = min(min(length(s - vec2(-.48, .3)), length(s - vec2(-.4, .3))), length(s - vec2(-.32, .3)));
-    c = mix(uSea, c, smoothstep(.018, .026, dots));
+    c = mix(uClay, c, smoothstep(.018, .026, dots));
     float row = fract((s.y + .3) * 8.), line = floor((s.y + .3) * 8.);
     float ink = step(.3, row) * step(row, .68) * step(s.y, .2) * step(-.28, s.y) * step(-.48, s.x) * step(s.x, .1 + .3 * sin(line * 2.4 + m));
-    c = mix(c, mix(uSea, uPale, .45), ink * .8);
+    c = mix(c, mix(uClay, uPale, .4), ink * .8);
   }
   return vec4(c, .5);
 }`;
@@ -116,7 +117,7 @@ mat3 hold() { return rotX(-.55 + uPointer.y * .22) * rotY(.14 - uPointer.x * .35
 vec3 slide() { return vec3(.12 * sin(uTime * .9), .1 * cos(uTime * .7), 0.); }
 vec3 inMouse(vec3 p) { return hold() * (p * 1.08 - vec3(.45, -.16, 0.) - slide()); }
 vec3 inPointer(vec3 p) {
-  vec3 q = p - vec3(-.8, .62, .55) - slide() * 1.8 + vec3(0., .0, .22 * uPress);
+  vec3 q = p - vec3(-.8, .62, .55) - slide() * 1.8 + vec3(0., 0., .3 * uPress);
   return rotX(-.3 + uPointer.y * .25) * rotY(.36 - uPointer.x * .4) * rotZ(-.06 + uTurn * .4) * q;
 }
 float mouse(vec3 q) {
@@ -161,60 +162,84 @@ vec4 paint(vec3 p, float m, vec3 n) {
   if (m < 1.5) {
     vec3 q = inMouse(p);
     float left = step(q.x, 0.) * step(.16, q.y);
-    return vec4(mix(uPaper, mix(uPaper, uSea, .75), left * uPress), .8);
+    return vec4(mix(uPaper, uHoney, left * clamp(uPress, 0., 1.) * .8), .8);
   }
-  if (m < 2.5) return vec4(uSea * (.85 + .15 * sin(atan(inMouse(p).z - .38, inMouse(p).y - .52) * 26. + uTime)), 1.);
-  return vec4(abs(inPointer(p).z) > .125 ? uSea : mix(uSea, uPaper, .75), 1.);
+  if (m < 2.5) return vec4(uClay * (.85 + .15 * sin(atan(inMouse(p).z - .38, inMouse(p).y - .52) * 26. + uTime)), 1.);
+  return vec4(abs(inPointer(p).z) > .125 ? uClay : mix(uClay, uPaper, .6), 1.);
 }`;
+
+const glsl = (value: number) => value.toFixed(3);
+/** What is printed on the caps, for each key's width of 1. */
+const PRINT = 72;
+const PRINTED = { width: 10 * PRINT, height: Math.round(4 * ROW * PRINT) };
 
 const TYPE = `
 uniform sampler2D uWords;
-uniform vec3 uKeys; // how far each of the small ones is down
-uniform float uWide;
-mat3 hold() { return rotX(-.78 + uPointer.y * .2) * rotY(.12 - uPointer.x * .3) * rotZ(-.26 + uTurn * .35); }
-float cap(vec3 q, vec2 half_, float down) {
-  q.z += down * .16;
-  float slope = .1 * (q.z + .22); // narrower at the top
-  float top = .03 * (1. - min(dot(q.xy / half_, q.xy / half_), 1.)); // and hollow, for a finger
-  return (box(q + vec3(0., 0., top * step(0., q.z)), vec3(half_ - max(slope, 0.), .24), .1)) * .85;
+uniform vec3 uHeld;
+const float ROW = ${glsl(ROW)};
+vec3 onBoard(vec3 p) { return rotX(uHeld.x) * rotY(uHeld.y) * rotZ(uHeld.z) * p; }
+vec3 inBoard(vec3 p) { return onBoard(p - vec3(${MIDDLE.map(glsl).join()})) * ${glsl(SCALE)}; }
+/** The key whose place this is: its middle, half its width, and its number in KEYS (src/keys.ts). */
+vec4 keyAt(vec2 q) {
+  float row = clamp(floor(2. - q.y / ROW), 0., 3.), y = (1.5 - row) * ROW;
+  if (row < 1.5) {
+    float n = 10. - row, i = clamp(floor(q.x + n * .5), 0., n - 1.);
+    return vec4(i - n * .5 + .5, y, .5, row * 10. + i);
+  }
+  if (abs(q.x) > 3.5) return vec4(4.25 * sign(q.x), y, .75, row < 2.5 ? (q.x < 0. ? 19. : 27.) : (q.x < 0. ? 28. : 30.));
+  if (row > 2.5) return vec4(0., y, 3.5, 29.);
+  float i = clamp(floor(q.x + 3.5), 0., 6.);
+  return vec4(i - 3., y, .5, 20. + i);
 }
+/** How far it is down: the lowest line of the picture of the words holds that. */
+float downAt(float key) { return texture2D(uWords, vec2((key + .5) / ${glsl(PRINTED.width)}, .5 / ${glsl(PRINTED.height)})).a * 2. - .5; }
 vec2 map(vec3 p) {
-  vec3 q = hold() * p * 1.32;
-  vec2 d = vec2(box(q + vec3(0., 0., .44), vec3(1.62, 1.12, .13), .12), 5.);
-  d = nearer(d, vec2(cap(q - vec3(-.99, .48, 0.), vec2(.45, .43), uKeys.x), 1.));
-  d = nearer(d, vec2(cap(q - vec3(0., .48, 0.), vec2(.45, .43), uKeys.y), 2.));
-  d = nearer(d, vec2(cap(q - vec3(.99, .48, 0.), vec2(.45, .43), uKeys.z), 3.));
-  return nearer(d, vec2(cap(q - vec3(0., -.48, 0.), vec2(1.44, .43), uWide), 4.));
+  vec3 q = inBoard(p);
+  vec4 key = keyAt(q.xy);
+  vec2 d = vec2(box(q + vec3(0., 0., .5), vec3(5.45, 2.62, .32), .3), 40.);
+  vec3 k = q - vec3(key.xy, -.3 * downAt(key.w));
+  vec2 size = vec2(key.z - .05, ROW * .5 - .05);
+  float slope = .16 * (k.z + .3); // narrower at the top
+  float hollow = .07 * (1. - min(dot(k.xy / size, k.xy / size), 1.)) * step(0., k.z); // for a finger
+  d = nearer(d, vec2(box(k + vec3(0., 0., hollow), vec3(size - max(slope, 0.), .42), .15) * .9, key.w));
+  // The next key may be higher than this one: never step far into its place.
+  vec2 left = vec2(key.z, ROW * .5) - abs(q.xy - key.xy);
+  float edge = min(left.x, left.y);
+  if (edge > 0.) d.x = min(d.x, length(vec2(edge, max(q.z - .5, 0.))) + .12);
+  return vec2(d.x / ${glsl(SCALE)}, d.y);
 }
 vec4 paint(vec3 p, float m, vec3 n) {
-  if (m > 4.5) return vec4(mix(uDark, uPale, .16), .7);
-  vec3 q = hold() * p * 1.32, up = hold() * n;
-  bool wide = m > 3.5;
-  float down = m < 1.5 ? uKeys.x : m < 2.5 ? uKeys.y : m < 3.5 ? uKeys.z : uWide;
-  vec3 c = wide ? uSea : mix(uPaper, uPale, down * .6);
-  // The words lie in the texture as the keys do on the board: 3 across, 2 down.
-  vec2 w = vec2((q.x + 1.485) / 2.97, (q.y + .96) / 1.92);
-  float ink = texture2D(uWords, w).a * smoothstep(.6, .9, up.z);
-  return vec4(mix(c, wide ? uPaper : uDark, ink), .7);
+  if (m > 35.) return vec4(uClay, .7);
+  vec3 q = inBoard(p);
+  bool space = m > 28.5 && m < 29.5, other = m > 18.5 && m < 19.5 || m > 26.5 && !space;
+  vec3 c = space ? uHoney : other ? mix(uPaper, uClay, .45) : uPaper;
+  c = mix(c, uHoney, clamp(downAt(m), 0., 1.) * .7);
+  float ink = texture2D(uWords, vec2(q.x / 10. + .5, q.y / (4. * ROW) + .5)).a * smoothstep(.6, .9, onBoard(n).z);
+  return vec4(mix(c, uDark, ink), .6);
 }`;
 
-/** What is printed on the keys, white on nothing: only its alpha is used. */
-function words(gl: WebGLRenderingContext, keys: readonly string[]) {
-  const canvas = Object.assign(document.createElement("canvas"), { width: 1024, height: 662 });
+/** Makes the picture of the words, of which only the alpha is used, and returns what writes into it how far the keys are down. */
+function words(gl: WebGLRenderingContext) {
+  const canvas = Object.assign(document.createElement("canvas"), PRINTED);
   const ctx = canvas.getContext("2d")!;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  keys.forEach((key, i) => {
-    const wide = i === 3;
-    ctx.font = `600 ${wide ? 84 : 92}px "Inter Variable", sans-serif`;
-    ctx.fillText(key, wide ? 512 : 171 + i * 341, wide ? 500 : 168, wide ? 900 : 260);
-  });
+  for (const { id, row, x, half } of KEYS) {
+    const size = id === "esc" ? 28 : /[a-z]$/.test(id) && id !== "back" ? 36 : 52;
+    ctx.font = `600 ${size}px "Inter Variable", sans-serif`;
+    ctx.fillText(id === "esc" ? id : id === "back" ? "\u2190" : id.toUpperCase(), (x + 5) * PRINT, (row + 0.5) * ROW * PRINT, half * 1.6 * PRINT);
+  }
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const line = new Uint8ClampedArray(KEYS.length * 4);
+  return (caps: readonly { at: number }[]) => {
+    caps.forEach(({ at }, i) => (line[i * 4 + 3] = (at + 0.5) * 127.5));
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, KEYS.length, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(line.buffer));
+  };
 }
 
 /** 0 to 1 and back, once in `every` seconds, for a short while from `from`. */
@@ -233,28 +258,33 @@ export interface Card {
 }
 
 /** Brings the cards to life. False if this browser cannot, and nothing has changed. */
-export async function cards(all: readonly Card[], keys: readonly string[]): Promise<false | (() => void)[]> {
+export async function cards(all: readonly Card[]): Promise<false | (() => void)[]> {
   const hidden = document.createElement("canvas");
   const gl = context(hidden);
   if (!gl) return false;
-  await document.fonts.load('600 92px "Inter Variable"', keys.join("")).catch(() => {});
-  words(gl, keys);
+  await document.fonts.load('600 92px "Inter Variable"', "esc").catch(() => {});
+  const push = words(gl);
   const shaders = { see: SEE, touch: TOUCH, type: TYPE };
-  const palette = colors(document.body, ["graphite", "sea", "paper"]);
+  const palette = colors(document.body, ["umber", "clay", "honey", "cream"]);
   const between = (a: readonly number[], b: readonly number[], t: number) => a.map((v, i) => v + (b[i]! - v) * t);
   const shared = {
-    uDark: palette.graphite,
-    uSea: palette.sea,
-    uPaper: palette.paper,
-    uDeep: between(palette.graphite, palette.paper, 0.12),
-    uPale: between(palette.graphite, palette.paper, 0.76),
+    uDark: palette.umber,
+    uClay: palette.clay,
+    uHoney: palette.honey,
+    uPaper: palette.cream,
+    uDeep: between(palette.umber, palette.cream, 0.12),
+    uPale: between(palette.umber, palette.cream, 0.76),
   };
   const wakers: (() => void)[] = [];
   for (const { root, canvas, art, state } of all) {
     const draw = await painter(gl, COMMON + shaders[art] + RENDER);
     const ctx = canvas.getContext("2d")!;
     const pointer = { x: 0, y: 0, toX: 0, toY: 0 };
+    const button = { at: 0, speed: 0 };
     let time = 2;
+    let pressed = 0;
+    let shows = true; // clicks by itself, until the reader does
+    const keys = root.querySelector<HTMLElement>(".keys");
     const paint = () => {
       const { width, height } = canvas;
       if (!width || gl.isContextLost()) return;
@@ -262,13 +292,15 @@ export async function cards(all: readonly Card[], keys: readonly string[]): Prom
         hidden.width = Math.max(hidden.width, width);
         hidden.height = Math.max(hidden.height, height);
       }
+      const board = held(pointer.x, pointer.y, state.turn);
+      if (keys) keys.style.transform = laid(board, canvas.clientWidth, canvas.clientHeight);
       draw(width, height, {
         ...shared,
         uTime: time,
         uTurn: state.turn,
         uPointer: [pointer.x, pointer.y],
-        ...(art === "touch" && { uPress: tap(time, 2.4, 0.4) }),
-        ...(art === "type" && { uKeys: [0, 0.5, 1].map((from) => tap(time, 3.2, from + 0.3)), uWide: tap(time, 3.2, 2.1) }),
+        ...(art === "touch" && { uPress: button.at + (shows ? tap(time, 2.4, 0.4) : 0) }),
+        ...(art === "type" && { uHeld: board }),
       });
       ctx.clearRect(0, 0, width, height);
       ctx.drawImage(hidden, 0, hidden.height - height, width, height, 0, 0, width, height);
@@ -278,6 +310,8 @@ export async function cards(all: readonly Card[], keys: readonly string[]): Prom
       const ease = 1 - Math.exp(-seconds * 6);
       pointer.x += (pointer.toX - pointer.x) * ease;
       pointer.y += (pointer.toY - pointer.y) * ease;
+      if (art === "touch") spring(button, pressed, seconds);
+      if (art === "type") push(settle(seconds));
       paint();
     });
     new ResizeObserver(() => {
@@ -297,8 +331,20 @@ export async function cards(all: readonly Card[], keys: readonly string[]): Prom
       pointer.toX = pointer.toY = 0;
       wake(1800);
     });
+    if (art === "touch") {
+      const click = (to: number) => () => {
+        if (to === pressed) return;
+        pressed = to;
+        shows = false;
+        wake(1800);
+      };
+      root.addEventListener("pointerdown", click(1));
+      for (const name of ["pointerup", "pointercancel", "blur"]) addEventListener(name, click(0));
+    }
+    if (art === "type") push(settle(0));
     root.classList.add("live");
     paint();
+    if (art === "type") drawn(wake);
     wakers.push(wake);
   }
   return wakers;

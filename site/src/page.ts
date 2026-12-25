@@ -2,6 +2,7 @@
 import { COPY, type Lang } from "./copy.ts";
 import { type Hand, paths } from "./hand.ts";
 import { icon, type IconName } from "./icons.ts";
+import { KEYS } from "./keys.ts";
 
 export const REPO = "https://github.com/Phan-Trong-Hau/skyhand";
 const KEY_PAGE = "https://aistudio.google.com/apikey";
@@ -100,7 +101,11 @@ export function renderPage(lang: Lang): string {
   };
 
   // The objects on the three cards, as pictures; src/gl/cards.ts brings them to life.
-  const cards = ["see", "touch", `type-${lang}`];
+  const names = new Map(Object.entries(t.what.keys.names));
+  const keyboard = `<p data-try hidden class="mt-2 text-pretty text-[14px] text-ink-2">${t.what.keys.note}</p>
+          <div class="readout" data-try hidden><output aria-label="${t.what.keys.readout}" aria-live="off"></output><span class="hint" aria-hidden="true">${t.what.keys.hint}</span></div>
+          <a href="#more" class="past" data-try hidden>${t.what.keys.skip}</a>
+          <div class="deck" data-try hidden><div class="keys" role="group" aria-label="${t.what.keys.label}" data-typed="${t.what.typed}">${each(KEYS, ({ id, half }) => `<button type="button" class="${half === 0.5 ? "" : half < 1 ? "wide" : "space"}"><span class="sr-only">${names.get(id) ?? id.toUpperCase()}</span></button>`)}</div></div>`;
   const small: IconName[] = ["MessageCircleMore", "Mic", "Eye", "History"];
   const guards: IconName[] = ["Hand", "Eye", "ShieldCheck", "OctagonX", "Hourglass"];
   const leaving: IconName[] = ["Mic", "Monitor", "MessageCircleMore"];
@@ -223,22 +228,25 @@ export function renderPage(lang: Lang): string {
       </div>
     </section>
 
-    <section id="what" class="section">
+    <section id="what" class="warm">
+      <div class="section">
       ${heading(t.what.title, t.what.text, "max-w-[620px]")}
-      <ul id="cards" data-typed="${t.what.typed}" class="mt-12 grid gap-4 md:grid-cols-3">
+      <ul id="cards" class="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         ${each(t.what.cards, ([title, text], i) => `<li class="reveal card" data-art="${ART[i]}">
-          <div class="art" aria-hidden="true"><img src="/src/img/card-${cards[i]}.webp" alt="" width="360" height="330" loading="lazy" decoding="async" /><canvas></canvas></div>
+          <div class="art" aria-hidden="true"><img src="/src/img/card-${ART[i]}.webp" alt="" width="360" height="330" loading="lazy" decoding="async" /><canvas></canvas></div>
           <h3 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h3>
           <p class="mt-1.5 text-pretty text-ink-2">${text}</p>
+          ${ART[i] === "type" ? keyboard : ""}
         </li>`)}
       </ul>
-      <ul class="mt-14 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+      <ul id="more" class="mt-14 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         ${each(t.what.more, ([title, text], i) => `<li class="reveal">
-          ${icon(pick(small, i), "size-6 text-accent-ink")}
+          ${icon(pick(small, i), "size-6 text-clay-ink")}
           <h3 class="mt-3 font-semibold">${title}</h3>
           <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
         </li>`)}
       </ul>
+      </div>
     </section>
 
     <section id="safety" class="section">

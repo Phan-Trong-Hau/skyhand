@@ -83,7 +83,15 @@ const vi = {
       ["Dùng chuột", "Di chuột, bấm, bấm đúp, kéo thả và cuộn ở chỗ nó nhìn thấy trên màn hình. Bạn chọn nó phải hỏi trước mỗi cú bấm hay không."],
       ["Dùng bàn phím", "Gõ cả câu tiếng Việt có dấu, nhấn phím và các tổ hợp phím."],
     ],
-    typed: "Xin chào! Hôm nay",
+    typed: "xin chào",
+    keys: {
+      label: "Bàn phím để bấm thử",
+      hint: "Bấm phím, hoặc cứ gõ",
+      note: "Bấm thử đi. Chữ bạn gõ chỉ nằm trên trang này.",
+      readout: "Chữ đã gõ",
+      skip: "Bỏ qua các phím",
+      names: { esc: "Esc, xoá hết", back: "Xoá lùi", ",": "Dấu phẩy", " ": "Dấu cách", ".": "Dấu chấm" },
+    },
     more: [
       ["Gõ chữ cũng được", "Tắt micro và nhắn cho skyhand như nhắn tin."],
       ["Ngắt lời lúc nào cũng được", "Nói chen vào là skyhand ngừng nói để nghe bạn."],
@@ -268,7 +276,15 @@ const en: Copy = {
       ["Uses the mouse", "Moves, clicks, double-clicks, drags and scrolls at places it sees on the screen. You choose whether it has to ask before each click."],
       ["Uses the keyboard", "Types whole sentences, accents included, and presses keys and shortcuts."],
     ],
-    typed: "Hello! Today we",
+    typed: "hello",
+    keys: {
+      label: "A keyboard to try",
+      hint: "Press a key, or just type",
+      note: "Give it a try. What you type stays on this page.",
+      readout: "What you typed",
+      skip: "Skip the keys",
+      names: { esc: "Esc, clear all", back: "Backspace", ",": "Comma", " ": "Space", ".": "Full stop" },
+    },
     more: [
       ["Typing works too", "Turn the microphone off and message skyhand like a chat."],
       ["Interrupt at any time", "Talk over skyhand and it stops speaking to listen."],
