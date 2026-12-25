@@ -92,7 +92,10 @@ _TOOL_NAMES = {tool["name"] for tool in DECLARATIONS}
 _MAX_AUDIO_CHUNKS = 25
 _MAX_QUEUED_CALLS = 8
 _FRAME_INTERVAL = 1.0
-_FRAME_WAIT = 0.5  # at most, for a frame that shows what an action did
+_FRAME_WAIT = 0.5  # at most, for a frame from after some moment
+# The same after an action, for the model. Two frames have to come: with 0.1 s to capture
+# one and 50 ms to send it, 0.5 s was too short four times out of five.
+_RESULT_WAIT = 1.2
 # How old the picture in a frame may be when the page grabs it: it captures at
 # 10 fps, and ages up to 106 ms were measured.
 _CAPTURE_LAG = 0.15
@@ -131,6 +134,11 @@ _SAME_POINT = 5  # per mille; 1 to 3 were seen
 _MAX_TITLE = 80
 _SENT = "The input was sent. Whether it worked is not known"
 _LOOK = f"{_SENT}: find the result in the picture before you say anything about it."
+_BLIND = (
+    f"{_SENT}: no picture of the screen came after it, so the result is not verified. Do not say "
+    "that it worked, and do not repeat it. If the next answer has no picture either, tell the "
+    "user that you cannot see the screen."
+)
 _NO_EFFECT = (
     f"{_SENT}, and nothing on the screen has changed: it probably had no effect. Do not say that "
     "it worked, and do not repeat it. Try another way, or tell the user what you see."
@@ -1042,7 +1050,7 @@ class LiveBridge:
 
     def _report(self, call: types.FunctionCall, picture: Shot | None) -> dict:
         """What the model is told of input that was sent: "ok" it would take for success."""
-        told = {"sent": True, "verified": False, "note": _LOOK}
+        told = {"sent": True, "verified": False, "note": _LOOK if picture else _BLIND}
         before = self._at_start
         if before and before.after < self._clear_from:
             before = None  # it may show skyhand's own window, so any going would be a change
@@ -1056,7 +1064,7 @@ class LiveBridge:
         link.frame = None  # taken too early
         link.fresh = sent = asyncio.get_running_loop().create_future()
         link.after = self._clock() + _CAPTURE_LAG
-        await _first_of(sent, self._sleep(_FRAME_WAIT))  # which cancels it if late
+        await _first_of(sent, self._sleep(_RESULT_WAIT))  # which cancels it if late
         return None if sent.cancelled() else sent.result()
 
     def _current(self, max_age: float) -> Shot | None:

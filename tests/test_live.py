@@ -185,7 +185,7 @@ class Bench:
         self.holds = 0  # actions waiting for the user to leave skyhand
         self.hold = asyncio.Event()  # clear to hold them
         self.hold.set()
-        self.frame_timeout = asyncio.Event()  # clear to hold the 0.5 s limit
+        self.frame_timeout = asyncio.Event()  # clear to hold the limit on those waits
         self.frame_timeout.set()
         self.bridge = LiveBridge(
             self.connect,
@@ -219,7 +219,7 @@ class Bench:
                 await self.hold.wait()
             finally:
                 self.holds -= 1
-        elif seconds == 0.5:
+        elif seconds in (live._FRAME_WAIT, live._RESULT_WAIT):
             self.frame_waits += 1
             await self.frame_timeout.wait()
         elif seconds != 1.5:  # the pause in speech is not part of any assertion
@@ -488,7 +488,7 @@ async def test_second_frame_within_1s_dropped(bench):
 
 
 async def moved(bench, *messages, now=100.0):
-    """A held 0.5 s limit, one frame just sent, then a move that has finished."""
+    """A held wait for a frame, one frame just sent, then a move that has finished."""
     session = FakeSession()
     b = bench(session)
     b.frame_timeout.clear()
@@ -584,7 +584,7 @@ async def test_nothing_is_shown_after_stop(bench):
     assert pictures(session) == [[]]
 
 
-async def test_response_waits_at_most_half_a_second_for_a_frame(bench):
+async def test_response_does_not_wait_for_ever_for_a_frame(bench):
     b, session = await moved(bench)
     await asyncio.sleep(0.01)
     assert session.responses == []
@@ -4082,6 +4082,18 @@ async def test_a_mere_move_need_not_change_the_screen(bench):
 async def test_without_a_picture_the_change_is_not_known(bench):
     response = await told(bench, click("a"))
     assert response == SENT and "screen_changed" not in response
+
+
+@pytest.mark.parametrize("call", [click("a"), move("a")], ids=["click", "move"])
+async def test_without_a_picture_the_model_is_not_sent_to_look_at_one(bench, call):
+    note = (await told(bench, call))["note"]
+    assert "no picture" in note and "not verified" in note
+    assert "in the picture" not in note
+
+
+def test_the_wait_for_a_result_allows_for_a_slow_capture():
+    """A frame counts only once the one before it came after the action: two rounds."""
+    assert live._RESULT_WAIT >= 2 * live._FRAME_WAIT
 
 
 async def test_the_model_is_told_which_window_is_active(bench, rig):
