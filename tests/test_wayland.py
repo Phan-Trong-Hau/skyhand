@@ -222,3 +222,14 @@ def test_leaves_no_file_open(desk, screen):
 def test_socket_path(env, path):
     found = socket_path(env)
     assert (str(found) if found else None) == path
+
+
+def test_nonsense_ends_the_connection(desk, screen):
+    """Whatever it is that does not parse: the next picture starts afresh."""
+    screen.grab(bool)
+    desk._event(desk._registry, 0, b"\1\0\0\0\xff\xff")
+    time.sleep(0.05)
+    with pytest.raises(CaptureError):
+        screen.grab(bool)
+    assert screen._wire is None
+    assert screen.grab(lambda raw: raw.width) == 64

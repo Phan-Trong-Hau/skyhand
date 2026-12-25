@@ -9,7 +9,7 @@ import time
 import unicodedata
 from collections import deque
 from collections.abc import Awaitable, Callable, Iterable
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, suppress
 
 from evdev import ecodes
 from google import genai
@@ -22,6 +22,7 @@ from .input import KEY_NAMES, Desktop, key_code
 from .logging import event as log_event
 from .safety import LEVELS, Guard
 from .tools import DECLARATIONS, checked, dispatch
+from .windows import Unknown, Window
 
 log = logging.getLogger(__name__)
 
@@ -968,12 +969,13 @@ class LiveBridge:
                 picture = await self._see_result(link)
             elif result is _CHANGED:
                 picture = self._newest
+            window = await self._desktop.windows.active() if "ok" in result else None
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
-                told = self._report(call, picture) if "ok" in result else result
+                told = self._report(call, picture, window) if "ok" in result else result
                 used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
                 if "ok" in result and used != asked:  # a repeat, aimed a hair off
                     told = {**told, "used": dict(call.args)}
@@ -986,11 +988,12 @@ class LiveBridge:
             ):
                 await self._tell(link, call, result, risky)
 
-    def _report(self, call: types.FunctionCall, picture: Shot | None) -> dict:
+    def _report(
+        self, call: types.FunctionCall, picture: Shot | None, window: Window | None
+    ) -> dict:
         """What the model is told of input that was sent: "ok" it would take for success."""
         told = {"sent": True, "verified": False, "note": _LOOK}
         # Any web page chooses its title, and a program its name too.
-        window = self._desktop.windows.active()
         if window and not _poses_as_note(window.app):
             told["active_window"] = {"app": _short(window.app)}
             if not _poses_as_note(window.title):
@@ -1172,7 +1175,8 @@ class LiveBridge:
             await self._unless_stopped(self._sheet_gone(), generation)
 
     async def _put_away(self) -> bool:
-        await self._desktop.windows.step_aside()
+        with suppress(Unknown):  # then no keys are sent, and clicks need a new picture anyway
+            await self._desktop.windows.step_aside()
         return self._note_going()
 
     def _note_going(self) -> bool:
@@ -1276,7 +1280,8 @@ class LiveBridge:
                 frame=self._frames if aimed and not self.sends_pictures else None,
                 jpeg=newest.jpeg if aimed and self.sends_pictures and newest else None,
             )
-            await self._desktop.windows.show()  # after the picture: it may cover the target
+            with suppress(Unknown):
+                await self._desktop.windows.show()  # after the picture: it may cover the target
             await self._emit(request)
             await self._unless_stopped(
                 asyncio.wait([answer, timeout], return_when=asyncio.FIRST_COMPLETED), generation

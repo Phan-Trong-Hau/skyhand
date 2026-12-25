@@ -28,7 +28,7 @@ from .live import LiveBridge
 from .safety import LEVELS, Guard
 from .screen import Grabber, Watcher
 from .stop_button import StopButton
-from .windows import Windows
+from .windows import Unknown, Windows
 
 log = logging.getLogger(__name__)
 
@@ -617,7 +617,8 @@ def create_app(
         if stranger := _refuse_stranger(request, origins, token):
             return stranger
         if windows:
-            await windows.show()
+            with suppress(Unknown):
+                await windows.show()
         return _reply({"ok": True})
 
     @app.get("/healthz")

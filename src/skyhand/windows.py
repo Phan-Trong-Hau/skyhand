@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
-from .wayland import CaptureError, Wire, read_text
+from .wayland import Unsupported, Wire, read_text
 
 log = logging.getLogger(__name__)
 
@@ -27,11 +27,26 @@ _INFO = "zcosmic_toplevel_info_v1"
 _MANAGER = "zcosmic_toplevel_manager_v1"
 _MINIMIZED, _ACTIVATED = 1, 2
 _ACTIVATE, _MINIMIZE, _RESTORE = 2, 5, 6
-_ANSWER = 0.3  # seconds that the compositor has for one question; the event loop waits
+_ANSWER = 1.0  # seconds that the compositor has for one question
+_WRITE = 0.02  # and for taking it in: the event loop waits for that
 _LOOK = 0.02
 
 
-class HasFocus(Exception):
+class NotSent(Exception):
+    """Keys must not be sent now. Its text is for the model."""
+
+
+class Unknown(NotSent):
+    """It is not known where keys would go."""
+
+    def __init__(self):
+        super().__init__(
+            "nothing was sent: the desktop does not say which window is active; try once more, "
+            "then tell the user"
+        )
+
+
+class HasFocus(NotSent):
     """Keys would go to skyhand itself."""
 
     def __init__(self):
@@ -82,7 +97,7 @@ class _Toplevels(Wire):
     def begin(self) -> None:
         super().begin()
         if self._globals[_INFO][1] < 2:
-            raise CaptureError("too old")
+            raise Unsupported("too old")
         self.round_trip()  # the windows; their states come when the compositor sees fit
 
     def ask(self, request: int, window: _Toplevel) -> None:
@@ -126,52 +141,93 @@ class _Toplevels(Wire):
 
 
 class Listener[W: Wire]:
-    """A connection whose events the running event loop handles as they come."""
+    """A connection whose events the event loop handles as they come. It never blocks the loop."""
 
     def __init__(self, path: Path | None, make: Callable[[float], W]):
         self._path = path
         self._make = make
+        self._opening = asyncio.Lock()
+        self._waiting: set[asyncio.Event] = set()
+        self._opened = False  # once
         self.wire: W | None = None
 
-    def open(self) -> bool:
-        if self.wire or self._path is None:
-            return self.wire is not None
-        wire = self._make(time.monotonic() + 1)
-        try:
-            wire.connect(self._path)
-            wire.begin()
-        except (OSError, CaptureError) as exc:
-            log.debug("not available: %s", exc)
-            wire.close()
-            return False
-        self.wire = wire
-        asyncio.get_running_loop().add_reader(wire.fileno(), self._read)
-        return True
+    @property
+    def absent(self) -> bool:
+        """Whether this desktop has never had what is needed, as opposed to failing now."""
+        return self._path is None
+
+    async def open(self) -> bool:
+        async with self._opening:
+            if self.wire or self.absent:
+                return self.wire is not None
+            loop = asyncio.get_running_loop()
+            connecting = loop.run_in_executor(None, self._connect)
+            try:
+                wire = await asyncio.shield(connecting)
+            except asyncio.CancelledError:
+                connecting.add_done_callback(_close_late)
+                raise
+            except Exception as exc:  # noqa: BLE001 - whatever came may not even parse
+                log.debug("not available: %s", type(exc).__name__)
+                if isinstance(exc, Unsupported) and not self._opened:
+                    self._path = None
+                return False
+            self.wire, self._loop, self._opened = wire, loop, True
+            loop.add_reader(wire.fileno(), self._read)
+            return True
 
     def close(self) -> None:
         wire, self.wire = self.wire, None
         if wire:
-            with suppress(RuntimeError):  # the loop has closed
-                asyncio.get_running_loop().remove_reader(wire.fileno())
+            if not self._loop.is_closed():
+                self._loop.remove_reader(wire.fileno())
             wire.close()
+        for event in self._waiting:
+            event.set()
 
     def ask(self, question: Callable[[W], None]) -> bool:
         """Do something with the connection, and give up on it if it is broken."""
         if not self.wire:
             return False
-        self.wire.deadline = time.monotonic() + _ANSWER
+        self.wire.deadline = time.monotonic() + _WRITE
         try:
             question(self.wire)
-        except TimeoutError:
-            return False  # it is busy; what is known has to do
-        except (OSError, CaptureError) as exc:
+        except Exception as exc:  # noqa: BLE001 - whatever came may not even parse
             log.warning("compositor lost: %s", type(exc).__name__)
             self.close()
             return False
         return True
 
+    async def sync(self) -> bool:
+        """Whether everything that the compositor had to say by now has been handled."""
+        wire, answered = self.wire, asyncio.Event()
+        self._waiting.add(answered)
+        try:
+            if self.ask(lambda wire: wire.sync(answered.set)):
+                await asyncio.wait_for(answered.wait(), _ANSWER)
+        except TimeoutError:
+            return False
+        finally:
+            self._waiting.discard(answered)
+        return self.wire is not None and self.wire is wire
+
+    def _connect(self) -> W:
+        wire = self._make(time.monotonic() + _ANSWER)
+        try:
+            wire.connect(self._path)
+            wire.begin()
+        except BaseException:
+            wire.close()
+            raise
+        return wire
+
     def _read(self) -> None:
         self.ask(lambda wire: wire.catch_up())
+
+
+def _close_late(connecting: asyncio.Future) -> None:
+    if not connecting.cancelled() and not connecting.exception():
+        connecting.result().close()
 
 
 class Windows:
@@ -183,23 +239,24 @@ class Windows:
         self.times_away = 0  # how often step_aside has minimised skyhand
 
     async def open(self) -> None:
-        if self._listener.open():
-            wire = self._listener.wire
-            await self._until(lambda: wire.described or not wire.windows)
+        with suppress(Unknown):
+            await self._look()
 
     def close(self) -> None:
         self._listener.close()
 
-    def active(self) -> Window | None:
+    async def active(self) -> Window | None:
         """The active window; None also where that cannot be known."""
-        now = next((w for w in reversed(self._now()) if w.is_active), None)
-        return Window(now.app, now.title) if now else None
+        with suppress(Unknown):
+            now = next((w for w in reversed(await self._look()) if w.is_active), None)
+            return Window(now.app, now.title) if now else None
+        return None
 
     async def leave(self) -> None:
-        """Make sure that keys do not go to skyhand, or raise HasFocus."""
-        if self._has_focus():
+        """Make sure that keys do not go to skyhand, or raise NotSent."""
+        if _focused(await self._look()):
             await self.step_aside()
-            if self._has_focus():
+            if _focused(await self._look()):
                 raise HasFocus
 
     async def step_aside(self) -> bool:
@@ -208,8 +265,8 @@ class Windows:
         Back to the window used before it, or if that is not known, to the one that the
         compositor chooses.
         """
-        windows = self._now()
-        had_focus = self._has_focus()
+        windows = await self._look()
+        had_focus = _focused(windows)
         others = [w for w in windows if w.used and not w.is_ours and not w.is_minimized]
         before = others[-1] if others else None
         shown = [w for w in windows if w.is_app and not w.is_minimized]
@@ -225,7 +282,7 @@ class Windows:
 
     async def show(self) -> None:
         """Bring skyhand up, for the user to answer it."""
-        ours = [w for w in self._now() if w.is_ours]
+        ours = [w for w in await self._look() if w.is_ours]
         if not ours or ours[-1].is_active:
             return
         if ours[-1].is_minimized:
@@ -233,20 +290,35 @@ class Windows:
         self._ask(_ACTIVATE, ours[-1])
         await self._until(lambda: ours[-1].is_active)
 
-    def _has_focus(self) -> bool:
-        return any(w.is_ours and w.is_active for w in self._now())
+    async def _look(self) -> list[_Toplevel]:
+        """The windows as they are now; none on a desktop that has never told.
 
-    def _now(self) -> list[_Toplevel]:
-        self._listener.ask(lambda wire: wire.round_trip())
-        return list(self._listener.wire.windows) if self._listener.wire else []
+        One that did tell, and now does not, is asked anew once: what was known is old.
+        """
+        for _ in range(2):
+            if await self._connected() and await self._listener.sync():
+                return list(self._listener.wire.windows)
+            if self._listener.absent:
+                return []
+            self._listener.close()
+        raise Unknown
+
+    async def _connected(self) -> bool:
+        if not await self._listener.open():
+            return False
+        wire = self._listener.wire
+        if not wire.described and wire.windows:
+            await self._until(lambda: wire.described)
+        return wire.described or not wire.windows
 
     def _ask(self, request: int, window: _Toplevel) -> None:
         self._listener.ask(lambda wire: wire.ask(request, window))
 
     async def _until(self, true: Callable[[], bool]) -> None:
         end = time.monotonic() + self._patience
-        while self._listener.wire and time.monotonic() < end:
-            self._now()
-            if true():
-                return
+        while await self._listener.sync() and not true() and time.monotonic() < end:
             await asyncio.sleep(_LOOK)
+
+
+def _focused(windows: list[_Toplevel]) -> bool:
+    return any(w.is_ours and w.is_active for w in windows)

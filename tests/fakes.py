@@ -47,7 +47,7 @@ class FakeWindows:
     async def open(self) -> None:
         self.asked.append("open")
 
-    def active(self):
+    async def active(self):
         return Window(APP_ID, "skyhand") if self.has_focus else self.under
 
     async def leave(self) -> None:

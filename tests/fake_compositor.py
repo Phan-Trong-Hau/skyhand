@@ -5,6 +5,7 @@ import os
 import socket
 import struct
 import threading
+import time
 from contextlib import suppress
 from dataclasses import dataclass, field
 
@@ -56,6 +57,7 @@ class FakeCompositor:
         self.refuses_sessions = False
         self.connections = self.sessions = self.destroyed = self.captures = 0
         self.options, self.captured, self.buffers, self.top_id = [], [], [], 0
+        self.busy = threading.Event()  # set to have it answer nothing
         self.gone = threading.Event()  # a client has left
         self._registry = None
         self._listener = socket.socket(socket.AF_UNIX)
@@ -81,6 +83,9 @@ class FakeCompositor:
     def unplug(self, name):
         self.outputs.remove(name)
         self._event(self._registry, 1, struct.pack("=I", name))
+
+    def hang_up(self):
+        self._client.shutdown(socket.SHUT_RDWR)
 
     def open(self, window):
         self.windows.append(window)
@@ -170,6 +175,8 @@ class FakeCompositor:
             data, fds, _, _ = socket.recv_fds(self._client, 65536, 8)
             if not data:
                 return
+            while self.busy.is_set():
+                time.sleep(0.005)
             self._fds += fds
             self._data += data
             while len(self._data) >= 8:

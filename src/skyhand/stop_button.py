@@ -117,7 +117,7 @@ class StopButton:
                 if self._guard.armed is not shown:
                     shown = self._guard.armed
                     if shown:
-                        self._listener.open()
+                        await self._listener.open()
                     else:
                         self._listener.close()
                 await asyncio.sleep(_POLL)

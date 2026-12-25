@@ -74,12 +74,12 @@ class Screen:
                 with suppress(_Retry):
                     return wire.grab(read)
             raise CaptureError("the compositor gave no picture")
-        except OSError as exc:
-            self.close()
-            raise CaptureError(type(exc).__name__) from None
         except CaptureError:
             self.close()  # whatever state it was in, the next one starts afresh
             raise
+        except Exception as exc:  # noqa: BLE001 - what came may not even parse
+            self.close()
+            raise CaptureError(type(exc).__name__) from None
         finally:
             if self._wire:
                 self.outputs = len(self._wire.outputs)
@@ -93,7 +93,7 @@ class Screen:
                     wire.check_format()
         except Unsupported:
             return False
-        except (OSError, CaptureError):
+        except Exception:  # noqa: BLE001 - as in grab
             # Of a compositor that has the protocol, a passing failure.
             return self._wire is not None
         finally:
@@ -258,9 +258,13 @@ class Wire:
     def round_trip(self) -> None:
         """Handle everything that the compositor had to say by now."""
         done = []
-        self._send(_DISPLAY, 0, struct.pack("=I", self._new(lambda *_: done.append(True))))
+        self.sync(lambda: done.append(True))
         while not done:
             self._receive()
+
+    def sync(self, done: Callable[[], None]) -> None:
+        """Have `done` called once everything that the compositor had to say has been handled."""
+        self._send(_DISPLAY, 0, struct.pack("=I", self._new(lambda *_: done())))
 
     def _new(self, handler: Callable[[int, bytes], None] = lambda *_: None) -> int:
         # The compositor keeps a table of them: each must be a free one or the next, and
