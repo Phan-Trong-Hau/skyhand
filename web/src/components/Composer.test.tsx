@@ -22,7 +22,7 @@ function show(state: Partial<AppState> = {}) {
   return (next: Partial<AppState>) => view.rerender(<Box state={{ ...live, ...next }} />);
 }
 
-const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Tin nhắn" });
+const box = () => screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Message" });
 const button = (name: RegExp) => screen.getByRole<HTMLButtonElement>("button", { name });
 const write = (value: string) => fireEvent.change(box(), { target: { value } });
 
@@ -73,10 +73,10 @@ test("holding Enter sends once", () => {
 
 test("the button sends and gives the focus back to the box", () => {
   show();
-  expect(button(/^Gửi/).disabled).toBe(true);
+  expect(button(/^Send/).disabled).toBe(true);
   write("một");
-  button(/^Gửi/).focus();
-  fireEvent.click(button(/^Gửi/));
+  button(/^Send/).focus();
+  fireEvent.click(button(/^Send/));
   expect(calls.sendText).toHaveBeenCalledExactlyOnceWith("một");
   expect(document.activeElement).toBe(box());
 });
@@ -86,7 +86,7 @@ test("the draft goes once accepted, and what was typed meanwhile stays", () => {
   write("một");
   update({ typed: { text: "một", state: "sending" } });
   expect(box().value).toBe("một");
-  expect(button(/^Gửi/).disabled).toBe(true);
+  expect(button(/^Send/).disabled).toBe(true);
   update({ typed: { text: "một", state: "accepted" } });
   expect(box().value).toBe("");
   write("hai");
@@ -112,10 +112,10 @@ test("a refused draft stays and is never sent again by itself", () => {
 test("a message over 2000 characters cannot be sent, and says why", () => {
   show();
   write("😀".repeat(2000));
-  expect(button(/^Gửi/).disabled).toBe(false);
+  expect(button(/^Send/).disabled).toBe(false);
   write("a".repeat(2001));
-  expect(button(/^Gửi/).disabled).toBe(true);
-  expect(screen.getByText(/2001\/2000/)).toBeTruthy();
+  expect(button(/^Send/).disabled).toBe(true);
+  expect(screen.getByText(/2,001\/2,000/)).toBeTruthy();
   fireEvent.keyDown(box(), { key: "Enter" });
   expect(calls.sendText).not.toHaveBeenCalled();
 });
@@ -123,11 +123,11 @@ test("a message over 2000 characters cannot be sent, and says why", () => {
 test("a draft can be written before the session is live, but not sent", () => {
   show({ phase: "starting" });
   write("một");
-  expect(button(/^Gửi/).disabled).toBe(true);
-  expect(button(/Micro/).disabled).toBe(true);
+  expect(button(/^Send/).disabled).toBe(true);
+  expect(button(/Microphone/).disabled).toBe(true);
 });
 
-const locked = () => box().readOnly && screen.queryByText(/ô này tạm khoá/) !== null;
+const locked = () => box().readOnly && screen.queryByText(/box is locked/) !== null;
 
 test("the box is read-only while the model acts, and for as long as the server takes nothing", () => {
   const update = show();
@@ -137,7 +137,7 @@ test("the box is read-only while the model acts, and for as long as the server t
   expect(locked()).toBe(true);
   write("một rm -rf");
   fireEvent.keyDown(box(), { key: "Enter" });
-  expect(button(/^Gửi/).disabled).toBe(true);
+  expect(button(/^Send/).disabled).toBe(true);
   update({ acting: false });
   act(() => vi.advanceTimersByTime(1900));
   write("một rm -rf");
@@ -187,16 +187,16 @@ test("a message accepted as an action begins still leaves the box", () => {
 
 test("microphone and speaker are toggles that say their state", () => {
   const update = show();
-  expect(button(/Micro/).getAttribute("aria-pressed")).toBe("true");
-  fireEvent.click(button(/Micro/));
+  expect(button(/Microphone/).getAttribute("aria-pressed")).toBe("true");
+  fireEvent.click(button(/Microphone/));
   expect(calls.setMic).toHaveBeenCalledExactlyOnceWith(false);
-  fireEvent.click(button(/Loa/));
+  fireEvent.click(button(/Speaker/));
   expect(calls.setSpeaker).toHaveBeenCalledExactlyOnceWith(false);
   update({ mic: false, speaker: false });
-  expect(button(/Micro/).getAttribute("aria-pressed")).toBe("false");
-  fireEvent.click(button(/Micro/));
+  expect(button(/Microphone/).getAttribute("aria-pressed")).toBe("false");
+  fireEvent.click(button(/Microphone/));
   expect(calls.setMic).toHaveBeenLastCalledWith(true);
-  fireEvent.click(button(/Loa/));
+  fireEvent.click(button(/Speaker/));
   expect(calls.setSpeaker).toHaveBeenLastCalledWith(true);
 });
 
@@ -216,11 +216,11 @@ test("it does not take the focus from a session with one", () => {
 
 test("says by the box that typing never approves an action", () => {
   show();
-  const box = screen.getByRole("textbox", { name: "Tin nhắn" });
+  const box = screen.getByRole("textbox", { name: "Message" });
   const described = box
     .getAttribute("aria-describedby")!
     .split(" ")
     .map((id) => document.getElementById(id)!.textContent)
     .join(" ");
-  expect(described).toMatch(/Gõ chữ không duyệt được: hãy nói hoặc bấm nút/);
+  expect(described).toMatch(/Typing cannot approve: speak or press the button/);
 });

@@ -3,6 +3,7 @@ import { ArrowDown } from "lucide-react";
 import * as m from "motion/react-m";
 import { memo } from "react";
 import { useStickToBottom } from "../lib/hooks";
+import { useText } from "../lib/language";
 import type { Line } from "../lib/store";
 
 interface Props {
@@ -13,13 +14,14 @@ interface Props {
 }
 
 export function Transcript({ lines, dropped, spoken }: Props) {
+  const t = useText();
   const { ref, pinned, onScroll, toBottom } = useStickToBottom<HTMLDivElement>(lines);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div
         ref={ref}
         role="log"
-        aria-label="Hội thoại"
+        aria-label={t.conversation}
         aria-live={spoken ? "off" : "polite"}
         aria-busy={lines.some((line) => line.who === "model" && !line.done)}
         tabIndex={0}
@@ -28,7 +30,7 @@ export function Transcript({ lines, dropped, spoken }: Props) {
       >
         {lines.length === 0 && (
           <p className="m-auto max-w-[220px] text-center text-[13px] text-ink-2">
-            Lời bạn nói, tin nhắn bạn gõ và câu trả lời sẽ hiện ở đây.
+            {t.transcript.empty}
           </p>
         )}
         {lines.map((line, i) => (
@@ -44,7 +46,7 @@ export function Transcript({ lines, dropped, spoken }: Props) {
           className="glass absolute inset-x-0 bottom-3 mx-auto flex h-8 w-fit items-center gap-1.5 rounded-full px-3 text-[12px] font-medium text-ink"
         >
           <ArrowDown className="size-3.5" aria-hidden />
-          Xuống cuối
+          {t.transcript.toEnd}
         </m.button>
       )}
     </div>
@@ -52,6 +54,7 @@ export function Transcript({ lines, dropped, spoken }: Props) {
 }
 
 export const Bubble = memo(function Bubble({ line, first }: { line: Line; first: boolean }) {
+  const t = useText();
   const mine = line.who === "user";
   return (
     <m.div
@@ -65,7 +68,7 @@ export const Bubble = memo(function Bubble({ line, first }: { line: Line; first:
         first && "mt-2 first:mt-0",
       )}
     >
-      <span className="sr-only">{mine ? "Bạn: " : "skyhand: "}</span>
+      <span className="sr-only">{`${mine ? t.transcript.you : "skyhand"}: `}</span>
       <span>{line.text}</span>
     </m.div>
   );

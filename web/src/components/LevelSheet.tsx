@@ -1,7 +1,8 @@
 import clsx from "clsx";
 import { ShieldCheck } from "lucide-react";
 import { type RefObject, useEffect, useState } from "react";
-import { type Level, LEVELS, levelOf, raises } from "../lib/level";
+import { useText } from "../lib/language";
+import { type Level, LEVELS, raises } from "../lib/level";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
 
@@ -29,6 +30,7 @@ export function LevelSheet({ open, ...props }: Props) {
 type ChoiceProps = Omit<Props, "open"> & { sheet: RefObject<HTMLDivElement | null> };
 
 function Choice({ level, paused, close, choose, sheet }: ChoiceProps) {
+  const t = useText();
   const [picked, setPicked] = useState(level);
   const [settled, setSettled] = useState(!paused);
   useEffect(() => {
@@ -43,7 +45,7 @@ function Choice({ level, paused, close, choose, sheet }: ChoiceProps) {
           <ShieldCheck className="size-[22px]" aria-hidden />
         </span>
         <h2 id="level-title" className="title-2 font-semibold text-ink">
-          skyhand hỏi bạn khi nào?
+          {t.levels.title}
         </h2>
       </div>
       <div
@@ -51,7 +53,7 @@ function Choice({ level, paused, close, choose, sheet }: ChoiceProps) {
         aria-labelledby="level-title"
         className="mt-4 flex shrink-0 flex-col gap-1.5"
       >
-        {LEVELS.map(({ id, name, text }) => (
+        {LEVELS.map((id) => (
           <label
             key={id}
             className={clsx(
@@ -67,8 +69,8 @@ function Choice({ level, paused, close, choose, sheet }: ChoiceProps) {
               className="mt-0.5 size-4 shrink-0 accent-accent outline-none"
             />
             <span>
-              <span className="block text-[15px] font-semibold text-ink">{name}</span>
-              <span className="block text-pretty text-ink-2">{text}</span>
+              <span className="block text-[15px] font-semibold text-ink">{t.levels[id].name}</span>
+              <span className="block text-pretty text-ink-2">{t.levels[id].text}</span>
             </span>
           </label>
         ))}
@@ -76,21 +78,20 @@ function Choice({ level, paused, close, choose, sheet }: ChoiceProps) {
       <div id="level-text" className="shrink-0 text-pretty text-[13px]">
         {picked === "full" && level !== "full" && (
           <p className="mt-3 rounded-2xl bg-amber-soft px-4 py-3 text-amber-ink">
-            skyhand có thể tự gửi, xoá hay thanh toán, và có lỗi thì có khi không lấy lại được. Dừng
-            bằng STOP, Esc hoặc nói “dừng”.
+            {t.levels.warning}
           </p>
         )}
-        {paused && <p className="mt-3 px-1 text-ink-2">Điều khiển tạm dừng trong lúc bạn chọn.</p>}
+        {paused && <p className="mt-3 px-1 text-ink-2">{t.levels.paused}</p>}
       </div>
       <div className="mt-4 grid shrink-0 grid-cols-2 gap-2.5">
-        <Button onClick={close}>Giữ nguyên</Button>
+        <Button onClick={close}>{t.levels.keep}</Button>
         <Button
           variant="primary"
           disabled={raises(level, picked) && !settled}
           onClick={() => (picked === level ? close() : choose(picked))}
           className="px-3"
         >
-          Dùng “{levelOf(picked).name}”
+          {t.levels.use(t.levels[picked].name)}
         </Button>
       </div>
     </>

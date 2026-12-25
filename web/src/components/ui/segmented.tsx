@@ -4,13 +4,14 @@ import { type ReactNode, useState } from "react";
 
 interface Props {
   label: string;
-  tabs: { name: string; content: ReactNode }[];
+  /** The names may change with the language; the ids do not. */
+  tabs: { id: string; name: string; content: ReactNode }[];
 }
 
 /** A macOS segmented control and the panels it switches between. */
 export function Segmented({ label, tabs }: Props) {
-  const [current, setCurrent] = useState(tabs[0]!.name);
-  const index = tabs.findIndex(({ name }) => name === current);
+  const [current, setCurrent] = useState(tabs[0]!.id);
+  const index = tabs.findIndex(({ id }) => id === current);
   const width = `${100 / tabs.length}%`;
   return (
     <Tabs.Root
@@ -24,13 +25,13 @@ export function Segmented({ label, tabs }: Props) {
             className="absolute inset-y-0 left-0 rounded-lg bg-raised shadow-control transition-transform duration-350 ease-spring"
             style={{ width, transform: `translateX(${index * 100}%)` }}
           />
-          {tabs.map(({ name }) => (
+          {tabs.map(({ id, name }) => (
             <Tabs.Trigger
-              key={name}
-              value={name}
+              key={id}
+              value={id}
               className={clsx(
                 "relative h-7 flex-1 rounded-lg text-[13px]",
-                name === current ? "font-semibold text-ink" : "font-medium text-ink-2",
+                id === current ? "font-semibold text-ink" : "font-medium text-ink-2",
               )}
             >
               {name}
@@ -38,8 +39,8 @@ export function Segmented({ label, tabs }: Props) {
           ))}
         </span>
       </Tabs.List>
-      {tabs.map(({ name, content }) => (
-        <Tabs.Content key={name} value={name} className="flex min-h-0 flex-1 flex-col">
+      {tabs.map(({ id, content }) => (
+        <Tabs.Content key={id} value={id} className="flex min-h-0 flex-1 flex-col">
           {content}
         </Tabs.Content>
       ))}

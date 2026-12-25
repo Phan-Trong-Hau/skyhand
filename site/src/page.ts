@@ -8,18 +8,18 @@ const KEY_PAGE = "https://aistudio.google.com/apikey";
 
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
-  "base-uri 'none'; form-action 'none'";
+  "frame-src 'self'; base-uri 'none'; form-action 'none'"; // the frame holds the demo
 
 const COMMANDS = [
   `git clone ${REPO}.git\ncd skyhand\nmake setup`,
   null,
-  "cp .env.example .env",
   "make doctor\nmake run",
+  null,
   null,
   "curl -X POST http://127.0.0.1:8765/api/stop",
 ];
 
-/** Still versions of the hero's hand, for the scenes further down. */
+/** The current that runs behind two of the scenes. */
 const RISING: Hand = {
   spread: 0.06,
   fingers: [
@@ -30,26 +30,37 @@ const RISING: Hand = {
     [[-0.05, 0.94], [0.34, 0.6], [0.64, 1.08], [1.05, 0.66]],
   ],
 };
-const TOUCHING: Hand = {
-  spread: 0.09,
-  fingers: [
-    [[-0.1, 0.95], [0.2, 0.5], [0.4, 1.1], [0.52, 0.72]],
-    [[-0.1, 0.9], [0.2, 0.2], [0.5, 0.2], [0.66, 0.46]],
-    [[-0.1, 1], [0.3, 0.5], [0.6, 0.9], [0.78, 0.62]],
-    [[-0.1, 1.1], [0.34, 0.66], [0.66, 1.04], [0.86, 0.74]],
-    [[-0.1, 1.2], [0.4, 0.84], [0.7, 1.14], [0.92, 0.9]],
-  ],
-};
 
 /** The art is fixed for each shape, so ids and markup can be shared. */
-function handArt(shape: Hand, width: number, height: number, lines: number, extra = "") {
+function handArt(shape: Hand, width: number, height: number, lines: number) {
   const strokes = paths(shape, lines, width, height)
     .map((d, finger) => `<path d="${d}" class="${finger === 1 ? "index" : ""}" />`)
     .join("");
-  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true" class="hand">${strokes}${extra}</svg>`;
+  return `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="xMidYMid slice" fill="none" aria-hidden="true" class="hand" data-drift>${strokes}</svg>`;
 }
 
-const POINTER = `m0 0 11 33 6-13 13-6z`;
+const POINTER = `<svg viewBox="-3 -3 36 40" class="pointer" aria-hidden="true"><path d="m0 0 11 33 6-13 13-6z" /></svg>`;
+
+/** The logo's ring, which can draw itself: two halves, each uncovered by a turn. See style.css. */
+const brush = (className = "") =>
+  `<span class="brush ${className}" aria-hidden="true">${["", "left"].map((side) => `<span class="half ${side}"><span class="turn"><i></i></span></span>`).join("")}</span>`;
+
+/** The hero as a picture: what is seen without WebGL, without JavaScript or with less motion. */
+function heroStill() {
+  const dark = "(prefers-color-scheme: dark)";
+  const tall = "(max-width: 1023px)";
+  return `<picture>
+    <source media="${tall} and ${dark}" srcset="/src/img/hero-tall-dark.webp" />
+    <source media="${tall}" srcset="/src/img/hero-tall-light.webp" />
+    <source media="${dark}" srcset="/src/img/hero-wide-dark.webp" />
+    <img src="/src/img/hero-wide-light.webp" alt="" width="1920" height="1080" fetchpriority="high" class="hero-still" />
+  </picture>`;
+}
+
+const ART = ["see", "touch", "type"] as const;
+
+/** JSON for a double-quoted attribute. */
+const attribute = (value: object) => JSON.stringify(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
 const each = <T>(items: readonly T[], render: (item: T, i: number) => string) =>
   items.map(render).join("");
@@ -79,26 +90,27 @@ const heading = (title: string, text: string, className = "") => `
 
 export function renderPage(lang: Lang): string {
   const t = COPY[lang];
-  const logo = `${lang === "vi" ? "." : ".."}/../assets/logo/skyhand.svg`;
+  const root = lang === "en" ? "." : ".."; // English is the default, at the top
+  const logo = `${root}/../assets/logo/skyhand.svg`;
   const language = (code: Lang, label: string, name: string) => {
     const current = code === lang;
-    const href = code === lang ? "./" : code === "en" ? "./en/" : "../";
+    const href = code === lang ? "./" : code === "vi" ? "./vi/" : "../";
     return `<a href="${href}" lang="${code}" hreflang="${code}" aria-label="${label}, ${name}" ${current ? 'aria-current="page"' : ""}
       class="grid h-9 min-w-9 place-items-center rounded-full px-2 text-[13px] font-semibold text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control">${label}</a>`;
   };
 
-  // The pictures on the three cards, drawn here rather than taken from the app.
-  const art = [
-    `<span class="iris"></span>
-     <span class="pane pane-1"></span><span class="pane pane-2"></span><span class="pane pane-3"></span>`,
-    handArt(TOUCHING, 360, 300, 9, `<circle cx="237" cy="138" r="34" class="ring" /><circle cx="237" cy="138" r="17" class="ring" /><path d="${POINTER}" transform="translate(237 138)" class="pointer" />`),
-    `<span class="keys">${each(["Esc", "Ctrl", "C", t.what.typed], (key, i) => `<kbd class="${i === 3 ? "wide" : ""}">${key}</kbd>`)}</span>`,
-  ];
-  const tints = ["card-see", "card-touch", "card-type"];
+  // The objects on the three cards, as pictures; src/gl/cards.ts brings them to life.
+  const cards = ["see", "touch", `type-${lang}`];
   const small: IconName[] = ["MessageCircleMore", "Mic", "Eye", "History"];
   const guards: IconName[] = ["Hand", "Eye", "ShieldCheck", "OctagonX", "Hourglass"];
   const leaving: IconName[] = ["Mic", "Monitor", "MessageCircleMore"];
   const staying: IconName[] = ["History", "FileKey"];
+
+  const scenelets = [
+    `<q class="speech">${t.hero.heard}</q><span class="voice">${"<i></i>".repeat(9)}</span>`,
+    `<span class="screenlet"><i></i><i></i><i></i></span><span class="finder"></span>`,
+    `<span class="field"><i></i></span><span class="push">${icon("Check", "size-6")}</span>${POINTER}`,
+  ];
 
   const list = (items: string[], name: (i: number) => IconName, color: string) =>
     `<ul class="mt-4 space-y-3">${each(
@@ -135,32 +147,59 @@ export function renderPage(lang: Lang): string {
       <a href="${REPO}" class="press ml-1 flex h-10 items-center rounded-full bg-ink px-4 text-[14px] font-semibold text-canvas">GitHub</a>
     </nav>
     <nav aria-label="${t.nav.language}" class="glass pointer-events-auto flex h-13 items-center rounded-full p-2 lg:absolute lg:right-4">
-      ${language("vi", "VI", "Tiếng Việt")}${language("en", "EN", "English")}
+      ${language("en", "EN", "English")}${language("vi", "VI", "Tiếng Việt")}
     </nav>
   </header>
 
   <main id="main" tabindex="-1">
     <section class="hero">
-      <div class="relative z-10 mx-auto max-w-[1040px] px-5 text-center">
+      ${heroStill()}
+      <canvas id="hero" aria-hidden="true"></canvas>
+      <div class="hero-copy">
         <h1 class="display-1">${each(t.hero.title, (line) => `<span class="block">${line}</span>`)}</h1>
-        <p class="mx-auto mt-5 max-w-[540px] text-balance text-[17px] text-ink-2 sm:text-[19px]">${t.hero.text}</p>
-        <div class="mt-8 flex flex-wrap justify-center gap-3">
+        <p class="mt-5 max-w-[500px] text-pretty text-[17px] text-ink-2 max-lg:mx-auto sm:text-[19px]">${t.hero.text}</p>
+        <div class="mt-8 flex flex-wrap gap-3 max-lg:justify-center">
           <a href="#install" class="button bg-primary text-primary-on">${t.hero.install}</a>
           <a href="${REPO}" class="button bg-control text-ink">${t.hero.github}${icon("ArrowUpRight", "size-4")}</a>
         </div>
         <p class="mt-4 text-[14px] text-ink-2">${t.hero.note}</p>
       </div>
-      <div class="horizon"><canvas data-orb="idle" aria-hidden="true"></canvas></div>
-      <canvas data-hand aria-hidden="true" class="pointer-events-none absolute inset-0 size-full"></canvas>
-      <p class="heard">${icon("Mic", "size-5 shrink-0 text-accent-ink")}<q>${t.hero.heard}</q></p>
     </section>
 
-    <section class="pt-[clamp(64px,9vw,120px)]">
-      ${heading(t.session.title, t.session.text, "mx-auto max-w-[680px] px-5 text-center")}
+    <section id="story" class="story">
+      <div class="section">
+        <h2 class="display-2 text-center">${t.story.title}</h2>
+        <div class="steps">
+          <div class="step whole" aria-hidden="true"><div class="step-art">${brush()}</div></div>
+          <ol class="contents">
+            ${each(t.story.steps, ([title, text], i) => `<li class="step">
+              <div class="step-art" aria-hidden="true">${brush(`part-${i + 1}`)}<div class="scenelet">${scenelets[i]}</div></div>
+              <div class="step-text"><h3>${title}</h3><p>${text}</p></div>
+            </li>`)}
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="demo" class="pt-[clamp(32px,5vw,64px)]">
+      ${heading(t.demo.title, t.demo.text, "mx-auto max-w-[720px] px-5 text-center")}
       <div class="scene scene-dawn mt-12">
         ${handArt(RISING, 1400, 900, 12)}
-        <div class="reveal window mx-auto max-w-[360px] sm:max-w-[1040px]">
-          ${shot("session-w", t.session.alt, [1120, 700], "session-n")}
+        <p class="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-ink-2"><span class="rounded-full bg-primary px-3 py-1 text-[13px] font-semibold text-primary-on">${t.demo.badge}</span><span class="text-pretty">${t.demo.note}</span></p>
+        <div class="play">
+          <div class="play-still window mx-auto w-full max-w-[360px] sm:max-w-[1040px]">
+            ${shot("session-w", t.demo.alt, [1120, 700], "session-n")}
+          </div>
+          <div class="sim" hidden data-lang="${lang}" data-src="${root}/demo/index.html?lang=${lang}" data-copy="${attribute({ moments: t.demo.moments, screen: t.demo.screen })}">
+            <div class="sim-side">
+              <div role="group" aria-label="${t.demo.pick}" class="flex flex-wrap gap-2">
+                ${each(Object.entries(t.demo.jobs), ([job, label]) => `<button type="button" data-job="${job}" class="press sim-job">${label}</button>`)}
+              </div>
+              <div class="sim-screen window"><canvas role="img" aria-label="${t.demo.screen.none}"></canvas><button type="button" class="sim-stop press" hidden><span aria-hidden="true">STOP</span><span class="sr-only">${t.demo.stop}</span></button></div>
+              <p class="sim-says" role="status">${t.demo.moments.ready}</p>
+            </div>
+            <div class="sim-app window"><iframe title="${t.demo.frame}" allow="microphone 'none'; display-capture 'none'; camera 'none'"></iframe></div>
+          </div>
         </div>
       </div>
     </section>
@@ -186,11 +225,11 @@ export function renderPage(lang: Lang): string {
 
     <section id="what" class="section">
       ${heading(t.what.title, t.what.text, "max-w-[620px]")}
-      <ul class="mt-12 grid gap-4 md:grid-cols-3">
-        ${each(t.what.cards, ([title, text], i) => `<li class="reveal card ${tints[i]}">
-          <div class="art" aria-hidden="true">${art[i]}</div>
+      <ul id="cards" data-typed="${t.what.typed}" class="mt-12 grid gap-4 md:grid-cols-3">
+        ${each(t.what.cards, ([title, text], i) => `<li class="reveal card" data-art="${ART[i]}">
+          <div class="art" aria-hidden="true"><img src="/src/img/card-${cards[i]}.webp" alt="" width="360" height="330" loading="lazy" decoding="async" /><canvas></canvas></div>
           <h3 class="text-[20px] font-semibold tracking-[-.016em]">${title}</h3>
-          <p class="mt-1.5 text-pretty">${text}</p>
+          <p class="mt-1.5 text-pretty text-ink-2">${text}</p>
         </li>`)}
       </ul>
       <ul class="mt-14 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
@@ -265,7 +304,7 @@ export function renderPage(lang: Lang): string {
               <div class="pt-1">
                 <h4 class="font-semibold">${title}</h4>
                 <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
-                ${i === 2 ? `<a href="${KEY_PAGE}" class="link mt-2">${t.install.key}${icon("ArrowUpRight", "size-4 shrink-0")}</a>` : ""}
+                ${i === 3 ? `<a href="${KEY_PAGE}" class="link mt-2">${t.install.key}${icon("ArrowUpRight", "size-4 shrink-0")}</a>` : ""}
                 ${COMMANDS[i] ? `<div class="code"><pre tabindex="0" role="group" aria-label="${t.install.command} ${i + 1}"><code>${COMMANDS[i]}</code></pre><button type="button" hidden data-copied="${t.install.copied}"><span>${t.install.copy}</span><span class="sr-only"> ${t.install.command} ${i + 1}</span></button></div>` : ""}
               </div>
             </li>`)}
@@ -293,7 +332,7 @@ export function renderPage(lang: Lang): string {
       ${each([[REPO, t.footer.source], [`${REPO}/issues`, t.footer.issues], ["#limits", t.footer.limits]], ([href, label]) => `<li><a href="${href}" class="flex min-h-9 items-center hover:text-ink">${label}</a></li>`)}
     </ul>
   </footer>
-  <p class="wordmark" aria-hidden="true"><span>skyhand</span></p>
+  <p class="wordmark" aria-hidden="true"><span data-wordmark>skyhand</span></p>
 </body>
 </html>
 `;

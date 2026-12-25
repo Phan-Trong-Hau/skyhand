@@ -12,6 +12,7 @@ const vi = {
   nav: {
     label: "Trong trang",
     items: [
+      ["demo", "Dùng thử"],
       ["what", "Tính năng"],
       ["safety", "An toàn"],
       ["privacy", "Riêng tư"],
@@ -20,16 +21,47 @@ const vi = {
     language: "Ngôn ngữ",
   },
   hero: {
-    title: ["Điều khiển máy tính", "bằng lời nói"],
+    title: ["Điều khiển", "máy tính bằng", "lời nói"],
     text: "Bạn nói hoặc gõ việc cần làm. Gemini Live nhìn màn hình, rồi skyhand di chuột, bấm và gõ thay bạn.",
     install: "Cách cài đặt",
     github: "Xem trên GitHub",
     note: "Mã nguồn mở, giấy phép MIT. Dành cho Linux.",
     heard: "Mở trình soạn thảo và gõ xin chào giúp mình.",
   },
-  session: {
-    title: "Mỗi thao tác đều hiện ra trước mắt bạn",
-    text: "Từng cú bấm và từng phím đã gửi được ghi lại trong cùng cửa sổ với cuộc trò chuyện. Viền vàng báo rằng skyhand đang được phép điều khiển.",
+  story: {
+    title: "Ba bước, một vòng",
+    steps: [
+      ["Nói", "Bạn nói việc cần làm bằng lời thường, hoặc gõ nếu đang ở chỗ đông người."],
+      ["Nhìn", "Gemini Live xem hình màn hình của bạn để biết cái gì đang ở đâu."],
+      ["Làm", "skyhand di chuột, bấm và gõ. Ở mức mặc định, nó phải hỏi bạn trước khi nhấn Enter hay Delete."],
+    ],
+  },
+  demo: {
+    title: "Thử ngay trên trang này",
+    text: "Đây là giao diện thật của skyhand, chạy với một máy tính giả. Chọn một việc hoặc tự gõ, duyệt hay từ chối, đổi mức quyền, rồi thử bấm STOP. Viền vàng báo rằng skyhand đang được phép điều khiển.",
+    badge: "Mô phỏng",
+    note: "Không có AI thật. Bản này không dùng micro, không xem màn hình của bạn và không gửi gì đi.",
+    pick: "Chọn một việc",
+    jobs: { write: "Gõ lời chào", search: "Tìm món phở", remove: "Xoá ghi chú cũ" },
+    frame: "Cửa sổ skyhand, bản mô phỏng",
+    stop: "Dừng ngay, nút trên màn hình giả",
+    moments: {
+      ready: "Chọn một việc ở trên, hoặc gõ vào cửa sổ skyhand.",
+      arm: "Điều khiển đang tắt. Bật “Cho phép điều khiển” trong cửa sổ skyhand để nó làm tiếp.",
+      working: "skyhand đang dùng chuột và bàn phím giả. Bấm STOP lúc nào cũng được.",
+      approve: "Bước này phải hỏi trước. Chọn “Cho phép” hoặc “Từ chối”.",
+      countdown: "Đã cho phép. Như trong ứng dụng, còn 3 giây để bạn đổi ý bằng STOP.",
+      done: "Xong. Hãy thử việc khác, hoặc đổi mức quyền ở góc trên cửa sổ.",
+      refused: "Bạn đã từ chối, nên bước đó không được làm.",
+      stopped: "Đã dừng. Chỉ bạn mới bật lại được điều khiển.",
+      ended: "Phiên đã kết thúc. Bấm “Bắt đầu” để mở phiên mới.",
+      unknown: "Bản mô phỏng chỉ biết ba việc ở trên. skyhand thật thì hiểu lời bạn nói.",
+    },
+    screen: {
+      none: "Màn hình giả: chưa mở ứng dụng nào.",
+      notes: "Màn hình giả: ứng dụng ghi chú đang mở.",
+      browser: "Màn hình giả: trình duyệt đang mở.",
+    },
     alt: "Cửa sổ skyhand với dữ liệu mẫu: danh sách thao tác, quả cầu báo trạng thái, cuộc trò chuyện và nút STOP màu đỏ.",
   },
   states: {
@@ -121,8 +153,8 @@ const vi = {
     steps: [
       ["Tải về và cài", "Bước này không dùng sudo. Các lệnh cần sudo được in ra để bạn đọc rồi tự chạy."],
       ["Cấp quyền chuột và bàn phím", "Chạy các lệnh vừa in ra. Lưu ý: sau đó mọi chương trình trong phiên đăng nhập của bạn đều giả lập được chuột và bàn phím."],
-      ["Thêm khoá API", "Tạo khoá ở Google AI Studio rồi điền vào tệp .env."],
-      ["Kiểm tra và chạy", "Mở đúng đường link được in ra. Đừng gửi link đó cho ai."],
+      ["Kiểm tra và chạy", "Mở đúng đường link được in ra. Đừng gửi link đó cho ai. Bước kiểm tra còn báo thiếu khoá API cho tới khi bạn làm xong bước sau."],
+      ["Thêm khoá API", "Tạo khoá ở Google AI Studio, mở Cài đặt trong trang skyhand rồi dán vào."],
       ["Bắt đầu một phiên", "Bấm “Bắt đầu”, cho phép dùng micro, rồi chia sẻ toàn màn hình. Đừng chọn một cửa sổ hay một tab, vì skyhand sẽ bấm sai chỗ. Khi muốn nó thao tác, bật “Cho phép điều khiển”."],
       ["Gán phím dừng khẩn cấp", "Trong cài đặt phím tắt của COSMIC, thêm một phím tắt chạy lệnh này. Phím đó dừng được cả khi bạn đang ở cửa sổ khác."],
     ],
@@ -136,7 +168,7 @@ const vi = {
     text: "skyhand còn mới. Đây là những chỗ nó chưa làm tốt.",
     items: [
       ["Mới thử trên một hệ", "skyhand được làm cho Pop!_OS COSMIC (Wayland) với một màn hình; có nhiều màn hình thì không bật điều khiển được. Các hệ khác chưa được kiểm tra."],
-      ["Giao diện tiếng Việt", "Gemini trả lời bằng ngôn ngữ bạn nói, nhưng giao diện và câu duyệt bằng giọng nói chỉ có tiếng Việt."],
+      ["Chỉ có hai ngôn ngữ", "Giao diện và câu duyệt bằng giọng nói có tiếng Anh, là mặc định, và tiếng Việt. Bạn đổi trong Cài đặt. Nếu bạn nói ngôn ngữ khác, Gemini trả lời bằng ngôn ngữ đó."],
       ["Có thể bấm nhầm", "AI đoán vị trí từ hình ảnh, nên có lúc nhắm sai chỗ hoặc hiểu sai ý bạn. Ở mức Hỏi tất cả, bạn thấy điểm được đánh dấu trước khi cho phép."],
       ["Khó bấm vào chỗ đang chuyển động", "Nếu phần hình bạn vừa duyệt thay đổi, như video đang chạy, skyhand không bấm và phải hỏi lại."],
       ["Có thể bị chữ trên màn hình lừa", "Một trang web hay email có thể chứa lời xúi AI làm việc bạn không yêu cầu. skyhand giảm được rủi ro này, không loại bỏ được."],
@@ -165,6 +197,7 @@ const en: Copy = {
   nav: {
     label: "On this page",
     items: [
+      ["demo", "Try it"],
       ["what", "Features"],
       ["safety", "Safety"],
       ["privacy", "Privacy"],
@@ -173,16 +206,47 @@ const en: Copy = {
     language: "Language",
   },
   hero: {
-    title: ["Control your computer", "with your voice"],
+    title: ["Control your", "computer with", "your voice"],
     text: "Say or type what you need done. Gemini Live watches the screen, and skyhand moves the mouse, clicks and types for you.",
     install: "How to install",
     github: "View on GitHub",
     note: "Open source under the MIT license. For Linux.",
     heard: "Open the text editor and type hello for me.",
   },
-  session: {
-    title: "Every action shows up in front of you",
-    text: "Each click and key it has sent is listed in the same window as your conversation. The amber border means skyhand is allowed to control the computer.",
+  story: {
+    title: "Three steps, one circle",
+    steps: [
+      ["Speak", "Say what you need in plain words, or type it if there are people around."],
+      ["Look", "Gemini Live looks at pictures of your screen to see what is where."],
+      ["Act", "skyhand moves the mouse, clicks and types. At the default level it has to ask you before it presses Enter or Delete."],
+    ],
+  },
+  demo: {
+    title: "Try it on this page",
+    text: "This is skyhand's real interface, running with a pretend computer. Pick a task or type one, approve or refuse, change the permission level, and try STOP. The amber border means skyhand is allowed to control the computer.",
+    badge: "Simulation",
+    note: "There is no real AI here. It uses no microphone, does not see your screen and sends nothing.",
+    pick: "Pick a task",
+    jobs: { write: "Type a greeting", search: "Search for pho", remove: "Delete the old note" },
+    frame: "The skyhand window, simulated",
+    stop: "Stop at once, the button on the pretend screen",
+    moments: {
+      ready: "Pick a task above, or type in the skyhand window.",
+      arm: "Control is off. Turn on “Allow control” in the skyhand window and it will go on.",
+      working: "skyhand is using the pretend mouse and keyboard. You can press STOP at any time.",
+      approve: "It has to ask before this step. Choose “Allow” or “Deny”.",
+      countdown: "Allowed. As in the app, you have 3 seconds to change your mind with STOP.",
+      done: "Done. Try another task, or change the permission level at the top of the window.",
+      refused: "You refused, so that step was not done.",
+      stopped: "Stopped. Only you can turn control back on.",
+      ended: "The session has ended. Press “Start” for a new one.",
+      unknown: "The simulation only knows the three tasks above. The real skyhand understands what you say.",
+    },
+    screen: {
+      none: "Pretend screen: no app is open.",
+      notes: "Pretend screen: a notes app is open.",
+      browser: "Pretend screen: a browser is open.",
+    },
     alt: "The skyhand window with sample data, in Vietnamese: a list of actions, the orb showing its state, the conversation and a red STOP button.",
   },
   states: {
@@ -217,7 +281,7 @@ const en: Copy = {
     text: "For the actions under “Asks first” below, the program's code makes skyhand ask, unless you choose the Full level. Other actions have no such lock.",
     alt: "skyhand's approval dialog with sample data, in Vietnamese: the enter key, a phrase to say that ends in the number 7, and buttons to refuse or allow.",
     points: [
-      ["Approve by voice or button", "Say “<span lang='vi'>cho phép</span>” (“allow”) and the number on screen, or press the button. Typing does not approve. No answer within 30 seconds means no."],
+      ["Approve by voice or button", "Say “allow” and the number on screen, or press the button. Typing does not approve. No answer within 30 seconds means no."],
       ["See the target before you approve", "The dialog shows that part of your screen with the exact point marked. If that part changes before the click, skyhand does not click."],
       ["Three permission levels", "Ask for everything: asks before each click too. When needed, the default: clicks by itself, still asks before Enter and most shortcuts. Full: asks for nothing and turns control on by itself. Your choice is remembered, and only you can raise it, not the AI."],
       ["Stop at once", "Press STOP, hit Esc in the skyhand window, or say “stop” while the microphone is on. On COSMIC, a STOP button sits in the corner of the screen. You can also bind a system shortcut; see the install steps."],
@@ -254,7 +318,7 @@ const en: Copy = {
     out: {
       title: "Leaves your computer",
       items: ["Your voice, while the microphone is on", "Pictures of the whole screen, during a session", "Messages you type", "On COSMIC: the name and title of the active window, after each action"],
-      note: "Before you start, close your password manager, secret files and private conversations. In the app on COSMIC, skyhand sees the screen as soon as you press “<span lang='vi'>Bắt đầu</span>” (Start), with no dialog, and stops when the session ends.",
+      note: "Before you start, close your password manager, secret files and private conversations. In the app on COSMIC, skyhand sees the screen as soon as you press “Start”, with no dialog, and stops when the session ends.",
     },
     kept: {
       title: "Saved on your computer",
@@ -274,9 +338,9 @@ const en: Copy = {
     steps: [
       ["Download and set up", "This step never uses sudo. The commands that need it are printed for you to read and run."],
       ["Allow mouse and keyboard access", "Run the printed commands. Note: after that, every program in your login session can simulate the mouse and keyboard."],
-      ["Add an API key", "Create a key in Google AI Studio and put it in the .env file."],
-      ["Check and run", "Open the exact link that is printed. Do not share it with anyone."],
-      ["Start a session", "Press “<span lang='vi'>Bắt đầu</span>” (Start), allow the microphone, then share your entire screen. Do not pick a window or a tab, or skyhand will click in the wrong places. When you want it to act, turn on “<span lang='vi'>Cho phép điều khiển</span>” (Allow control)."],
+      ["Check and run", "Open the exact link that is printed. Do not share it with anyone. The check reports a missing API key until the next step is done."],
+      ["Add an API key", "Create a key in Google AI Studio, open Settings in the skyhand page and paste it there."],
+      ["Start a session", "Press “Start”, allow the microphone, then share your entire screen. Do not pick a window or a tab, or skyhand will click in the wrong places. When you want it to act, turn on “Allow control”."],
       ["Bind an emergency stop", "In COSMIC's keyboard shortcut settings, add a shortcut that runs this command. It works even while you are in another window."],
     ],
     key: "Create a key in Google AI Studio",
@@ -289,7 +353,7 @@ const en: Copy = {
     text: "skyhand is young. This is where it falls short.",
     items: [
       ["Tried on one system only", "skyhand is made for Pop!_OS COSMIC (Wayland) with a single monitor; with more than one, control cannot be turned on. Other systems are untested."],
-      ["Vietnamese interface", "Gemini answers in the language you speak, but the interface and the spoken approval phrase are in Vietnamese only."],
+      ["Two languages only", "The interface and the spoken approval phrase are in English, the default, or Vietnamese. Choose in Settings. If you speak another language, Gemini answers in that one."],
       ["It can aim at the wrong thing", "The AI judges positions from a picture, so it sometimes misses or misunderstands you. At the Ask for everything level you see the marked point before you allow a click."],
       ["Moving targets are hard to click", "If the part of the screen you approved changes, as in a playing video, skyhand does not click and has to ask again."],
       ["On-screen text can mislead it", "A web page or email may contain text that urges the AI to do things you never asked for. skyhand reduces this risk but cannot remove it."],

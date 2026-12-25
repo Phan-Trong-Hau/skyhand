@@ -24,7 +24,7 @@ from skyhand.live import (
 )
 from skyhand.safety import Guard
 from skyhand.tools import SETTLE
-from skyhand.windows import Unknown, Window
+from skyhand.windows import NotSent, Unknown, Window
 
 
 class Sent:
@@ -344,9 +344,10 @@ def test_the_model_does_not_read_the_words_it_must_not_say(language):
             for value in vars(live).values()
             if isinstance(value, dict) and "error" in value and value is not live._DENIED
         ),  # put in other words by _respond
+        *(str(reason()) for reason in NotSent.__subclasses__()),
         live._LEFT,
     ]
-    assert len(texts) > 12
+    assert len(texts) > 17
     assert not [text for text in texts if voice.count_approvals(text)]
 
 
@@ -4273,6 +4274,61 @@ async def test_without_a_key_the_session_ends_and_says_so(rig):
     assert "API key" in b.of("status")[-1]["detail"]
 
 
+async def test_speech_releases_the_action_that_waits(bench, rig):
+    _, session = await user_arrives(bench, rig, click("a"))
+    session.say(heard("tiếp tục đi"))
+    assert "spoken" in (await answer(session)).response["error"] and not rig.log
+    session.say(calls(click("b")))
+    assert (await answer(session, 2)).response == SENT
+
+
+async def test_speech_that_may_be_an_echo_releases_nothing(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"))
+    b.bridge._may_be_echo = lambda: True
+    session.say(heard("tiếp tục đi"))
+    await until(lambda: b.of("transcript"))
+    assert b.holds and rig.windows.taken
+    b.hold.set()
+    assert "the user is using" in (await answer(session)).response["error"]
+
+
+async def test_after_a_pause_the_model_still_hears_that_they_left(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"))
+    b.hold.set()
+    await answer(session)
+    b.guard.pause()
+    b.guard.resume()
+    session.say(calls(click("b")))
+    assert "the user is using" in (await answer(session, 2)).response["error"]
+    user_leaves(rig)
+    await until(lambda: session.texts)
+    await asyncio.sleep(0.3)
+    assert len(session.texts) == 1
+
+
+async def test_actions_refused_for_the_user_count(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"), level="needed")
+    b.hold.set()
+    for n in range(b.guard.max_actions):
+        assert "the user is using" in (await answer(session, n + 1)).response["error"]
+        session.say(calls(click(f"b{n}")))
+    assert "limit" in (await answer(session, b.guard.max_actions + 1)).response["error"]
+
+
+async def test_the_windows_know_when_the_model_acts(bench, rig):
+    _, session = await watching(bench, level="full")
+    seen = []
+    rig.hook = lambda: seen.append(rig.windows.model_acting)
+    session.say(calls(click("a")))
+    assert (await answer(session)).response == SENT
+    assert seen and all(seen) and not rig.windows.model_acting
+    rig.hook = lambda: seen.append(rig.windows.model_presses)
+    seen.clear()
+    session.say(calls(move("b")))
+    assert (await answer(session, 2)).response == SENT
+    assert seen and not any(seen)
+
+
 async def test_the_user_who_comes_at_the_last_moment(bench, rig):
     _, session = await watching(bench, level="full")
 
@@ -4485,6 +4541,35 @@ async def test_a_window_in_sight_asks_without_closing_the_launcher(bench, rig):
     approve(b, "voice")
     assert (await answer(session)).response == SENT
     assert rig.windows.asked == ["open"]
+
+
+async def test_the_approved_window_is_checked_again_right_before_the_keys(bench, rig):
+    rig.windows.under = Window("editor", "Notes")
+    b, session = await asked_for_keys(bench, rig, ("type_text", {"text": "x\n"}))
+
+    async def copy(_):
+        rig.windows.under = Window("terminal", "~")
+
+    rig.desktop.clipboard = copy
+    approve(b)
+    assert "no longer the active one" in (await answer(session)).response["error"]
+    assert not rig.log
+    assert not b.bridge._unsent and b.bridge._is_echo("x")  # not typed, but it can be pasted
+
+
+async def test_keys_that_were_not_sent_are_not_taken_for_typed(bench, rig):
+    b, session = await watching(bench, level="full")
+    rig.windows.has_focus = rig.windows.stuck = True
+    session.say(calls(("a", "type_text", {"text": "xin chào"})))
+    assert "nothing was sent" in (await answer(session)).response["error"]
+    assert not b.bridge._unsent and not b.bridge._is_echo("xin chào")
+
+
+async def test_says_when_the_desktop_does_not_answer(bench, rig):
+    rig.windows.known = False
+    b = bench(FakeSession())
+    await b.start()
+    assert b.of("warning") == [{"type": "warning", "code": "windows"}]
 
 
 async def test_clicking_on_the_request_closes_the_launcher(bench, rig):

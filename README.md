@@ -150,7 +150,7 @@ does nothing** (nobody hears it): use STOP, `Esc` or the shortcut.
 - **Wear headphones** if skyhand hears its own voice.
 - skyhand sends no keys to its own window (which it can recognise on COSMIC): if that window has the focus, it
   switches to the window you used before, types nothing yet, and shows the model a new picture first. If it is not sure where the keys would go, it does not type either.
-- If you open skyhand's window yourself while control is on (on COSMIC), it does not minimise itself: actions wait until you go to another window, send a message
+- If you open skyhand's window yourself while control is on (on COSMIC), it does not minimise itself: actions wait until you go to another window, speak, send a message
   or turn control on again.
 - While the model acts, and for 2 seconds after, the message box is locked, so that text the model types there by mistake is not sent as your words.
 - Text is typed by pasting it from the clipboard: **your clipboard is overwritten** and still holds that text afterwards.

@@ -300,23 +300,23 @@ class PageDesktop:
 
         await self._act(scroll, abort)
 
-    async def type_text(self, text: str, abort=_never) -> None:
+    async def type_text(self, text: str, abort=_never, **more) -> None:
         async def paste(abort):
             await self._has_keyboard(abort)
             self._page.expect("ControlLeft", "KeyV")
-            await self._inner.type_text(text, abort=abort)
+            await self._inner.type_text(text, abort=abort, **more)
             await self._received(abort)
 
         await self._act(paste, abort)
 
-    async def press(self, keys: list[str], abort=_never) -> None:
+    async def press(self, keys: list[str], abort=_never, **more) -> None:
         async def press(abort):
             chord = _chord(keys)
             if chord not in self._chords:
                 self._fail("the model wants keys that may act outside the test page")
             await self._has_keyboard(abort)
             self._page.expect(*(DOM_KEYS[code] for code in chord))
-            await self._inner.press(keys, abort=abort)
+            await self._inner.press(keys, abort=abort, **more)
             await self._received(abort)
 
         await self._act(press, abort)

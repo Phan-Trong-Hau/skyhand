@@ -3,6 +3,7 @@
 import { checkSurface, frameSize, manyMonitors, onMonitorChange, readServed } from "./capture";
 import { createEncoder, type EncodedFrame, type FrameEncoder } from "./jpeg";
 import { readKeyState } from "./key";
+import { loadLanguage, text } from "./language";
 import { type Level, readLevel, writeLevel } from "./level";
 import { floatTo16k, rms } from "./pcm";
 import { PcmPlayer } from "./playback";
@@ -37,19 +38,6 @@ const SILENT_CHUNKS = 25; // 1 s
 // The server asks about its newest frame, which is at most a few behind ours.
 const KEPT_FRAMES = 8;
 const FRAME_FAILURE_MS = 2000; // of nothing but failures before saying so
-
-// The app has no link to open, only its window; from source there is only the link.
-const REOPEN = "Hãy đóng rồi mở lại cửa sổ ứng dụng, hoặc mở đúng link skyhand in ra.";
-export const NO_TOKEN = `Thiếu mã truy cập. ${REOPEN}`;
-const PICK_MONITOR = "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.";
-const NO_FRAMES = "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.";
-const SPEAKER_REFUSED = "Chưa đổi được loa: skyhand đang thao tác. Đợi vài giây rồi bấm lại.";
-const MIC_REFUSED = "Chưa đổi được micro: skyhand đang thao tác. Đợi vài giây rồi bấm lại.";
-const MANY_MONITORS =
-  "Không bật điều khiển: máy có nhiều màn hình, nên có thể bấm nhầm sang màn hình khác. Hãy tắt bớt, chỉ để một màn hình.";
-const NO_SESSION = "Chưa gửi: chưa có phiên nào đang chạy.";
-const CHECK_MONITOR =
-  "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.";
 
 /**
  * In the app the server captures the screen, if the desktop lets it. Otherwise the page
@@ -172,7 +160,7 @@ export class SkyhandClient {
     const running = () => ["starting", "live"].includes(this.snapshot.state.phase);
     if (running()) return;
     const token = takeToken();
-    if (!token) return this.apply({ type: "failed", warning: NO_TOKEN });
+    if (!token) return this.apply({ type: "failed", warning: text().session.noToken });
     if (this.snapshot.state.hasKey === false) {
       await this.loadKey(); // it may have been added since
       if (running()) return;
@@ -237,13 +225,13 @@ export class SkyhandClient {
   private turnOn(message: ClientMessage): void {
     if (!this.run?.accepted || this.snapshot.state.armed) return;
     const refused = manyMonitors() || this.run.many;
-    this.apply({ type: "arm_checked", problem: refused ? MANY_MONITORS : null });
+    this.apply({ type: "arm_checked", problem: refused ? text().session.manyMonitors : null });
     if (!refused) this.run.send(message);
   }
 
   private monitorsChanged(): void {
     if (!manyMonitors() && !this.run?.many) return;
-    if (this.snapshot.state.armed) this.apply({ type: "arm_checked", problem: MANY_MONITORS });
+    if (this.snapshot.state.armed) this.apply({ type: "arm_checked", problem: text().session.manyMonitors });
     this.stop("monitor"); // in any case: an arm may be on its way
   }
 
@@ -268,13 +256,13 @@ export class SkyhandClient {
 
   /** False if it was not sent. Whether the server took it shows in the state. */
   sendText = (draft: string): boolean => {
-    const text = messageText(draft);
-    if (text === null || this.snapshot.state.typed?.state === "sending") return false;
-    if (!this.run?.accepted || !this.run.send({ type: "text", text })) {
-      this.apply({ type: "not_sent", reason: NO_SESSION });
+    const message = messageText(draft);
+    if (message === null || this.snapshot.state.typed?.state === "sending") return false;
+    if (!this.run?.accepted || !this.run.send({ type: "text", text: message })) {
+      this.apply({ type: "not_sent", reason: text().session.noSession });
       return false;
     }
-    this.apply({ type: "sending", text });
+    this.apply({ type: "sending", text: message });
     return true;
   };
 
@@ -285,7 +273,7 @@ export class SkyhandClient {
 
   private changeMic(run: Run, on: boolean, allowed: boolean): void {
     if (!allowed) {
-      this.apply({ type: "mic", on: this.snapshot.state.mic, problem: MIC_REFUSED });
+      this.apply({ type: "mic", on: this.snapshot.state.mic, problem: text().session.micRefused });
     } else if (on) {
       if (!run.mic && !run.asking) void this.openMic(run);
     } else {
@@ -302,7 +290,7 @@ export class SkyhandClient {
 
   private changeSpeaker(on: boolean, allowed: boolean): void {
     if (!allowed) {
-      this.apply({ type: "speaker", on: this.snapshot.state.speaker, problem: SPEAKER_REFUSED });
+      this.apply({ type: "speaker", on: this.snapshot.state.speaker, problem: text().session.speakerRefused });
       return;
     }
     this.run?.player?.mute(!on);
@@ -332,7 +320,7 @@ export class SkyhandClient {
     const served = this.inApp() ? await this.loadServed() : false;
     if (run.dead) return;
     // Not by the page instead: that would ask, where the user was told that nothing does.
-    if (served === null) return this.fail(run, `Không kết nối được. ${REOPEN}`);
+    if (served === null) return this.fail(run, text().session.unreachable);
     run.served = served;
     if (served) this.unshare();
     // Before the microphone: the screen picker needs the gesture too.
@@ -377,7 +365,9 @@ export class SkyhandClient {
     });
 
     run.stops = (await begun)?.stops ?? null;
-    await this.loadLevel(); // another page may have changed it
+    // Another page may have changed them; from here on the server keeps its language, in
+    // which it also hears the approval.
+    await Promise.all([this.loadLevel(), loadLanguage()]);
     if (run.dead) return;
     this.snapshot = { ...this.snapshot, screen: shared?.stream ?? null };
     this.notify();
@@ -398,10 +388,10 @@ export class SkyhandClient {
     const verdict = checkSurface(track.getSettings());
     if (verdict === "rejected") {
       stopTracks(stream);
-      this.fail(run, PICK_MONITOR);
+      this.fail(run, text().session.pickMonitor);
       return null;
     }
-    if (verdict === "unknown") this.apply({ type: "warning", warning: CHECK_MONITOR });
+    if (verdict === "unknown") this.apply({ type: "warning", warning: text().session.checkMonitor });
     const video = document.createElement("video");
     video.muted = true;
     video.srcObject = stream;
@@ -409,7 +399,7 @@ export class SkyhandClient {
     const shared = (this.shared = { stream, track, video });
     track.addEventListener("ended", () => {
       if (this.shared !== shared) return;
-      if (this.run) this.finish(this.run, "Đã ngừng chia sẻ màn hình.");
+      if (this.run) this.finish(this.run, text().session.sharingEnded);
       this.unshare();
     });
     this.apply({ type: "sharing", on: true });
@@ -435,7 +425,7 @@ export class SkyhandClient {
       if (run.asking !== asking) return stopTracks(mic); // no longer wanted
       run.mic = mic;
       mic.getAudioTracks()[0]!.addEventListener("ended", () => {
-        if (run.mic === mic) this.finish(run, "Micro đã ngắt.");
+        if (run.mic === mic) this.finish(run, text().session.micEnded);
       });
       this.listen(run);
       this.apply({ type: "mic", on: true });
@@ -488,8 +478,8 @@ export class SkyhandClient {
     const now = performance.now();
     run.failingSince = ok ? null : (run.failingSince ?? now);
     if (run.failingSince !== null && now - run.failingSince >= FRAME_FAILURE_MS) {
-      this.apply({ type: "warning", warning: NO_FRAMES });
-    } else if (ok && this.snapshot.state.warning === NO_FRAMES) {
+      this.apply({ type: "warning", warning: text().session.noFrames });
+    } else if (ok && this.snapshot.state.warning === text().session.noFrames) {
       this.apply({ type: "warning", warning: null });
     }
   }
@@ -514,11 +504,11 @@ export class SkyhandClient {
         const timer = setTimeout(() => this.connect(run, token, attempt + 1), delay);
         run.defer(() => clearTimeout(timer));
       } else if (code === TRY_LATER) {
-        this.finish(run, "skyhand đang bận với một cửa sổ khác.");
+        this.finish(run, text().session.busy);
       } else if (run.accepted) {
-        this.finish(run, "Mất kết nối với skyhand.");
+        this.finish(run, text().session.lost);
       } else {
-        this.finish(run, `Không kết nối được. ${REOPEN}`);
+        this.finish(run, text().session.unreachable);
       }
     };
   }
@@ -551,8 +541,8 @@ export class SkyhandClient {
   private screenSeen(run: Run, event: Extract<ServerEvent, { type: "screen" }>): void {
     run.many = event.many;
     this.apply(event);
-    if (!event.watching) this.apply({ type: "warning", warning: NO_FRAMES });
-    else if (this.snapshot.state.warning === NO_FRAMES) this.apply({ type: "warning", warning: null });
+    if (!event.watching) this.apply({ type: "warning", warning: text().session.noFrames });
+    else if (this.snapshot.state.warning === text().session.noFrames) this.apply({ type: "warning", warning: null });
     this.monitorsChanged();
   }
 
@@ -597,19 +587,15 @@ function decodeJpeg(text: string): Blob | null {
 
 function describe(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
-  if (name === "NotAllowedError") return "Bạn chưa cho phép chia sẻ màn hình.";
-  return `Không bắt đầu được (${name || "lỗi không rõ"}).`;
+  if (name === "NotAllowedError") return text().session.screenDenied;
+  return text().session.notStarted(name);
 }
 
 function describeMic(error: unknown): string {
   const name = error instanceof Error ? error.name : "";
-  const problem =
-    name === "NotAllowedError"
-      ? "Bạn chưa cho phép dùng micro."
-      : name === "NotFoundError"
-        ? "Không tìm thấy micro."
-        : "Không mở được micro.";
-  return `${problem} Bạn vẫn có thể gõ tin nhắn.`;
+  const { micDenied, micMissing, micFailed } = text().session;
+  if (name === "NotAllowedError") return micDenied;
+  return name === "NotFoundError" ? micMissing : micFailed;
 }
 
 function stopTracks(stream: MediaStream): void {

@@ -216,6 +216,85 @@ async def test_the_user_who_goes_to_skyhand_is_not_disturbed(desk, windows):
     await windows.leave()
 
 
+async def in_front_of_the_page(desk, windows):
+    """A terminal over a browser that shows the page."""
+    desk.browser.title = "skyhand - Brave"
+    desk.windows.remove(desk.mine)
+    desk.terminal.states = {ACTIVE}
+    await windows.open()
+    await windows.active()
+
+
+def just_acted(windows, presses=True):
+    windows.acting(True, presses)
+    windows.acting(False)
+
+
+@pytest.mark.parametrize("how", ["closed", "minimised", "told late"])
+async def test_skyhand_left_in_front_by_an_action_is_not_the_user(desk, windows, how):
+    await in_front_of_the_page(desk, windows)
+    just_acted(windows)
+    if how == "closed":
+        desk.shut(desk.terminal)
+    elif how == "minimised":
+        desk.terminal.states = {MINIMISED}
+        desk._tell_states(desk.terminal)
+    desk.focus(desk.browser)
+    if how == "told late":
+        assert await windows.user_is_there()
+        desk.shut(desk.terminal)
+    assert not await windows.user_is_there()
+
+
+async def test_the_model_going_to_the_tab_of_the_page_is_not_the_user(desk, windows):
+    desk.mine.states, desk.browser.states = {MINIMISED}, {ACTIVE}
+    await windows.open()
+    just_acted(windows)
+    desk.rename(desk.browser, "skyhand - Brave")
+    assert not await windows.user_is_there()
+
+
+async def test_the_user_who_opens_skyhand_right_after_an_action_is_there(desk, windows):
+    await in_front_of_the_page(desk, windows)
+    just_acted(windows)
+    desk.focus(desk.browser)  # the terminal is still open: nothing put skyhand in front
+    assert await windows.user_is_there()
+    with pytest.raises(UserIsThere):
+        await windows.step_aside()
+
+
+async def test_a_press_explains_one_focus_and_only_while_it_lasts(desk, windows):
+    await in_front_of_the_page(desk, windows)
+    windows.acting(True, presses=True)
+    desk.focus(desk.browser)  # its click on the dock
+    assert not await windows.user_is_there()
+    desk.focus(desk.terminal)
+    assert not await windows.user_is_there()
+    desk.focus(desk.browser)
+    assert await windows.user_is_there()
+
+
+async def test_actions_in_a_row_leave_no_time_in_which_the_user_is_missed(desk, windows):
+    await in_front_of_the_page(desk, windows)
+    for _ in range(3):
+        just_acted(windows)
+        windows.acting(True, presses=False)  # moving, scrolling or typing chooses no window
+        desk.focus(desk.browser)
+        assert await windows.user_is_there()
+        windows.acting(False)
+        desk.focus(desk.terminal)
+        assert not await windows.user_is_there()
+
+
+async def test_a_window_closed_long_after_an_action_proves_nothing(desk, windows, monkeypatch):
+    monkeypatch.setattr("skyhand.windows._AFTERMATH", 0)
+    await in_front_of_the_page(desk, windows)
+    just_acted(windows)
+    desk.shut(desk.terminal)
+    desk.focus(desk.browser)
+    assert await windows.user_is_there()
+
+
 async def test_notes_when_skyhand_stops_being_active(desk, windows):
     await windows.open()
     assert windows.left_at == float("-inf")
@@ -298,7 +377,8 @@ async def test_a_socket_that_is_missing_or_refuses_lets_no_keys_through(tmp_path
         unheard.bind(str(refusing))
     for path in (tmp_path / "none", refusing):
         windows = Windows(path)
-        await windows.open()
+        assert not await windows.open()
+        assert "does not answer" in caplog.text
         with pytest.raises(Unknown):
             await windows.leave()
     assert "keys are not checked" not in caplog.text

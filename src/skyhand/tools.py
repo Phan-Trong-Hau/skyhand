@@ -1,10 +1,10 @@
 """The tools offered to the model, and the gate every call goes through."""
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
 from .input import Aborted, Desktop, key_code
 from .safety import Guard
-from .windows import Moved, UserIsThere
+from .windows import NotSent
 
 _MAX_TEXT = 2000
 _MAX_KEYS = 4
@@ -18,8 +18,6 @@ SETTLE = {
     "drag": 0.6,
     "press_keys": 0.6,
 }
-
-MOVED = {"error": str(Moved())}
 
 _COORD = {"type": "integer", "minimum": 0, "maximum": 1000}
 _COORDS_NOTE = "Coordinates are 0-1000 across the screen, origin at the top left."
@@ -173,11 +171,13 @@ async def dispatch(
     guard: Guard,
     acted: Callable[[], None] = lambda: None,
     starting: Callable[[], None] = lambda: None,
+    check: Callable[[], Awaitable[None]] | None = None,
 ) -> dict:
     """Run one model tool call and return the response to send back.
 
     `starting` is called once the call has passed every check, before any input,
-    and `acted` once the whole input has been sent, before the settle.
+    and `acted` once the whole input has been sent, before the settle. `check` is for the
+    tools that send keys, see Desktop. Raises NotSent if keys could not go where they should.
     """
     if not isinstance(name, str) or name not in _TOOLS:
         return {"error": f"unknown tool: {name!r}"}
@@ -199,6 +199,8 @@ async def dispatch(
         def abort() -> bool:
             return guard.generation != generation or not guard.armed
 
+        if check:
+            kwargs["check"] = check
         starting()
         await getattr(desktop, method)(**kwargs, abort=abort)
         acted()
@@ -207,10 +209,8 @@ async def dispatch(
             raise Aborted
     except Aborted:
         return {"error": "stopped"}
-    except Moved:
-        return MOVED
-    except UserIsThere:
-        raise  # the caller also has to tell the model when they have left
+    except NotSent:
+        raise
     except Exception as exc:  # noqa: BLE001 - every failure goes back to the model
         return {"error": str(exc) or type(exc).__name__}
     return {"ok": True}

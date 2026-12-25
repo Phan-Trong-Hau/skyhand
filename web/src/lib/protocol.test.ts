@@ -36,6 +36,7 @@ describe("parseEvent", () => {
     { type: "level", level: "full" },
     { type: "confirm_done", id: "c" },
     { type: "warning", code: "history" },
+    { type: "warning", code: "windows" },
   ];
   it.each(valid)("accepts $type", (event) => {
     expect(parseEvent(JSON.stringify(event))).toEqual(event);

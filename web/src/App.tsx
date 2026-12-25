@@ -18,6 +18,7 @@ import { Transcript } from "./components/Transcript";
 import { Segmented } from "./components/ui/segmented";
 import { useDraft } from "./lib/draft";
 import { useMediaQuery } from "./lib/hooks";
+import { useLanguage, useText } from "./lib/language";
 import type { Phase } from "./lib/store";
 import { type Session, useSkyhand } from "./lib/useSkyhand";
 
@@ -38,6 +39,9 @@ function Page({ restart }: { restart: () => void }) {
 
 export function Window({ session }: { session: Session }) {
   const { state, screen, stop, confirm, setLevel, pause, resume, loadKey } = session;
+  const t = useText();
+  const language = useLanguage();
+  useEffect(() => void (document.documentElement.lang = language), [language]);
   const wide = useMediaQuery("(min-width: 1000px)");
   const draft = useDraft(state); // here, to outlive a change of layout
   const [browsing, setBrowsing] = useState(false);
@@ -136,13 +140,13 @@ export function Window({ session }: { session: Session }) {
               )}
             >
               {started && wide && (
-                <Panel title="Hoạt động" from={-24} className="ml-3">
+                <Panel title={t.activity} from={-24} className="ml-3">
                   {feed}
                 </Panel>
               )}
               <Stage session={session} compact={!wide} />
               {started && wide && (
-                <Panel title="Hội thoại" from={24} className="mr-3">
+                <Panel title={t.conversation} from={24} className="mr-3">
                   {transcript}
                   {composer}
                 </Panel>
@@ -150,10 +154,10 @@ export function Window({ session }: { session: Session }) {
               {started && !wide && (
                 <section className="glass mx-3 mb-[92px] flex min-h-[340px] short:min-h-[260px] flex-1 flex-col overflow-hidden rounded-[20px]">
                   <Segmented
-                    label="Bảng"
+                    label={t.panels}
                     tabs={[
-                      { name: "Hội thoại", content: transcript },
-                      { name: "Hoạt động", content: feed },
+                      { id: "transcript", name: t.conversation, content: transcript },
+                      { id: "feed", name: t.activity, content: feed },
                     ]}
                   />
                   {composer}

@@ -30,10 +30,13 @@ _ACTIVATE, _MINIMIZE, _RESTORE = 2, 5, 6
 _ANSWER = 1.0  # seconds that the compositor has for one question
 _WRITE = 0.02  # and for taking it in: the event loop waits for that
 _LOOK = 0.02
+_AFTERMATH = 1.0  # seconds after an action in which it may still close the window in front
 
 
 class NotSent(Exception):
-    """Keys must not be sent now. Its text is for the model."""
+    """Keys must not be sent now, and none were. Its text is for the model."""
+
+    copied = False  # whether text has reached the clipboard all the same
 
 
 class Unknown(NotSent):
@@ -63,6 +66,17 @@ class UserIsThere(NotSent):
         super().__init__(
             "not done: the user is using skyhand's own window. Do not try again until they say or "
             "write something, or a [skyhand] note tells you that they have left it"
+        )
+
+
+class Elsewhere(NotSent):
+    """The user was asked about another window than the one that is active now."""
+
+    def __init__(self):
+        super().__init__(
+            "nothing was sent: the window that the user was asked about is no longer the "
+            "active one, or it was a menu or launcher, which closes when the user is asked. Look "
+            "at the screen, and click what you need there if keys cannot reach it"
         )
 
 
@@ -272,15 +286,23 @@ class Windows:
         self._focused = False
         self._looked = False  # once: until then, windows are still being introduced
         self._raising = False  # by show(), so that is not the user
+        self._acting_until = float("-inf")  # the model
+        self._pressing = False  # by an action that can choose a window, and has not yet
+        self._front: tuple[_Toplevels, _Toplevel] | None = None  # the last one active
+        self._excused_until = float("-inf")  # for news of why skyhand has become active
         self._taken = False  # the user has gone to it, and has not handed over again
 
-    async def open(self) -> None:
-        """At the start of each session."""
+    async def open(self) -> bool:
+        """At the start of each session. False if keys will be refused, as nothing is known."""
         self._listener.look_again()
-        with suppress(Unknown):
+        try:
             await self._look()
+        except Unknown:
+            log.warning("the desktop does not answer (is this a Wayland session?): no keys")
+            return False
         if self._listener.absent:
             log.warning("this desktop does not tell which window is active: keys are not checked")
+        return True
 
     def close(self) -> None:
         self._listener.close()
@@ -306,6 +328,11 @@ class Windows:
         with suppress(Unknown):
             await self._look()
         return self._taken
+
+    def acting(self, on: bool, presses: bool = False) -> None:
+        """An action of the model's begins or ends; `presses` if it can choose a window."""
+        self._acting_until = float("inf") if on else time.monotonic() + _AFTERMATH
+        self._pressing = on and presses
 
     def hand_over(self) -> None:
         """The user wants the model to go on, though they are still in skyhand's window."""
@@ -362,14 +389,34 @@ class Windows:
         wire = self._listener.wire
         if not (wire and wire.described):
             return
+        active = next((w for w in reversed(wire.windows) if w.is_active), None)
         before, self._focused = self._focused, _focused(wire.windows)
+        now = time.monotonic()
         if not self._focused:
             self._taken = False
             if before:
-                self.left_at = time.monotonic()
+                self.left_at = now
         elif not before:
             self.times_focused += 1
-            self._taken = self._looked and not self._raising
+            self._excused_until = min(self._acting_until, now + _AFTERMATH)
+            by_model = self._raising or self._pressing or self._front_gave_way(wire, active)
+            self._pressing = False  # one press explains one change
+            self._taken = self._looked and not by_model
+        elif self._taken and self._front_gave_way(wire, active):  # told only now
+            self._taken = False
+        if active and not self._focused:
+            self._front = wire, active
+
+    def _front_gave_way(self, wire: _Toplevels, active: _Toplevel) -> bool:
+        """Whether an action has just closed or minimised the window in front of skyhand's,
+        or has turned it into ours by going to another tab. The time alone proves nothing: the
+        user may come right after an action.
+        """
+        if time.monotonic() >= self._excused_until or not self._front:
+            return False
+        its_wire, front = self._front
+        gone = front not in wire.windows or front.is_minimized or front is active
+        return its_wire is wire and gone
 
     async def _look(self) -> list[_Toplevel]:
         """The windows as they are now; none on a desktop that has never told.

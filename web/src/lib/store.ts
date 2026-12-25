@@ -1,3 +1,4 @@
+import { text } from "./language";
 import type { Level } from "./level";
 import type { ConnectionStatus, ServerEvent, ToolResult, Who } from "./protocol";
 
@@ -78,6 +79,8 @@ export interface AppState {
   levelProblem: Notice | null;
   /** The server could not go on saving the session. */
   unsaved: boolean;
+  /** The desktop does not say which window is active, so no keys are sent. */
+  keysRefused: boolean;
   /** The STOP button that should be on the screen itself could not be shown. */
   stopMissing: boolean;
   /** Whether the server has an API key; null until it has said. */
@@ -117,11 +120,6 @@ export type LocalEvent =
   | { type: "sending"; text: string }
   | { type: "not_sent"; reason: string };
 
-const REFUSED = {
-  busy: "Chưa gửi: skyhand đang thao tác hoặc đang kết nối lại. Đợi vài giây rồi gửi lại.",
-  echo: "Chưa gửi: tin này trùng với chữ skyhand vừa gõ. Hãy nói câu đó hoặc viết khác đi.",
-};
-
 const MAX_LINES = 200;
 const MAX_ACTIONS = 50;
 
@@ -149,6 +147,7 @@ export const initialState: AppState = {
   speakerProblem: null,
   levelProblem: null,
   unsaved: false,
+  keysRefused: false,
   stopMissing: false,
   hasKey: null,
   keyWanted: 0,
@@ -164,7 +163,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
     case "failed":
       return { ...initialState, warning: ev.warning, failures: state.failures + 1, ...kept };
     case "warning":
-      return "code" in ev ? { ...state, unsaved: true } : { ...state, warning: ev.warning };
+      if (!("code" in ev)) return { ...state, warning: ev.warning };
+      return ev.code === "history" ? { ...state, unsaved: true } : { ...state, keysRefused: true };
     case "not_sent":
       return { ...state, refusal: { text: ev.reason } };
     case "mic":
@@ -194,13 +194,14 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return {
         ...state,
         typed: settle(typed, "refused"),
-        refusal: { text: REFUSED[ev.reason] },
+        refusal: { text: text().session[ev.reason === "busy" ? "textBusy" : "textEcho"] },
       };
     case "ended":
       return {
         ...state,
         phase: "ended",
         detail: ev.detail,
+        stopMissing: false,
         armed: false,
         acting: false,
         watching: false,

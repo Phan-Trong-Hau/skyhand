@@ -137,7 +137,14 @@ describe("session", () => {
 
   it("notes that the history is no longer saved, beside any other warning", () => {
     const state = run([{ type: "warning", warning: "cũ" }, { type: "warning", code: "history" }]);
-    expect(state).toMatchObject({ warning: "cũ", unsaved: true });
+    expect(state).toMatchObject({ warning: "cũ", unsaved: true, keysRefused: false });
+    expect(run([{ type: "warning", code: "windows" }])).toMatchObject({ unsaved: false, keysRefused: true });
+  });
+
+  it("forgets the missing STOP button with the session", () => {
+    const events: ServerEvent[] = [{ type: "stop_button", shown: false }];
+    expect(run(events).stopMissing).toBe(true);
+    expect(run([...events, { type: "ended", detail: "" }]).stopMissing).toBe(false);
   });
 
   it("keeps the speaker setting, but not the microphone's", () => {
@@ -169,10 +176,10 @@ describe("typed messages", () => {
   it("says why it was refused, until the next one", () => {
     const busy = run([send("a"), refused("busy")]);
     expect(busy.typed).toEqual({ text: "a", state: "refused" });
-    expect(busy.refusal?.text).toMatch(/Chưa gửi/);
+    expect(busy.refusal?.text).toMatch(/Not sent/);
     expect(busy.lines).toHaveLength(0);
     const echo = run([send("a"), refused("echo")]);
-    expect(echo.refusal?.text).toMatch(/Chưa gửi/);
+    expect(echo.refusal?.text).toMatch(/Not sent/);
     expect(echo.refusal?.text).not.toBe(busy.refusal?.text);
     expect(run([send("b")], busy).refusal).toBeNull();
   });
@@ -180,7 +187,7 @@ describe("typed messages", () => {
   it("keeps an unread refusal and a microphone problem apart", () => {
     const problem: LocalEvent = { type: "mic", on: false, problem: "Không tìm thấy micro." };
     const both = run([send("a"), refused("busy"), problem]);
-    expect(both.refusal?.text).toMatch(/Chưa gửi/);
+    expect(both.refusal?.text).toMatch(/Not sent/);
     expect(both.micProblem?.text).toMatch(/micro/);
     const on = run([{ type: "mic", on: true }], both);
     expect(on.micProblem).toBeNull();

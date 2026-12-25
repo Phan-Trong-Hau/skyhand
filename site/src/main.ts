@@ -1,13 +1,12 @@
-/** The moving art and the copy buttons. The page reads the same without any of this. */
+/**
+ * What works at once: the orb, the copy buttons, and fetching the rest when the page has been
+ * painted. The page reads the same without any of this.
+ */
 import { type OrbMode, OrbPainter } from "../../web/src/lib/orb";
-import { at, REACHING, REACHING_TALL } from "./hand";
 
 const MOVE_MS = 4500; // then the art rests, so nothing on the page moves for ever
-const MAX_PIXELS = 1000; // the orb is soft, and the hero's is over 1500 px wide
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-const darkScheme = matchMedia("(prefers-color-scheme: dark)");
-const smooth = (t: number) => t * t * (3 - 2 * t);
 
 /** Calls `resize` when the canvas has a new size, and `seen` when it scrolls in or out. */
 function watch(canvas: HTMLCanvasElement, resize: () => void, seen: (visible: boolean) => void) {
@@ -51,7 +50,7 @@ function orb(canvas: HTMLCanvasElement): (mode: OrbMode) => void {
     canvas,
     () => {
       size = canvas.clientWidth;
-      const scale = Math.min(devicePixelRatio || 1, 2, MAX_PIXELS / size);
+      const scale = Math.min(devicePixelRatio || 1, 2);
       canvas.width = canvas.height = Math.round(size * scale);
       ctx.setTransform(scale, 0, 0, scale, 0, 0);
       painter.draw(ctx, size); // resizing cleared it
@@ -64,130 +63,6 @@ function orb(canvas: HTMLCanvasElement): (mode: OrbMode) => void {
   };
 }
 
-/** The hero's hand of light. It draws itself once, then gives way to the pointer. */
-function hand(canvas: HTMLCanvasElement) {
-  const ctx = canvas.getContext("2d");
-  if (!ctx) return;
-  const LINES = 11;
-  const STEPS = 44;
-  const REACH = 150;
-  let width = 0;
-  let height = 0;
-  let request = 0;
-  let last = 0;
-  let age = 0; // ms it has been drawn for
-  let push = 0;
-  let pushing = 0; // what `push` moves towards
-  let mouse = { x: 0, y: 0 };
-  let phase = 0;
-
-  const draw = () => {
-    const dark = darkScheme.matches;
-    const shape = width < 640 ? REACHING_TALL : REACHING;
-    const drawn = reduced.matches ? 1 : smooth(Math.min(1, age / 2600));
-    ctx.clearRect(0, 0, width, height);
-    // Paper over the orb, ink for the index finger; past its edge, what shows on the sky.
-    const light = ctx.createLinearGradient(0, 0, width, 0);
-    const [paper, sumi] = ["243,237,226", "23,21,19"]; // as in docs/design/tokens.css
-    const beyond = dark ? paper : sumi;
-    light.addColorStop(0, `rgba(${paper},0)`);
-    light.addColorStop(0.24, `rgba(${paper},.5)`);
-    light.addColorStop(0.66, `rgba(${paper},.62)`);
-    light.addColorStop(0.8, `rgba(${beyond},.45)`);
-    light.addColorStop(1, `rgba(${beyond},.25)`);
-    const index = ctx.createLinearGradient(0, 0, width, 0);
-    index.addColorStop(0, `rgba(${sumi},0)`);
-    index.addColorStop(0.3, `rgba(${sumi},.8)`);
-    index.addColorStop(0.66, `rgba(${sumi},.8)`);
-    index.addColorStop(0.8, `rgba(${beyond},.9)`);
-    index.addColorStop(1, `rgba(${beyond},.95)`);
-    ctx.lineWidth = 1.1;
-
-    const place = (finger: number, side: number, t: number): [number, number] => {
-      const [u, v] = at(shape, finger, side, t, phase);
-      const x = u * width;
-      const y = v * height;
-      const dx = x - mouse.x;
-      const dy = y - mouse.y;
-      const near = push * Math.exp(-(dx * dx + dy * dy) / (REACH * REACH));
-      return [x + near * dx * 0.35, y + near * (dy * 0.35 + side * 26)];
-    };
-    for (const finger of shape.fingers.keys()) {
-      ctx.strokeStyle = finger === 1 ? index : light;
-      for (let line = 0; line < LINES; line++) {
-        const side = (line / (LINES - 1)) * 2 - 1;
-        ctx.beginPath();
-        for (let i = 0; i <= STEPS; i++) ctx.lineTo(...place(finger, side, (i / STEPS) * drawn));
-        ctx.stroke();
-      }
-    }
-    // The index finger ends in a pointer.
-    const [x, y] = place(1, 0, drawn);
-    ctx.save();
-    ctx.translate(x - 4, y - 6);
-    ctx.scale(1.5, 1.5);
-    ctx.beginPath();
-    for (const [px, py] of [[0, 0], [5.6, 16.4], [8.6, 9.8], [15.2, 6.8]] as const) ctx.lineTo(px, py);
-    ctx.closePath();
-    ctx.lineJoin = "round";
-    ctx.lineWidth = 3.2;
-    ctx.strokeStyle = `rgb(${paper})`;
-    ctx.stroke();
-    ctx.fillStyle = `rgb(${sumi})`;
-    ctx.fill();
-    ctx.restore();
-  };
-
-  const tick = (now: number) => {
-    const step = Math.min(Math.max(0, now - last), 50);
-    last = now;
-    age += step;
-    push += (pushing - push) * (1 - Math.exp(-step / 160));
-    pushing *= Math.exp(-step / 700);
-    const wind = Math.max(0, 1 - age / MOVE_MS) + push;
-    phase += (step / 1000) * 0.5 * Math.min(1, wind);
-    draw();
-    if (age < MOVE_MS || pushing > 0.01 || push > 0.004) request = requestAnimationFrame(tick);
-    else request = 0;
-  };
-  const run = () => {
-    if (request || reduced.matches) return;
-    last = performance.now();
-    request = requestAnimationFrame(tick);
-  };
-  const rest = () => {
-    cancelAnimationFrame(request);
-    request = 0;
-  };
-
-  watch(
-    canvas,
-    () => {
-      width = canvas.clientWidth;
-      height = canvas.clientHeight;
-      const scale = Math.min(devicePixelRatio || 1, 2);
-      canvas.width = Math.round(width * scale);
-      canvas.height = Math.round(height * scale);
-      ctx.setTransform(scale, 0, 0, scale, 0, 0);
-      draw();
-    },
-    (visible) => (visible ? run() : rest()),
-  );
-  darkScheme.addEventListener("change", draw);
-  reduced.addEventListener("change", () => {
-    rest();
-    draw();
-  });
-  canvas.parentElement?.addEventListener("pointermove", ({ clientX, clientY, pointerType }) => {
-    if (pointerType !== "mouse" || reduced.matches) return;
-    const box = canvas.getBoundingClientRect();
-    mouse = { x: clientX - box.left, y: clientY - box.top };
-    pushing = 1;
-    run();
-  });
-}
-
-for (const canvas of document.querySelectorAll<HTMLCanvasElement>("canvas[data-hand]")) hand(canvas);
 const setters = new Map(
   [...document.querySelectorAll<HTMLCanvasElement>("canvas[data-orb]")].map((c) => [c.id, orb(c)]),
 );
@@ -220,3 +95,33 @@ for (const button of document.querySelectorAll<HTMLButtonElement>(".code button"
     }, 2000);
   });
 }
+
+/** After the first paint, and when the browser has a moment. */
+const later = (act: () => void) => {
+  const idle = window.requestIdleCallback ?? ((done: () => void) => setTimeout(done, 60));
+  requestAnimationFrame(() => requestAnimationFrame(() => idle(act, { timeout: 600 })));
+};
+
+const still = document.querySelector<HTMLElement>(".hero")!;
+if (!reduced.matches && "WebGLRenderingContext" in window) {
+  still.classList.add("waiting"); // the ring is about to draw itself, so do not show it whole
+  later(() => {
+    import("./motion").then(({ move }) => move()).catch(() => still.classList.remove("waiting"));
+  });
+}
+
+// Pictures wait for the reader to come near, but not for ever: the page may be printed, or saved whole.
+addEventListener("load", () => later(() => {
+  for (const image of document.querySelectorAll<HTMLImageElement>("img[loading=lazy]")) image.loading = "eager";
+}));
+
+const demo = document.querySelector<HTMLElement>(".sim")!;
+demo.hidden = false; // out of sight until it runs, but its place is kept
+new IntersectionObserver(
+  (entries, observer) => {
+    if (!entries.at(-1)!.isIntersecting) return;
+    observer.disconnect();
+    later(() => void import("./demo").then(({ open }) => open(demo)).catch(() => {})); // the picture stays
+  },
+  { rootMargin: "900px" },
+).observe(demo.parentElement!);

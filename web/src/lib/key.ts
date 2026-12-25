@@ -1,5 +1,6 @@
 /** The Gemini API key, kept by the server; see /api/key in src/skyhand/server.py. */
 
+import { text } from "./language";
 import { takeToken } from "./token";
 
 export interface KeyState {
@@ -8,11 +9,6 @@ export interface KeyState {
   /** There is a session, or was a moment ago: what is typed may be the model's. */
   locked: boolean;
 }
-
-const INVALID = "Khoá API không hợp lệ. Hãy dán đúng khoá, không có khoảng trắng hay xuống dòng.";
-const LOCKED = "Chưa lưu: đang có phiên, hoặc phiên vừa kết thúc. Đợi vài giây rồi dán lại.";
-const UNSAVED = "Chưa lưu được khoá: không ghi được file trong ~/.config/skyhand.";
-const FAILED = "Chưa lưu được khoá: không kết nối được với skyhand.";
 
 async function request(init: RequestInit): Promise<{ status: number; body: Record<string, unknown> }> {
   const response = await fetch("/api/key", {
@@ -38,8 +34,9 @@ export async function writeKey(key: string): Promise<string | null> {
   try {
     const { status, body } = await request({ method: "PUT", body: JSON.stringify({ key }) });
     if (body.set === true) return null;
-    return new Map([[400, INVALID], [409, LOCKED], [503, UNSAVED]]).get(status) ?? FAILED;
+    const { invalid, refused, unsaved, failed } = text().key;
+    return new Map([[400, invalid], [409, refused], [503, unsaved]]).get(status) ?? failed;
   } catch {
-    return FAILED;
+    return text().key.failed;
   }
 }

@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EncodedFrame, FrameEncoder } from "./jpeg";
+import { language, setLanguage } from "./language";
 import { SkyhandClient } from "./session";
 import { FakeAudioContext } from "./testing";
 import { takeToken } from "./token";
@@ -101,6 +102,7 @@ let encoder: {
 };
 let level: { status: number; body: object };
 let hasKey: boolean; // at the server
+let spoken: () => Promise<string>; // the language at the server
 let asked: { method: string; body?: string; token: string }[];
 let inApp: boolean;
 let served: boolean | null; // whether the server captures the screen; null: no answer
@@ -116,6 +118,8 @@ beforeEach(() => {
   inApp = false;
   served = false;
   hasKey = true;
+  setLanguage("en");
+  spoken = async () => "en";
   level = { status: 200, body: { level: "needed", stops: 4 } };
   asked = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -126,6 +130,9 @@ beforeEach(() => {
       return { ok: true, json: async () => ({ server: served }) };
     }
     if (url === "/api/key") return { status: 200, json: async () => ({ set: hasKey, locked: false }) };
+    if (url === "/api/language") {
+      return { status: 200, json: async () => ({ language: await spoken() }) };
+    }
     asked.push({ method: init.method!, body: init.body as string | undefined, token });
     return { status: level.status, json: async () => level.body };
   });
@@ -244,7 +251,7 @@ describe("start", () => {
     const client = make();
     await client.start();
     expect(state(client).phase).toBe("idle");
-    expect(state(client).warning).toContain("toàn màn hình");
+    expect(state(client).warning).toContain("entire screen");
     expect(screen.stops).toBe(1);
     expect(devices.getUserMedia).not.toHaveBeenCalled();
     expect(FakeSocket.all).toHaveLength(0);
@@ -255,7 +262,7 @@ describe("start", () => {
     screen = new FakeTrack();
     const client = await live();
     expect(state(client).phase).toBe("live");
-    expect(state(client).warning).toContain("toàn màn hình");
+    expect(state(client).warning).toContain("entire screen");
   });
 
   it("releases everything when the screen is refused", async () => {
@@ -263,7 +270,7 @@ describe("start", () => {
     const client = make();
     await expect(client.start()).resolves.toBeUndefined();
     expect(state(client).phase).toBe("idle");
-    expect(state(client).warning).toContain("chia sẻ màn hình");
+    expect(state(client).warning).toContain("screen sharing");
     expect(devices.getUserMedia).not.toHaveBeenCalled();
     expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
     expect(client.getSnapshot().screen).toBeNull();
@@ -275,7 +282,7 @@ describe("start", () => {
       devices.getUserMedia.mockRejectedValue(new DOMException("no", name));
       const client = await live();
       expect(state(client)).toMatchObject({ phase: "live", mic: false, warning: null });
-      expect(state(client).micProblem?.text).toMatch(/gõ/);
+      expect(state(client).micProblem?.text).toMatch(/type/);
       expect(client.sendText("chào")).toBe(true);
     },
   );
@@ -389,7 +396,7 @@ describe("media", () => {
     expect(state(client).warning).toBeNull();
     for (let i = 0; i < 3; i++) await chunk(1100);
     expect(socket().tagged(2)).toHaveLength(sent);
-    expect(state(client).warning).toMatch(/hình màn hình/);
+    expect(state(client).warning).toMatch(/picture of the screen/);
     screen.muted = false;
     await chunk(1100);
     expect(socket().tagged(2)).toHaveLength(sent + 1);
@@ -411,7 +418,7 @@ describe("media", () => {
     await chunk(1100);
     expect(state(client).warning).toBeNull();
     await chunk(1100);
-    expect(state(client).warning).toContain("hình màn hình");
+    expect(state(client).warning).toContain("picture of the screen");
     encoder.encode.mockResolvedValue(encodedFrame());
     await chunk(1100);
     expect(state(client).warning).toBeNull();
@@ -425,7 +432,7 @@ describe("media", () => {
     expect(encoder.encode.mock.calls.length).toBeGreaterThan(3);
     expect(state(client).warning).toBeNull();
     for (let i = 0; i < 15; i++) await chunk();
-    expect(state(client).warning).toContain("hình màn hình");
+    expect(state(client).warning).toContain("picture of the screen");
   });
 
   it("counts only failures in a row", async () => {
@@ -597,7 +604,7 @@ describe("controls", () => {
       client.arm();
       expect(socket().texts).toEqual([]);
       const first = state(client).armProblem;
-      expect(first?.text).toMatch(/một màn hình/);
+      expect(first?.text).toMatch(/only one screen/);
       client.arm();
       expect(state(client).armProblem).not.toBe(first); // shown again if it was closed
       extended = false;
@@ -613,7 +620,7 @@ describe("controls", () => {
       plug();
       expect(socket().texts).toEqual([{ type: "arm" }, { type: "stop", by: "monitor" }]);
       expect(state(client).armed).toBe(false);
-      expect(state(client).armProblem?.text).toMatch(/một màn hình/);
+      expect(state(client).armProblem?.text).toMatch(/only one screen/);
     });
 
     it("stops an arm on its way too, and no longer listens after the session", async () => {
@@ -699,7 +706,7 @@ describe("microphone and speaker", () => {
       socket().receive({ type: "mic_answer", on, allowed: false });
       await flush();
       expect(state(client).mic).toBe(!on);
-      expect(state(client).micProblem?.text).toMatch(/đang thao tác/);
+      expect(state(client).micProblem?.text).toMatch(/is working/);
       expect(devices.getUserMedia).toHaveBeenCalledTimes(asked);
       expect(mic.stops).toBe(stops);
       setMic(client, on);
@@ -814,7 +821,7 @@ describe("microphone and speaker", () => {
     expect([gain(), state(client).speaker]).toEqual([1, true]);
     socket().receive({ type: "speaker_answer", on: false, allowed: false });
     expect([gain(), state(client).speaker]).toEqual([1, true]);
-    expect(state(client).speakerProblem?.text).toMatch(/loa.*đang thao tác/);
+    expect(state(client).speakerProblem?.text).toMatch(/speaker.*is working/);
     client.setSpeaker(false);
     socket().receive({ type: "speaker_answer", on: false, allowed: true });
     expect([gain(), state(client).speaker]).toEqual([0, false]);
@@ -868,7 +875,7 @@ describe("typed messages", () => {
   it("says so when there is no connection to send it on", async () => {
     const client = make();
     expect(client.sendText("a")).toBe(false);
-    expect(state(client).refusal?.text).toMatch(/Chưa gửi/);
+    expect(state(client).refusal?.text).toMatch(/Not sent/);
     await client.start();
     socket().open(); // the server has not accepted it yet
     expect(client.sendText("a")).toBe(false);
@@ -898,9 +905,9 @@ describe("the permission level", () => {
   });
 
   it.each([
-    [409, { ok: false }, "needed", /thao tác/],
-    [503, {}, "needed", /không kết nối/],
-    [200, { level: "full", saved: false }, "full", /không lưu/],
+    [409, { ok: false }, "needed", /has just acted/],
+    [503, {}, "needed", /cannot reach/],
+    [200, { level: "full", saved: false }, "full", /not saved/],
   ])("says so on %s %o", async (status, body, holds, problem) => {
     const client = await live();
     level = { status, body };
@@ -913,6 +920,21 @@ describe("the permission level", () => {
     const client = await live();
     socket().receive({ type: "level", level: "ask" });
     expect(state(client).level).toBe("ask");
+  });
+
+  it("learns the language of the server before it connects", async () => {
+    let answer = (_language: string) => {};
+    spoken = () => new Promise((resolve) => (answer = resolve));
+    const client = new SkyhandClient(() => encoder);
+    const started = client.start();
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    expect(FakeSocket.all).toEqual([]);
+    answer("vi");
+    await started;
+    expect(FakeSocket.all).toHaveLength(1);
+    expect(language()).toBe("vi");
+    client.sendText("a");
+    expect(state(client).refusal?.text).toMatch(/Chưa gửi/);
   });
 
   it("pauses control for the choice", async () => {
@@ -994,7 +1016,7 @@ describe("the permission level", () => {
     vi.stubGlobal("screen", Object.assign(new EventTarget(), { isExtended: true }));
     const client = await live();
     expect(socket().texts).toEqual([]);
-    expect(state(client).armProblem?.text).toMatch(/một màn hình/);
+    expect(state(client).armProblem?.text).toMatch(/only one screen/);
   });
 });
 
@@ -1040,7 +1062,7 @@ describe("the screen in the desktop app", () => {
     if (!during) client.end();
     screen.lose();
     expect(state(client)).toMatchObject({ phase: "ended", sharing: false });
-    expect(state(client).detail).toBe(during ? "Đã ngừng chia sẻ màn hình." : "");
+    expect(state(client).detail).toBe(during ? "Screen sharing has stopped." : "");
     screen = new FakeTrack({ displaySurface: "monitor" });
     mic = new FakeTrack();
     await client.start();
@@ -1106,7 +1128,7 @@ describe("a screen that the server captures", () => {
     expect(state(client).watching).toBe(true);
     socket().receive({ ...seen, watching: false });
     expect(state(client).watching).toBe(false);
-    expect(state(client).warning).toContain("Không gửi được hình");
+    expect(state(client).warning).toContain("cannot be sent");
     socket().receive(seen);
     expect(state(client)).toMatchObject({ watching: true, warning: null });
     client.end();
@@ -1129,7 +1151,7 @@ describe("a screen that the server captures", () => {
     socket().receive({ type: "armed", value: true });
     socket().receive({ ...seen, many: true });
     expect(state(client).armed).toBe(false);
-    expect(state(client).armProblem?.text).toMatch(/một màn hình/);
+    expect(state(client).armProblem?.text).toMatch(/only one screen/);
     const sent = socket().texts.length;
     client.arm();
     expect(socket().texts).toHaveLength(sent);
@@ -1144,7 +1166,7 @@ describe("a screen that the server captures", () => {
     await client.start();
     expect(devices.getDisplayMedia).not.toHaveBeenCalled();
     expect(state(client)).toMatchObject({ phase: "idle", failures: 1 });
-    expect(state(client).warning).toContain("Không kết nối được");
+    expect(state(client).warning).toContain("Cannot connect");
     expect(FakeAudioContext.all.every((c) => c.closes === 1)).toBe(true);
   });
 

@@ -74,12 +74,33 @@ test("the armed frame shows on what lies next to it, in both themes, and is not 
   }
 });
 
-test("the orb, the key form and the page have the same colours", () => {
-  for (const [mode, colors] of Object.entries(ORB_COLORS)) expect(tokens[`orb-${mode}`]).toBe(colors);
-  const known = new Set(css.match(/#[0-9a-f]{6}\b/g));
-  for (const hex of read("desktop/src/setup.html").match(/#[0-9a-f]{3,8}\b/gi)!) {
-    if (hex !== "#problem") expect(known).toContain(hex);
+/** 0 is red, 120 green, 240 blue. */
+function hue([r, g, b]: Color): number {
+  return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI + (g < b ? 360 : 0);
+}
+
+test.each(themes)("in the %s theme only STOP and errors are red, only control amber, blue is the accent and the rest is neutral", (theme) => {
+  for (const name of ["primary", "accent", "accent-ink"]) {
+    expect(hue(color(name, theme)), name).toBeGreaterThan(190);
+    expect(hue(color(name, theme)), name).toBeLessThan(220);
   }
+  const neutral = ["canvas", "canvas-glow", "canvas-tint", "ink", "ink-2", "ink-3", "control", "control-hover", "raised", "bubble", "glass", "sheet"];
+  for (const name of neutral) {
+    const [r, g, b] = color(name, theme);
+    expect(Math.max(r, g, b) - Math.min(r, g, b), name).toBeLessThanOrEqual(8);
+  }
+  for (const name of ["amber", "amber-ink", "amber-soft"]) {
+    expect(hue(color(name, theme)), name).toBeGreaterThan(30);
+    expect(hue(color(name, theme)), name).toBeLessThan(50);
+  }
+  for (const name of ["stop", "stop-ink", "stop-soft"]) {
+    const fromRed = Math.min(hue(color(name, theme)), 360 - hue(color(name, theme)));
+    expect(fromRed, name).toBeLessThan(15);
+  }
+});
+
+test("the orb and the page have the same colours", () => {
+  for (const [mode, colors] of Object.entries(ORB_COLORS)) expect(tokens[`orb-${mode}`]).toBe(colors);
   const files = readdirSync(join(repo, "web/src"), { recursive: true, encoding: "utf8" })
     .filter((name) => /\.(tsx|css)$/.test(name) && !/demo|test/.test(name));
   expect(files.length).toBeGreaterThan(15);

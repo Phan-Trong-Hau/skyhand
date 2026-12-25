@@ -5,6 +5,7 @@ import * as m from "motion/react-m";
 import { type ComponentProps, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { actionLabel, asText, controlReason } from "../lib/describe";
 import { deleteSessions, type Entry, listSessions, readSession, type Summary } from "../lib/history";
+import { useText } from "../lib/language";
 import { ActionItem } from "./ActionFeed";
 import { WAKE_MS } from "./ConfirmSheet";
 import { Bubble } from "./Transcript";
@@ -27,14 +28,15 @@ interface Question {
   from: HTMLElement;
 }
 
-const when = (time: number) =>
-  new Date(time).toLocaleString("vi", { dateStyle: "medium", timeStyle: "short" });
+const when = (time: number, locale: string) =>
+  new Date(time).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short" });
 
 /**
  * The saved sessions, over the page but below the dock and the approval sheet:
  * STOP stays in reach, and the window's Escape both stops and closes this.
  */
 export function HistoryPanel({ wide, armed, held, close }: Props) {
+  const t = useText();
   const present = useIsPresent();
   const panel = useRef<HTMLDivElement>(null);
   // Read while rendering: the page behind goes inert, and loses focus, on commit.
@@ -95,7 +97,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
       last.current = null;
       setSelected(null);
     } catch (error) {
-      setFailure(`Chưa xoá được. ${(error as Error).message}`);
+      setFailure(t.past.notDeleted((error as Error).message));
     }
     hold(); // the question is about to go
     sessions.reload();
@@ -124,11 +126,11 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
           {!showList && (
             <Small onClick={back} className="-mr-1 pl-2">
               <ChevronLeft className="size-4" aria-hidden />
-              Danh sách
+              {t.past.list}
             </Small>
           )}
           <h2 id="history-title" className="title-2 pl-1 font-semibold text-ink">
-            Lịch sử
+            {t.history}
           </h2>
           <span className="flex-1" />
           {/* A file that cannot be read can still be deleted. */}
@@ -138,10 +140,10 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
               onClick={(event) => ask(null, event.currentTarget)}
               danger
             >
-              Xoá tất cả
+              {t.past.deleteAll}
             </Small>
           )}
-          <Small onClick={close} aria-label="Đóng lịch sử" title="Đóng (Esc)" className="w-8 px-0!">
+          <Small onClick={close} aria-label={t.past.close} title={t.past.closeTitle} className="w-8 px-0!">
             <X className="size-4" aria-hidden />
           </Small>
         </div>
@@ -149,7 +151,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
         <div role="status" className="shrink-0">
           {armed && deletable && (
             <p className="mx-3 mb-2 rounded-[13px] bg-amber-soft px-3 py-2 text-[12px] text-amber-ink">
-              skyhand đang được phép điều khiển. Tắt điều khiển để xoá.
+              {t.past.armed}
             </p>
           )}
         </div>
@@ -177,8 +179,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
         </div>
         {sessions.data?.length === 0 && (
           <p className="m-auto max-w-[260px] px-4 pb-8 text-center text-[13px] text-ink-2">
-            Chưa có phiên nào được lưu. Lời nói, tin nhắn và thao tác của mỗi phiên sẽ được lưu trên
-            máy này.
+            {t.past.empty}
           </p>
         )}
 
@@ -187,7 +188,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
             {showList && (
               <ul
                 ref={list}
-                aria-label="Các phiên"
+                aria-label={t.past.sessions}
                 className={clsx("scroller p-2", wide ? "w-[290px] shrink-0" : "flex-1")}
               >
                 {sessions.data!.map((session) => (
@@ -211,7 +212,7 @@ export function HistoryPanel({ wide, armed, held, close }: Props) {
             ) : (
               wide && (
                 <p className="m-auto px-4 text-center text-[13px] text-ink-2">
-                  Chọn một phiên để xem lại.
+                  {t.past.choose}
                 </p>
               )
             )}
@@ -229,6 +230,7 @@ interface RowProps {
 }
 
 function Row({ session: { id, startedAt, title, count }, current, open }: RowProps) {
+  const t = useText();
   return (
     <li>
       <button
@@ -242,7 +244,7 @@ function Row({ session: { id, startedAt, title, count }, current, open }: RowPro
         )}
       >
         <span className="block truncate text-[13px] font-medium">
-          {title ? <VisibleText text={title} /> : "Không có lời của bạn"}
+          {title ? <VisibleText text={title} /> : t.past.untitled}
         </span>
         <span
           className={clsx(
@@ -250,7 +252,7 @@ function Row({ session: { id, startedAt, title, count }, current, open }: RowPro
             current ? "text-primary-on/85" : "text-ink-2",
           )}
         >
-          {when(startedAt)} · {count} mục
+          {when(startedAt, t.locale)} · {t.past.items(count)}
         </span>
       </button>
     </li>
@@ -266,6 +268,7 @@ interface DetailProps {
 }
 
 function Detail({ session: { id, startedAt }, alone, disabled, ask }: DetailProps) {
+  const t = useText();
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (alone) heading.current?.focus({ preventScroll: true });
@@ -282,7 +285,7 @@ function Detail({ session: { id, startedAt }, alone, disabled, ask }: DetailProp
           tabIndex={-1}
           className="min-w-0 flex-1 text-[13px] font-semibold tabular-nums text-ink"
         >
-          {when(startedAt)}
+          {when(startedAt, t.locale)}
         </h3>
         <Small
           disabled={disabled}
@@ -290,7 +293,7 @@ function Detail({ session: { id, startedAt }, alone, disabled, ask }: DetailProp
           danger
         >
           <Trash2 className="size-3.5" aria-hidden />
-          Xoá phiên này
+          {t.past.deleteOne}
         </Small>
       </div>
       <div role="status">
@@ -307,7 +310,7 @@ function Detail({ session: { id, startedAt }, alone, disabled, ask }: DetailProp
       </div>
       <div
         role="group"
-        aria-label="Nội dung phiên"
+        aria-label={t.past.content}
         tabIndex={0}
         className="scroller flex flex-1 select-text flex-col gap-1.5 px-3 pb-3"
       >
@@ -338,16 +341,18 @@ function Line({ entry, first }: { entry: Entry; first: boolean }) {
 }
 
 function Control({ entry: { on, by, acting } }: { entry: Entry & { kind: "control" } }) {
+  const t = useText();
   return (
     <p className="shrink-0 px-3 py-1 text-center text-[12px] text-ink-2">
-      {on ? "Điều khiển bật" : "Điều khiển tắt"}: {controlReason(by)}
-      {acting && ", ngay lúc skyhand thao tác"}
+      {on ? t.past.controlOn : t.past.controlOff}: {controlReason(by)}
+      {acting && t.past.whileActing}
     </p>
   );
 }
 
 /** How a request for approval ended; refusing, STOP and no answer look alike. */
 function Answer({ entry: { name, args, allowed } }: { entry: Entry & { kind: "confirm" } }) {
+  const t = useText();
   const Icon = allowed ? ShieldCheck : ShieldX;
   return (
     <p className="flex shrink-0 gap-2.5 rounded-xl bg-well px-3 py-2 text-[12px] text-ink-2">
@@ -357,7 +362,7 @@ function Answer({ entry: { name, args, allowed } }: { entry: Entry & { kind: "co
       />
       <span className="min-w-0 [overflow-wrap:anywhere]">
         <strong className="font-semibold text-ink">
-          {allowed ? "Đã cho phép" : "Không được cho phép"}
+          {allowed ? t.past.allowed : t.past.denied}
         </strong>
         {" · "}
         {actionLabel(name, args)}
@@ -381,6 +386,7 @@ interface AskProps {
 }
 
 function Ask({ all, disabled, yes, no }: AskProps) {
+  const t = useText();
   const safe = useRef<HTMLButtonElement>(null);
   // The question pushes the page down, so the second click of a double click
   // may land on the answer: it wakes later, as in the approval sheet.
@@ -397,13 +403,13 @@ function Ask({ all, disabled, yes, no }: AskProps) {
       className="mx-3 mb-2 flex shrink-0 flex-wrap items-center justify-end gap-2 rounded-2xl bg-stop-soft p-3"
     >
       <p id="history-ask" className="flex-[1_1_220px] text-[13px] font-medium text-stop-ink">
-        {all ? "Xoá tất cả các phiên đã lưu?" : "Xoá phiên này?"} Không lấy lại được.
+        {all ? t.past.askAll : t.past.askOne} {t.past.forGood}
       </p>
       <Button ref={safe} onClick={no}>
-        Huỷ
+        {t.cancel}
       </Button>
       <Button variant="danger" disabled={disabled || !awake} onClick={yes}>
-        {all ? "Xoá hết" : "Xoá"}
+        {all ? t.past.yesAll : t.past.yesOne}
       </Button>
     </div>
   );
@@ -428,13 +434,14 @@ function Small({ danger, className, ...props }: SmallProps) {
   );
 }
 
-const Loading = () => <p className="px-4 py-2 text-[13px] text-ink-2">Đang tải…</p>;
+const Loading = () => <p className="px-4 py-2 text-[13px] text-ink-2">{useText().past.loading}</p>;
 
 function Problem({ text, retry }: { text: string; retry: () => void }) {
+  const t = useText();
   return (
     <div className="flex flex-wrap items-center gap-3 px-4 py-2 text-[13px] text-stop-ink">
       <p>{text}</p>
-      <Button onClick={retry}>Thử lại</Button>
+      <Button onClick={retry}>{t.past.retry}</Button>
     </div>
   );
 }

@@ -11,7 +11,7 @@ English by default and in Vietnamese if they choose it; code, comments and commi
 | `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process; `text.ts` has its words |
-| `site/` | the landing page, in Vietnamese and English |
+| `site/` | the landing page, in English at `/` and Vietnamese at `/vi/`: `src/gl/` the 3D scenes, `src/motion.ts` what follows the scroll, and a demo made of the app's own window over a made-up session (`web/src/playground/`) |
 | `docs/design/` | `DESIGN.md`, and `tokens.css`, which `web/` and `site/` import |
 | `assets/logo/` | two SVGs and `render.py`, which draws every PNG |
 | `scripts/`, `eval/` | checks and the evaluation; some move the real mouse, see below |

@@ -1329,6 +1329,14 @@ def test_turning_control_on_hands_over(app_rig, client):
         assert app_rig.bridge.handed_over == 1
 
 
+def test_control_back_after_the_level_sheet_hands_over(app_rig, client):
+    with ws(client) as sock:
+        for message in ({"type": "resume"}, {"type": "arm"}, {"type": "pause"}, {"type": "resume"}):
+            sock.send_json(message)
+            sock.receive_json()
+        assert app_rig.guard.armed and app_rig.bridge.handed_over == 2
+
+
 def test_the_app_can_have_its_window_shown():
     windows = FakeWindows()
     app = server.create_app(
