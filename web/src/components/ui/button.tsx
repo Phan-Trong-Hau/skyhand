@@ -2,9 +2,9 @@ import clsx from "clsx";
 import type { ComponentProps } from "react";
 
 const VARIANTS = {
-  primary: "bg-accent-fill text-white shadow-control hover:brightness-110",
+  primary: "bg-primary text-primary-on shadow-control hover:brightness-110",
   neutral: "bg-control text-ink shadow-control hover:bg-control-hover",
-  danger: "bg-stop text-white shadow-control hover:brightness-110",
+  danger: "bg-stop text-stop-on shadow-control hover:brightness-110",
   dangerQuiet: "bg-stop-soft text-stop-ink hover:brightness-95",
 };
 

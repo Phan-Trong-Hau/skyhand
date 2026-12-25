@@ -86,17 +86,21 @@ function hand(canvas: HTMLCanvasElement) {
     const shape = width < 640 ? REACHING_TALL : REACHING;
     const drawn = reduced.matches ? 1 : smooth(Math.min(1, age / 2600));
     ctx.clearRect(0, 0, width, height);
-    // White over the orb; past its edge, a colour that shows on the sky.
+    // Paper over the orb, ink for the index finger; past its edge, what shows on the sky.
     const light = ctx.createLinearGradient(0, 0, width, 0);
-    light.addColorStop(0, "rgba(255,255,255,0)");
-    light.addColorStop(0.24, "rgba(255,255,255,.5)");
-    light.addColorStop(0.66, "rgba(255,255,255,.62)");
-    light.addColorStop(0.8, dark ? "rgba(170,212,255,.6)" : "rgba(0,98,204,.5)");
-    light.addColorStop(1, dark ? "rgba(120,180,255,.3)" : "rgba(0,98,204,.3)");
-    const amber = ctx.createLinearGradient(0, 0, width, 0);
-    amber.addColorStop(0, "rgba(255,176,46,0)");
-    amber.addColorStop(0.3, "rgba(255,190,80,.85)");
-    amber.addColorStop(1, dark ? "rgba(255,190,80,.95)" : "rgba(240,130,0,.95)");
+    const [paper, sumi] = ["243,237,226", "23,21,19"]; // as in docs/design/tokens.css
+    const beyond = dark ? paper : sumi;
+    light.addColorStop(0, `rgba(${paper},0)`);
+    light.addColorStop(0.24, `rgba(${paper},.5)`);
+    light.addColorStop(0.66, `rgba(${paper},.62)`);
+    light.addColorStop(0.8, `rgba(${beyond},.45)`);
+    light.addColorStop(1, `rgba(${beyond},.25)`);
+    const index = ctx.createLinearGradient(0, 0, width, 0);
+    index.addColorStop(0, `rgba(${sumi},0)`);
+    index.addColorStop(0.3, `rgba(${sumi},.8)`);
+    index.addColorStop(0.66, `rgba(${sumi},.8)`);
+    index.addColorStop(0.8, `rgba(${beyond},.9)`);
+    index.addColorStop(1, `rgba(${beyond},.95)`);
     ctx.lineWidth = 1.1;
 
     const place = (finger: number, side: number, t: number): [number, number] => {
@@ -109,7 +113,7 @@ function hand(canvas: HTMLCanvasElement) {
       return [x + near * dx * 0.35, y + near * (dy * 0.35 + side * 26)];
     };
     for (const finger of shape.fingers.keys()) {
-      ctx.strokeStyle = finger === 1 ? amber : light;
+      ctx.strokeStyle = finger === 1 ? index : light;
       for (let line = 0; line < LINES; line++) {
         const side = (line / (LINES - 1)) * 2 - 1;
         ctx.beginPath();
@@ -127,9 +131,9 @@ function hand(canvas: HTMLCanvasElement) {
     ctx.closePath();
     ctx.lineJoin = "round";
     ctx.lineWidth = 3.2;
-    ctx.strokeStyle = "#fff";
+    ctx.strokeStyle = `rgb(${paper})`;
     ctx.stroke();
-    ctx.fillStyle = "#1d1d1f";
+    ctx.fillStyle = `rgb(${sumi})`;
     ctx.fill();
     ctx.restore();
   };

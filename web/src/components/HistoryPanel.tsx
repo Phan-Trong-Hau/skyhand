@@ -238,7 +238,7 @@ function Row({ session: { id, startedAt, title, count }, current, open }: RowPro
         onClick={() => open(id)}
         className={clsx(
           "press block w-full rounded-xl px-3 py-2 text-left focus-visible:-outline-offset-3",
-          current ? "bg-accent-fill text-white" : "text-ink hover:bg-well",
+          current ? "bg-primary text-primary-on" : "text-ink hover:bg-well",
         )}
       >
         <span className="block truncate text-[13px] font-medium">
@@ -247,7 +247,7 @@ function Row({ session: { id, startedAt, title, count }, current, open }: RowPro
         <span
           className={clsx(
             "block text-[12px] tabular-nums",
-            current ? "text-white/85" : "text-ink-2",
+            current ? "text-primary-on/85" : "text-ink-2",
           )}
         >
           {when(startedAt)} · {count} mục

@@ -116,7 +116,7 @@ export function Composer({ session, draft }: Props) {
           disabled={!ready}
           aria-label="Gửi"
           title="Gửi (Enter). Xuống dòng: Shift+Enter"
-          className="press grid size-8 shrink-0 place-items-center rounded-full bg-accent-fill text-white hover:brightness-110 disabled:bg-track disabled:text-ink-3"
+          className="press grid size-8 shrink-0 place-items-center rounded-full bg-primary text-primary-on hover:brightness-110 disabled:bg-track disabled:text-ink-3"
         >
           <ArrowUp className="size-[18px]" strokeWidth={2.5} aria-hidden />
         </button>

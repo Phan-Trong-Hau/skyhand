@@ -41,7 +41,7 @@ export function OnboardingCard({ level }: { level: Level | null }) {
           {STEPS.map(({ icon: Icon, title, text }, i) => (
             <li key={title} className="relative flex items-center gap-3.5 px-3 py-3">
               {i > 0 && <span className="absolute left-[60px] right-3 top-0 h-hair bg-hairline" />}
-              <span className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-accent-fill text-white">
+              <span className="grid size-[34px] shrink-0 place-items-center rounded-[10px] bg-primary text-primary-on">
                 <Icon className="size-[18px]" strokeWidth={2} aria-hidden />
               </span>
               <span>

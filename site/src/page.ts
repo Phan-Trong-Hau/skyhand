@@ -96,7 +96,7 @@ export function renderPage(lang: Lang): string {
   ];
   const tints = ["card-see", "card-touch", "card-type"];
   const small: IconName[] = ["MessageCircleMore", "Mic", "Eye", "History"];
-  const guards: IconName[] = ["Hand", "OctagonX", "Hourglass"];
+  const guards: IconName[] = ["Hand", "Eye", "ShieldCheck", "OctagonX", "Hourglass"];
   const leaving: IconName[] = ["Mic", "Monitor", "MessageCircleMore"];
   const staying: IconName[] = ["History", "FileKey"];
 
@@ -145,7 +145,7 @@ export function renderPage(lang: Lang): string {
         <h1 class="display-1">${each(t.hero.title, (line) => `<span class="block">${line}</span>`)}</h1>
         <p class="mx-auto mt-5 max-w-[540px] text-balance text-[17px] text-ink-2 sm:text-[19px]">${t.hero.text}</p>
         <div class="mt-8 flex flex-wrap justify-center gap-3">
-          <a href="#install" class="button bg-accent-fill text-white">${t.hero.install}</a>
+          <a href="#install" class="button bg-primary text-primary-on">${t.hero.install}</a>
           <a href="${REPO}" class="button bg-control text-ink">${t.hero.github}${icon("ArrowUpRight", "size-4")}</a>
         </div>
         <p class="mt-4 text-[14px] text-ink-2">${t.hero.note}</p>
@@ -261,7 +261,7 @@ export function renderPage(lang: Lang): string {
           <p class="mt-1 text-[15px] text-ink-2">${t.install.needs}</p>
           <ol class="mt-7 space-y-7">
             ${each(t.install.steps, ([title, text], i) => `<li class="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3">
-              <span class="grid size-8 place-items-center rounded-full bg-accent-fill text-[14px] font-semibold text-white" aria-hidden="true">${i + 1}</span>
+              <span class="grid size-8 place-items-center rounded-full bg-primary text-[14px] font-semibold text-primary-on" aria-hidden="true">${i + 1}</span>
               <div class="pt-1">
                 <h4 class="font-semibold">${title}</h4>
                 <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>

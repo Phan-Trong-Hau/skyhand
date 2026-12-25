@@ -1,7 +1,7 @@
 @import "tailwindcss" source(".");
+@import "../../docs/design/tokens.css";
 
-/* The fonts and colour tokens are the app's: a test compares them with
-   web/src/index.css. Only the subsets the page needs; the axis "opsz" gives optical sizes. */
+/* The colours are the app's, from docs/design; the page's own scenes mix them. Only the subsets the page needs; the axis "opsz" gives optical sizes. */
 @font-face {
   font-family: "Inter Variable";
   font-weight: 100 900;
@@ -18,61 +18,24 @@
     U+0303-0304, U+0308-0309, U+0323, U+0329, U+1EA0-1EF9, U+20AB;
 }
 
-:root {
-  color-scheme: light dark;
-}
-/* Set again on the scene that is always dark, so that they follow its colour scheme. */
-:root,
-.scene-night {
-  --canvas: light-dark(#ececf0, #161618);
-  --canvas-glow: light-dark(#fdfdff, #26272c);
-  --canvas-tint: light-dark(#dde6f3, #1b2130);
-  --ink: light-dark(#1d1d1f, #f5f5f7);
-  --ink-2: light-dark(#5c5c62, #b2b2b9);
-  --ink-3: light-dark(#8e8e93, #75757c);
-  --accent: light-dark(#007aff, #0a84ff);
-  --accent-fill: light-dark(#006ae0, #0a6ee0);
-  --accent-ink: light-dark(#0062cc, #4aa3ff);
-  --amber: light-dark(#ff9f0a, #ffa51f);
-  --amber-on: #2a1600;
-  --amber-ink: light-dark(#7a4100, #ffc46b);
-  --amber-soft: light-dark(#ffedcf, #3b2a10);
-  --stop: light-dark(#d70015, #d92a26);
-  --stop-ink: light-dark(#b80012, #ff8078);
-  --stop-soft: light-dark(#fbdfe0, #48201f);
-  --ok: light-dark(#28a745, #30d158);
-  --ok-ink: light-dark(#1c7a33, #4cd96f);
-  --glass: light-dark(rgb(255 255 255 / 0.62), rgb(50 50 54 / 0.55));
-  --sheet: light-dark(rgb(250 250 252 / 0.92), rgb(44 44 48 / 0.92));
-  --glass-edge: light-dark(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.12));
-  --hairline: light-dark(rgb(0 0 0 / 0.13), rgb(255 255 255 / 0.13));
-  --outline: light-dark(rgb(0 0 0 / 0.1), rgb(0 0 0 / 0.6));
-  --well: light-dark(rgb(0 0 0 / 0.045), rgb(255 255 255 / 0.075));
-  --track: light-dark(rgb(0 0 0 / 0.1), rgb(255 255 255 / 0.11));
-  --control: light-dark(#ffffff, #55555b);
-  --control-hover: light-dark(#f4f4f6, #606067);
-  --raised: light-dark(#ffffff, #66666d);
-  --bubble: light-dark(#e4e4e9, #414147);
-  --scrim: light-dark(rgb(30 30 40 / 0.22), rgb(0 0 0 / 0.4));
-}
-
 @property --low {
   syntax: "<color>";
   inherits: false;
-  initial-value: #7ab8ff;
+  initial-value: transparent;
 }
 @property --high {
   syntax: "<color>";
   inherits: false;
-  initial-value: #d5e7ff;
+  initial-value: transparent;
 }
 
 /* The page's own additions. */
 :root {
-  --sky-top: light-dark(#f4f7fc, #0d0f16);
-  --sky-low: light-dark(#b3d3fb, #14366b);
-  --sky-warm: light-dark(#ffd2b8, #7a3d12);
-  --sky-rose: light-dark(#f3cfe0, #3a2150);
+  /* A little of the logo's red in the background, up to a lot. */
+  --blush-1: color-mix(in oklab, var(--vermilion) 14%, var(--canvas));
+  --blush-2: color-mix(in oklab, var(--vermilion) 30%, var(--canvas));
+  --blush-3: color-mix(in oklab, var(--vermilion) 55%, var(--canvas));
+  --gold: color-mix(in oklab, var(--amber) 45%, var(--canvas));
 }
 
 @theme inline {
@@ -82,13 +45,15 @@
   --color-ink-2: var(--ink-2);
   --color-ink-3: var(--ink-3);
   --color-accent: var(--accent);
-  --color-accent-fill: var(--accent-fill);
+  --color-primary: var(--primary);
+  --color-primary-on: var(--primary-on);
   --color-accent-ink: var(--accent-ink);
   --color-amber: var(--amber);
   --color-amber-on: var(--amber-on);
   --color-amber-ink: var(--amber-ink);
   --color-amber-soft: var(--amber-soft);
   --color-stop: var(--stop);
+  --color-stop-on: var(--stop-on);
   --color-stop-ink: var(--stop-ink);
   --color-stop-soft: var(--stop-soft);
   --color-ok: var(--ok);
@@ -178,9 +143,9 @@
     left: 12px;
     z-index: 60;
     border-radius: 999px;
-    background: var(--accent-fill);
+    background: var(--primary);
     padding: 12px 20px;
-    color: #fff;
+    color: var(--primary-on);
     font-weight: 600;
     &:not(:focus) {
       transform: translateY(-80px);
@@ -207,9 +172,9 @@
     min-height: max(100svh, 700px);
     padding-top: clamp(112px, 16svh, 180px);
     background:
-      radial-gradient(45% 50% at 100% 78%, var(--sky-warm), transparent),
-      radial-gradient(40% 45% at 0% 60%, var(--sky-rose), transparent),
-      linear-gradient(var(--sky-top), var(--sky-low));
+      radial-gradient(45% 50% at 100% 78%, var(--gold), transparent),
+      radial-gradient(40% 45% at 0% 60%, var(--blush-2), transparent),
+      linear-gradient(var(--canvas-glow), var(--blush-1));
   }
   .horizon {
     position: relative;
@@ -293,39 +258,35 @@
   }
   .scene-dawn {
     background:
-      radial-gradient(60% 50% at 78% 100%, light-dark(#ffc266, #b2560c), transparent),
-      radial-gradient(70% 70% at 12% 90%, light-dark(#ff9f87, #6b2440), transparent),
-      radial-gradient(80% 80% at 50% 0%, light-dark(#8cc4ff, #164a96), transparent),
-      light-dark(#cfdcf8, #131a30);
+      radial-gradient(60% 50% at 78% 100%, var(--gold), transparent),
+      radial-gradient(70% 70% at 12% 90%, var(--blush-3), transparent),
+      radial-gradient(80% 80% at 50% 0%, var(--canvas-tint), transparent), var(--blush-2);
   }
   .scene-night {
     color-scheme: dark;
     color: var(--ink);
     background:
-      radial-gradient(50% 40% at 90% 0%, #17468f, transparent),
-      radial-gradient(60% 40% at 0% 45%, #10264f, transparent),
-      radial-gradient(70% 30% at 60% 100%, #4b2a12, transparent), #090c15;
+      radial-gradient(50% 40% at 90% 0%, color-mix(in oklab, var(--vermilion) 45%, var(--sumi)), transparent),
+      radial-gradient(60% 40% at 0% 45%, var(--canvas-tint), transparent),
+      radial-gradient(70% 30% at 60% 100%, var(--canvas-tint), transparent), var(--sumi);
   }
   /* Registered colours (see @property), so the sky fades between states. */
   .scene-state {
-    --low: light-dark(#7ab8ff, #0a4aa8);
-    --high: light-dark(#d5e7ff, #0e1c38);
+    --low: var(--blush-3);
+    --high: var(--blush-1);
     background: linear-gradient(var(--high), var(--low));
     padding-bottom: calc(16cqw + 24px);
     transition:
       --low 0.7s ease-out,
       --high 0.7s ease-out;
     &[data-state="speaking"] {
-      --low: light-dark(#5fd3dc, #0a6a78);
-      --high: light-dark(#d9f5f3, #0a2530);
+      --low: color-mix(in oklab, var(--ink) 34%, var(--canvas));
+      --high: color-mix(in oklab, var(--ink) 8%, var(--canvas));
     }
-    &[data-state="acting"] {
-      --low: light-dark(#ffb84d, #a65200);
-      --high: light-dark(#ffeed2, #2c1a0c);
-    }
+    &[data-state="acting"],
     &[data-state="waiting"] {
-      --low: light-dark(#ff9d80, #96371f);
-      --high: light-dark(#ffe6c4, #2d150f);
+      --low: color-mix(in oklab, var(--amber) 70%, var(--canvas));
+      --high: color-mix(in oklab, var(--amber) 18%, var(--canvas));
     }
   }
   .word {
@@ -353,16 +314,16 @@
       vector-effect: non-scaling-stroke;
     }
     & .index {
-      stroke: rgb(255 190 80 / 0.85);
+      stroke: var(--vermilion);
     }
     & .ring {
-      stroke: #fff;
+      stroke: var(--paper);
       stroke-width: 1.5;
       opacity: 0.7;
     }
     & .pointer {
-      fill: #1d1d1f;
-      stroke: #fff;
+      fill: var(--sumi);
+      stroke: var(--paper);
       stroke-width: 3;
       stroke-linejoin: round;
       paint-order: stroke;
@@ -384,19 +345,16 @@
     min-height: 460px;
     border-radius: 32px;
     padding: 28px;
-    color: #fff;
-    & p {
-      color: rgb(255 255 255 / 0.92);
-    }
+    color: var(--paper);
   }
   .card-see {
-    background: radial-gradient(90% 70% at 50% 0%, #2f86e8, transparent), #0a2f73;
+    background: radial-gradient(90% 70% at 50% 0%, color-mix(in oklab, var(--paper) 22%, var(--sumi)), transparent), var(--sumi);
   }
   .card-touch {
-    background: radial-gradient(90% 70% at 80% 0%, #169bab, transparent), #07424f;
+    background: radial-gradient(90% 60% at 80% 0%, var(--vermilion), transparent), color-mix(in oklab, var(--vermilion) 58%, var(--sumi));
   }
   .card-type {
-    background: radial-gradient(90% 70% at 20% 0%, #d8740a, transparent), #5e2208;
+    background: radial-gradient(90% 70% at 20% 0%, color-mix(in oklab, var(--vermilion) 32%, var(--sumi)), transparent), color-mix(in oklab, var(--vermilion) 12%, var(--sumi));
   }
   .art {
     position: absolute;
@@ -416,16 +374,15 @@
     border-radius: 50%;
     background: radial-gradient(
       circle,
-      #06122c 0 15%,
-      #ffb02e 16% 19%,
-      #bfe6ff 30%,
-      #2f9bff 58%,
-      #0a3fa8 70%
+      var(--sumi) 0 15%,
+      var(--paper) 16% 19%,
+      var(--vermilion) 30% 58%,
+      color-mix(in oklab, var(--vermilion) 60%, var(--sumi)) 70%
     );
     box-shadow:
       0 0 0 26px rgb(255 255 255 / 0.08),
       0 0 0 56px rgb(255 255 255 / 0.05),
-      0 0 90px rgb(120 190 255 / 0.6);
+      0 0 90px color-mix(in srgb, var(--vermilion) 60%, transparent);
   }
   .pane {
     position: absolute;
@@ -461,22 +418,22 @@
       height: 92px;
       place-items: center;
       border-radius: 22px;
-      background: linear-gradient(#fff7ea, #ffd9a0);
+      background: linear-gradient(white, var(--paper));
       box-shadow:
-        inset 0 2px 0 #fff,
-        0 10px 0 #a85206,
-        0 26px 40px rgb(40 10 0 / 0.5);
-      color: #5e2208;
+        inset 0 2px 0 white,
+        0 10px 0 color-mix(in oklab, var(--paper) 55%, var(--sumi)),
+        0 26px 40px rgb(0 0 0 / 0.5);
+      color: var(--sumi);
       font: 600 24px var(--font-sans);
     }
     & .wide {
       grid-column: 1 / -1;
-      background: linear-gradient(#3b9cff, #0a5fd0);
+      background: linear-gradient(var(--vermilion), color-mix(in oklab, var(--vermilion) 84%, var(--sumi)));
       box-shadow:
-        inset 0 2px 0 rgb(255 255 255 / 0.5),
-        0 10px 0 #06327c,
-        0 26px 40px rgb(40 10 0 / 0.5);
-      color: #fff;
+        inset 0 2px 0 rgb(255 255 255 / 0.4),
+        0 10px 0 color-mix(in oklab, var(--vermilion) 50%, var(--sumi)),
+        0 26px 40px rgb(0 0 0 / 0.5);
+      color: white;
       font-size: 22px;
     }
   }
@@ -569,7 +526,7 @@
   & span {
     display: inline-block;
     padding-inline: 0.06em;
-    background: linear-gradient(var(--accent) 22%, #c48fd8 50%, #ff9f87 62%, var(--amber) 76%);
+    background: linear-gradient(var(--ink) 30%, var(--vermilion) 80%);
     background-clip: text;
     color: transparent;
     font-size: 23vw;

@@ -29,7 +29,7 @@ const vi = {
   },
   session: {
     title: "Mỗi thao tác đều hiện ra trước mắt bạn",
-    text: "Từng cú bấm và từng phím đã gửi được ghi lại trong cùng cửa sổ với cuộc trò chuyện. Viền cam báo rằng skyhand đang được phép điều khiển.",
+    text: "Từng cú bấm và từng phím đã gửi được ghi lại trong cùng cửa sổ với cuộc trò chuyện. Viền vàng báo rằng skyhand đang được phép điều khiển.",
     alt: "Cửa sổ skyhand với dữ liệu mẫu: danh sách thao tác, quả cầu báo trạng thái, cuộc trò chuyện và nút STOP màu đỏ.",
   },
   states: {
@@ -182,7 +182,7 @@ const en: Copy = {
   },
   session: {
     title: "Every action shows up in front of you",
-    text: "Each click and key it has sent is listed in the same window as your conversation. The orange border means skyhand is allowed to control the computer.",
+    text: "Each click and key it has sent is listed in the same window as your conversation. The amber border means skyhand is allowed to control the computer.",
     alt: "The skyhand window with sample data, in Vietnamese: a list of actions, the orb showing its state, the conversation and a red STOP button.",
   },
   states: {

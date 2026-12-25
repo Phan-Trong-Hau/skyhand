@@ -59,7 +59,10 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
             aria-label={`Mức quyền: ${levelOf(state.level).name}. Đổi`}
             aria-haspopup="dialog"
             title={levelOf(state.level).text}
-            className="press flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-well px-2.5 text-[12px] font-medium text-ink-2 hover:text-ink disabled:text-ink-3"
+            className={clsx(
+              "press flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 text-[12px] font-medium disabled:text-ink-3",
+              state.level === "full" ? "bg-amber-soft text-amber-ink" : "bg-well text-ink-2 hover:text-ink",
+            )}
           >
             <LevelIcon className="size-3.5" aria-hidden />
             {levelOf(state.level).name}

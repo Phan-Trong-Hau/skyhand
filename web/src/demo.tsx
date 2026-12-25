@@ -164,7 +164,6 @@ function fakeHistory(mode: string | null) {
   }));
   const entries = [
     ["user", { text: "Mở trình soạn thảo và gõ xin chào giúp mình." }],
-    ["model", { text: "Được, mình mở trình soạn thảo." }],
     ["control", { on: true, by: "switch" }],
     ["action", { name: "click", args: { x: 512, y: 978 }, result: { ok: true } }],
     ["action", { name: "type_text", args: { text: "Xin chào! Hôm nay mình cùng viết ghi chú nhé." }, result: { ok: true } }],

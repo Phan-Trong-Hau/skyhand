@@ -136,13 +136,16 @@ it("marks the Vietnamese in the English text", () => {
   expect(unmarked).not.toMatch(/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ\u1ea0-\u1ef9]/i);
 });
 
-it("uses the app's colours", () => {
-  const tokens = (css: string) =>
-    Object.fromEntries([...css.matchAll(/^ {2}(--[\w-]+): (.+);$/gm)].map(([, k, v]) => [k, v]));
-  const site = tokens(read("site/src/style.css").split("@theme")[0]!);
-  const app = tokens(read("web/src/index.css").split("@theme")[0]!);
-  expect(Object.keys(app).length).toBeGreaterThan(20);
-  expect(site).toMatchObject(app);
+it("has no colours of its own", () => {
+  const css = read("site/src/style.css");
+  expect(css).toContain('@import "../../docs/design/tokens.css";');
+  expect(css.replace(/mask-image:.*/g, "")).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  const tokens = read("docs/design/tokens.css");
+  const rgb = (name: string) => {
+    const hex = new RegExp(`--${name}: #(\\w{6});`).exec(tokens)![1]!;
+    return [0, 2, 4].map((at) => parseInt(hex.slice(at, at + 2), 16)).join(",");
+  };
+  expect(read("site/src/main.ts")).toContain(`["${rgb("paper")}", "${rgb("sumi")}"]`);
 });
 
 describe("the hand", () => {

@@ -60,7 +60,7 @@ export const Bubble = memo(function Bubble({ line, first }: { line: Line; first:
       className={clsx(
         "w-fit max-w-[85%] shrink-0 whitespace-pre-wrap rounded-[17px] px-3.5 py-2 text-[14px] leading-[1.4] [overflow-wrap:anywhere]",
         mine
-          ? "origin-bottom-right self-end rounded-br-[6px] bg-accent-fill text-white"
+          ? "origin-bottom-right self-end rounded-br-[6px] bg-primary text-primary-on"
           : "origin-bottom-left self-start rounded-bl-[6px] bg-bubble text-ink",
         first && "mt-2 first:mt-0",
       )}
