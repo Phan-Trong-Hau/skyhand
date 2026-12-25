@@ -44,6 +44,7 @@ class FakeWindows:
         self._has_focus = False
         self.in_sight = self.stuck = False
         self.times_away = self.times_focused = 0
+        self.others_focused = 0
         self.known = True
         self.taken = False  # the user has gone to it
         self.exists = False  # else show() has nothing to show

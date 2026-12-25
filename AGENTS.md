@@ -52,7 +52,7 @@ cd web && npm test                            # also in desktop/ and site/
   `frames.py`, `SHARE` in `TargetPicture.tsx`).
 - Keys never go to skyhand's own window: `Desktop` asks `windows.py` right before each chord, in every level. Our window goes
   away before an action; after that a click needs a frame from since then (`_refuse_click_behind`), and so do keys once our window has lost the focus
-  (`_refuse_unseen_keys`). Approved keys go only to the window that was active when they were asked for. Without COSMIC's protocols
+  (`_refuse_unseen_keys`). Approved keys go only to the window that was active when they were asked for; if none was, a chord with Super still goes to the desktop unless another window has been active since. Without COSMIC's protocols
   nothing is known, so do not rely on it elsewhere; but only the desktop's complete list may say so. Any other failure refuses keys.
 - A window of ours that the user has brought up stays: actions wait (`_wait_for_user`). Whatever raises it for us goes through `Windows.show()`.
 - The API key is set in the page's settings, never while there is a session or 2 s after one, and never sent back to the page.

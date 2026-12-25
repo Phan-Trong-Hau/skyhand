@@ -126,6 +126,7 @@ class _Toplevels(Wire):
     def __init__(self, deadline: float):
         super().__init__(deadline)
         self.windows: list[_Toplevel] = []  # the one that was active last comes last
+        self.others_focused = 0  # how often a window that is not skyhand's became active
         self.described = False  # whether the compositor has said which is active
 
     def begin(self) -> None:
@@ -162,9 +163,11 @@ class _Toplevels(Wire):
 
         def on_state(opcode: int, body: bytes) -> None:
             if opcode == 8:
+                was_active = window.is_active
                 window.states = struct.unpack(f"={len(body) // 4 - 1}I", body[4:])
                 if window.is_active:
                     window.used = True
+                    self.others_focused += not (was_active or window.is_ours)
                     self.windows.remove(window)
                     self.windows.append(window)
 
@@ -314,6 +317,12 @@ class Windows:
         if not (wire and wire.described):
             return None
         return next((w for w in reversed(wire.windows) if w.is_active), None)
+
+    @property
+    def others_focused(self) -> object:
+        """Changes when another window than skyhand's becomes active, or may have unseen."""
+        wire = self._listener.wire
+        return wire and (wire, wire.others_focused)
 
     async def active(self) -> Window | None:
         """The active window; None also where that cannot be known."""

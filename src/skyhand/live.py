@@ -1263,6 +1263,7 @@ class LiveBridge:
             shown = self._newest
             target = await self._desktop.windows.focus() if aims_keys else None
             focused = self._desktop.windows.times_focused
+            others = self._desktop.windows.others_focused
             approval = await self._ask(call, generation, in_place)
             link.unanswered = False
             if not approval:
@@ -1287,7 +1288,7 @@ class LiveBridge:
             if refused.is_set():
                 return _DENIED
             if aims_keys:
-                check = functools.partial(self._still_active, target, focused)
+                check = functools.partial(self._still_active, call, target, focused, others)
             await self._announce()
             # STOP may have come since the answer. No await before dispatch.
             if not self._still_allowed(generation):
@@ -1322,15 +1323,25 @@ class LiveBridge:
                 self._acting, self._acted_at = False, self._clock()
                 self._desktop.windows.acting(False)
 
-    async def _still_active(self, target: object | None, focused: int) -> None:
+    async def _still_active(
+        self, call: types.FunctionCall, target: object | None, focused: int, others: object
+    ) -> None:
         """Raise unless the window is active that was so when the user was asked.
 
-        If none was, as with a launcher open, skyhand must not have been active since.
+        If none was, none may have been since. Nor may skyhand, which closes an open launcher,
+        but for a chord with Super: that is the desktop's own, whatever has the focus.
         """
         windows = self._desktop.windows
         now = await windows.focus()
-        if now is not target or (target is None and windows.times_focused != focused):
+        if now is not target:
             raise Elsewhere
+        if target is None:
+            for_desktop = call.name == "press_keys" and (
+                {_code(key) for key in call.args["keys"]} & _META_KEYS
+            )
+            asked_over = windows.times_focused != focused and not for_desktop
+            if asked_over or windows.others_focused != others:
+                raise Elsewhere
 
     async def _wait_for_user(
         self, link: _Link, call: types.FunctionCall, generation: int

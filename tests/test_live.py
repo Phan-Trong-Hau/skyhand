@@ -4679,6 +4679,38 @@ async def test_approved_keys_for_a_launcher_that_the_request_closed(bench, rig, 
     assert "launcher" in (await answer(session)).response["error"] and not rig.log
 
 
+SUPER = ("press_keys", {"keys": ["super"]})
+
+
+@pytest.mark.parametrize("keys", [["super"], ["super", "/"]])
+async def test_approved_super_is_for_the_desktop_and_needs_no_window(bench, rig, keys):
+    """With no other window open, skyhand itself takes the focus to ask, and gives it back."""
+    rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig, ("press_keys", {"keys": keys}))
+    approve(b)
+    assert (await answer(session)).response == SENT
+    assert rig.windows.asked == ["open", "show", "aside"] and rig.log
+
+
+@pytest.mark.parametrize("change", ["is active", "came and went", "unknown", "skyhand stays"])
+async def test_approved_super_does_not_go_to_a_window_that_has_come_up(bench, rig, change):
+    rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig, SUPER)
+    if change == "is active":
+        rig.windows.under = Window("terminal", "~")
+    if change in ("is active", "came and went"):
+        rig.windows.others_focused += 1
+    if change == "unknown":
+
+        async def focus():
+            raise Unknown
+
+        rig.windows.focus = focus
+    rig.windows.stuck = change == "skyhand stays"
+    approve(b)
+    assert "nothing was sent" in (await answer(session)).response["error"] and not rig.log
+
+
 async def test_a_window_in_sight_asks_without_closing_the_launcher(bench, rig):
     rig.windows.in_sight = rig.windows.exists = True
     b, session = await asked_for_keys(bench, rig)
