@@ -28,6 +28,7 @@ _COVERED = 0.65
 class Shot(NamedTuple):
     jpeg: bytes
     overview: bytes | None  # None if the page sent none
+    after: float = -math.inf  # grabbed later than this, by the bridge's clock
 
 
 def changed_at(old: bytes, new: bytes, x: int, y: int) -> bool:

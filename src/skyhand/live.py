@@ -472,6 +472,8 @@ class LiveBridge:
         self._frame_arrived = float("-inf")  # when the page's previous one came
         self._overview: bytes | None = None  # of the frame about to come
         self._newest: Shot | None = None  # the page's latest, sent on or not
+        # From when pictures are without skyhand's window, which has been put away.
+        self._clear_from = float("-inf")
         self._at_start: Shot | None = None  # the latest when the last action began
         self._frames = 0  # how many the page has sent, which it counts too
         self.sends_pictures = False  # with a request, to a page that has no frames itself
@@ -514,7 +516,7 @@ class LiveBridge:
         now = self._clock()
         previous, self._frame_arrived = self._frame_arrived, now
         self._frames += 1
-        shot = self._newest = Shot(jpeg, self._overview)
+        shot = self._newest = Shot(jpeg, self._overview, previous)
         self._newest_after = previous
         self._overview = None
         if not (link := self._link):
@@ -1082,7 +1084,7 @@ class LiveBridge:
         # A risky call never reaches dispatch unasked, even if armed just now.
         if asked and not self._guard.armed:
             return {"error": "control is off"}
-        behind = await self._step_aside(call, generation)
+        await self._step_aside(call, generation)
         if asked:
             if not self._still_allowed(generation):
                 return _DENIED
@@ -1102,7 +1104,7 @@ class LiveBridge:
                 if approval == "button":
                     await _first_of(self._sleep(_BUTTON_DELAY), refused.wait(), ended())
                     await self._emit(protocol.confirm_done(call.id))
-                await self._desktop.windows.step_aside()
+                await self._put_away()
                 if call.name in ("click", "drag"):
                     await _first_of(self._sheet_gone(), refused.wait(), ended())
             finally:
@@ -1114,12 +1116,12 @@ class LiveBridge:
                 return _DENIED
             link.unapproved = False
         if not asked:
-            if behind and (refusal := self._refuse_click_behind(call, seen)):
-                return refusal
             if refusal := await self._refuse_covered_click(call, generation, seen):
                 return refusal
             if self._guard.generation != generation:  # STOP, perhaps since undone
                 return _DENIED
+        if refusal := self._refuse_click_behind(call, seen):
+            return refusal
         if refusal := self._refuse_blind_click(call, asked, seen, shown):
             return refusal
         acted = functools.partial(setattr, link, "acted", True)
@@ -1130,23 +1132,36 @@ class LiveBridge:
             if self._acting:
                 self._acting, self._acted_at = False, self._clock()
 
-    async def _step_aside(self, call: types.FunctionCall, generation: int) -> bool:
-        """Get skyhand's window off the screen; True if it was on it, which changes the picture."""
+    async def _step_aside(self, call: types.FunctionCall, generation: int) -> None:
+        """Get skyhand's window off the screen before the call."""
         if not self._still_allowed(generation) or checked(call.name, call.args) is None:
-            return False
+            return
+        if await self._put_away() and call.name in ("click", "drag"):
+            await self._unless_stopped(self._sheet_gone(), generation)
+
+    async def _put_away(self) -> bool:
         if not await self._desktop.windows.step_aside():
             return False
-        if call.name in ("click", "drag"):
-            await self._unless_stopped(self._sheet_gone(), generation)
+        self._clear_from = self._clock() + _SHEET_FADE
         return True
 
     def _refuse_click_behind(self, call: types.FunctionCall, seen: Shot | None) -> dict | None:
-        """In every level: the model has not seen what was behind skyhand's window."""
-        now = self._newest
-        if not (seen and seen.overview and now and now.overview):
+        """In every level: a click must not hit what skyhand's window hid from the model.
+
+        Unless the model has seen the screen since that window went, the place must look as
+        it did before. What cannot be compared is refused.
+        """
+        if self._clear_from == float("-inf") or not (points := _ends(call)):
             return None
-        if any(changed_at(seen.overview, now.overview, *point) for point in _ends(call)):
-            return self._refused(_CHANGED)
+        now = self._newest
+        if now is None or now.after < self._clear_from:
+            return self._refused(_NO_FRAME)
+        if seen and seen.after >= self._clear_from:
+            return None
+        if not (seen and seen.overview and now.overview) or any(
+            changed_at(seen.overview, now.overview, *point) for point in points
+        ):
+            return self._refused(_CHANGED)  # with the new picture, which it then has seen
         return None
 
     async def _sheet_gone(self) -> None:

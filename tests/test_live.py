@@ -188,6 +188,7 @@ class Bench:
         if blind:  # most tests send no pictures, without which no click is allowed
             self.bridge._refuse_blind_click = lambda *_: None
             self.bridge._refuse_covered_click = allow
+            self.bridge._refuse_click_behind = lambda *_: None
         self.task = None
 
     async def emit(self, event):
@@ -4026,33 +4027,101 @@ async def test_a_call_that_is_refused_anyway_does_not_move_it(bench, rig):
     assert rig.windows.asked == ["open"]
 
 
-@pytest.mark.parametrize("level", ["needed", "full"])
-async def test_a_click_on_what_was_behind_it_is_refused_once(bench, rig, level):
-    """The model saw skyhand there, not what the click would now hit."""
+async def moved_aside(bench, rig, level, *shown):
+    """A click for which skyhand's window has just gone; `shown` are the frames after that."""
     b, session = await watching(bench, level=level)
     rig.windows.in_sight = True
     b.sheet_wait.clear()
     session.say(calls(click("a")))
     await until(lambda: b.sheet_waits)
-    b.now += 0.4
-    await show_screen(b, b"fading", screen(12))
-    b.now += 0.1
-    await show_screen(b, b"behind", screen(12))  # as dark, so not much of a change
+    b.now += 0.5
+    for pixels in shown:
+        await show_screen(b, b"behind", pixels)
+        b.now += 0.1
     b.sheet_wait.set()
-    assert "screen changed" in (await answer(session)).response["error"]
+    return b, session, (await answer(session)).response
+
+
+ALL_LEVELS = pytest.mark.parametrize("level", ["ask", "needed", "full"])
+
+
+@ALL_LEVELS
+async def test_a_click_on_what_was_behind_it_is_refused_once(bench, rig, level):
+    """The model saw skyhand there, not what the click would now hit."""
+    dark = screen(12)  # as dark as skyhand, so not much of a change
+    b, session, response = await moved_aside(bench, rig, level, dark, dark)
+    assert "screen changed" in response["error"]
     assert pictures(session) == [[("image/jpeg", b"behind")]] and not rig.log
     b.now += 1
-    await show_screen(b, b"behind", screen(12))
+    await show_screen(b, b"behind", dark)
+    await show_screen(b, b"behind", dark)
     session.say(calls(click("b")))
     assert (await answer(session, 2)).response == SENT
     assert button_presses(rig) == 1
+
+
+@ALL_LEVELS
+async def test_a_click_beside_it_goes_ahead(bench, rig, level):
+    _, _, response = await moved_aside(bench, rig, level, screen(), screen(255, column=200))
+    assert response == SENT and button_presses(rig) == 1
+
+
+@ALL_LEVELS
+@pytest.mark.parametrize("shown", [(), (screen(),)], ids=["none", "perhaps from before"])
+async def test_no_click_on_a_picture_from_before_it_moved(bench, rig, level, shown):
+    """A frame is only surely newer than the one before it."""
+    _, session, response = await moved_aside(bench, rig, level, *shown)
+    assert "no current picture" in response["error"]
+    session.say(calls(click("b")))  # again, though there is no window to move now
+    assert "no current picture" in (await answer(session, 2)).response["error"]
+    assert not rig.log
+
+
+@ALL_LEVELS
+@pytest.mark.parametrize("missing", ["seen", "seen copy", "newest copy"])
+async def test_no_click_after_it_moved_without_pictures_to_compare(bench, rig, level, missing):
+    session = FakeSession()
+    b = bench(session, blind=False, level=level, auto=True)
+    await b.start()
+    if missing != "seen":
+        for _ in range(2):
+            await (
+                b.bridge.frame(b"x") if missing == "seen copy" else show_screen(b, b"x", screen())
+            )
+        await until(lambda: session.video)
+        b.now += 2
+        await b.bridge.text("bấm vào đó")
+        b.now += 4
+    rig.windows.in_sight = True
+    b.sheet_wait.clear()
+    session.say(calls(click("a")))
+    await until(lambda: b.sheet_waits)
+    for _ in range(3):
+        b.now += 0.3
+        if missing == "newest copy":
+            await b.bridge.frame(b"new")
+        else:
+            await show_screen(b, b"new", screen())
+    b.sheet_wait.set()
+    assert "error" in (await answer(session)).response
+    assert not rig.log
+
+
+async def test_no_click_on_a_picture_from_before_the_request_went(bench, rig):
+    b, session = await watching(bench, auto=False)
+    rig.windows.exists = True
+    session.say(calls(click("a")))
+    await until(lambda: b.of("confirm_request"))
+    b.bridge.confirm("a", True)
+    assert "no current picture" in (await answer(session)).response["error"]
+    assert not rig.log
 
 
 @pytest.mark.parametrize("answered", ["voice", "button"])
 async def test_comes_up_to_ask_and_goes_before_acting(bench, rig, answered):
     session = FakeSession([calls(("1", "press_keys", {"keys": ["enter"]}))])
     b = bench(session, level="ask")
-    rig.windows.in_sight = True
+    rig.windows.in_sight = rig.windows.exists = True
     await b.start()
     await until(lambda: b.of("confirm_request"))
     assert rig.windows.asked == ["open", "aside", "show"] and not rig.log

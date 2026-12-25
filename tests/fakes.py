@@ -40,6 +40,7 @@ class FakeWindows:
     def __init__(self):
         self.asked: list[str] = []
         self.in_sight = self.has_focus = self.stuck = False
+        self.exists = False  # else show() has nothing to show
         self.under = None  # the active window, when skyhand's is not
 
     async def open(self) -> None:
@@ -64,7 +65,7 @@ class FakeWindows:
 
     async def show(self) -> None:
         self.asked.append("show")
-        self.in_sight = self.has_focus = True
+        self.in_sight = self.has_focus = self.exists
 
     def close(self) -> None:
         self.asked.append("close")
