@@ -20,7 +20,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from skyhand import __main__ as entry
 from skyhand import protocol, server
-from skyhand.config import ApiKey, Settings
+from skyhand.config import ApiKey, Idle, Settings
 from skyhand.frames import SIZE
 from skyhand.language import Language
 from skyhand.live import LiveBridge
@@ -1236,7 +1236,7 @@ def test_main_explains_uinput_in_the_chosen_language(monkeypatch, tmp_path, caps
 def test_a_session_speaks_the_language_chosen_last(monkeypatch, tmp_path):
     spoken, shown = [], []
 
-    def bridge(connect, desktop, guard, emit, language):
+    def bridge(connect, desktop, guard, emit, language, **_):
         spoken.append(language)
         return FakeBridge(emit)
 
@@ -1796,3 +1796,95 @@ def test_a_key_that_cannot_be_saved_is_not_used(key_rig, key_client, monkeypatch
     monkeypatch.setattr("skyhand.config.replace_file", fail)
     assert put_key(key_client).status_code == 503
     assert key_rig.key.value == ""
+
+
+def put_idle(client, minutes=10):
+    return client.put("/api/idle", headers=AUTH, json={"minutes": minutes})
+
+
+@pytest.fixture
+def idle_rig(tmp_path):
+    rig = Rig()
+    rig.idle = Idle(tmp_path / "idle.json")
+    rig.app = server.create_app(
+        Settings(api_key=KEY), rig.guard, rig.factory, TOKEN, None, idle=rig.idle
+    )
+    return rig
+
+
+@pytest.fixture
+def idle_client(idle_rig):
+    with TestClient(idle_rig.app, base_url=BASE) as client:
+        yield client
+
+
+def test_the_idle_time_is_shown_and_kept(idle_rig, idle_client, tmp_path):
+    assert idle_client.get("/api/idle", headers=AUTH).json() == {"minutes": 5}
+    for minutes in (10, 0):
+        assert put_idle(idle_client, minutes).json() == {"minutes": minutes}
+        assert idle_client.get("/api/idle", headers=AUTH).json() == {"minutes": minutes}
+        assert Idle(tmp_path / "idle.json").value == minutes
+
+
+def test_the_idle_time_is_only_for_the_page(idle_rig, idle_client):
+    foreign = {**AUTH, "origin": "http://evil.example"}
+    for sent, status in (({}, 401), (foreign, 403)):
+        assert idle_client.get("/api/idle", headers=sent).status_code == status
+        answer = idle_client.put("/api/idle", headers=sent, json={"minutes": 0})
+        assert answer.status_code == status
+    assert idle_rig.idle.value == 5
+
+
+@pytest.mark.parametrize(
+    "body", [b"", b"0", b'{"minutes": "0"}', b'{"minutes": false}', b'{"minutes": 1}', b'{"m": 0}']
+)
+def test_a_bad_idle_time_is_refused(idle_rig, idle_client, body):
+    assert idle_client.put("/api/idle", headers=AUTH, content=body).status_code == 400
+    assert idle_rig.idle.value == 5
+
+
+def test_the_idle_time_stays_during_a_session_and_just_after(idle_rig, idle_client, monkeypatch):
+    """The model could turn it off in the page."""
+    with ws(idle_client) as sock:
+        sync(sock)
+        assert put_idle(idle_client, 0).status_code == 409
+    while not idle_rig.bridge.closed:
+        time.sleep(0.01)
+    assert put_idle(idle_client, 0).status_code == 409
+    assert idle_rig.idle.value == 5
+    now = time.monotonic()
+    monkeypatch.setattr(server.time, "monotonic", lambda: now + 60)
+    assert put_idle(idle_client, 0).status_code == 200
+
+
+def test_an_idle_time_that_cannot_be_saved_is_not_used(idle_rig, idle_client, monkeypatch):
+    def fail(*_):
+        raise PermissionError
+
+    monkeypatch.setattr("skyhand.config.replace_file", fail)
+    assert put_idle(idle_client, 0).status_code == 503
+    assert idle_rig.idle.value == 5
+
+
+def test_a_session_gets_the_idle_time_chosen_last(monkeypatch, tmp_path):
+    given = []
+
+    def bridge(*_, idle_minutes, **__):
+        given.append(idle_minutes)
+        return FakeBridge(_[3])
+
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
+    monkeypatch.setattr(entry, "LiveBridge", bridge)
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls:
+        entry.main()
+    with TestClient(calls["app"], base_url=BASE) as client:
+        for minutes in (5, 30):
+            until_free(client)
+            if minutes != 5:
+                now = time.monotonic()
+                with monkeypatch.context() as later:
+                    later.setattr(server.time, "monotonic", lambda now=now: now + 60)
+                    assert put_idle(client, minutes).status_code == 200
+            with ws(client) as sock:
+                sync(sock)
+    assert given == [5, 30]

@@ -19,7 +19,7 @@ Before you start, close your password manager, secret files and private conversa
 
 ## When the screen is watched {#watching}
 
-In the app on COSMIC, from Start until the session ends. There is no dialog; the window says “Watching the screen”.
+In the app on COSMIC, from Start until the session ends, which it also does [by itself](sessions.md#idle) when you have been away. There is no dialog; the window says “Watching the screen”.
 
 On other desktops the screen may stay shared between sessions, though no picture is sent then. **Stop sharing** ends that.
 

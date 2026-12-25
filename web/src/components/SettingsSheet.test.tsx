@@ -10,6 +10,7 @@ let server: { set: boolean; locked: boolean };
 let status: number;
 let sent: string[];
 let languageStatus: number;
+let idle: { minutes?: number; status: number };
 const saved = vi.fn();
 
 const field = () => screen.queryByLabelText<HTMLInputElement>(/API key$/);
@@ -25,10 +26,17 @@ beforeEach(() => {
   saved.mockClear();
   setLanguage("en");
   languageStatus = 200;
+  idle = { minutes: 5, status: 200 };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url === "/api/language") {
       sent.push(`${init.method} ${init.body as string}`);
       return { status: languageStatus, json: async () => JSON.parse(init.body as string) };
+    }
+    if (url === "/api/idle") {
+      if (init.method === "PUT") sent.push(`idle ${init.body as string}`);
+      if (init.method === "PUT" && idle.status === 200) idle.minutes = JSON.parse(init.body as string).minutes;
+      const body = init.method === "PUT" && idle.status !== 200 ? { ok: false } : { minutes: idle.minutes };
+      return { status: idle.status, json: async () => body };
     }
     if (init.method !== "PUT") return { status: 200, json: async () => ({ ...server }) };
     sent.push(init.body as string);
@@ -132,4 +140,39 @@ test.each([
   expect(language()).toBe("en");
   expect(choice("English").checked).toBe(true);
   expect(screen.getByText(words).closest("[role=status]")).toBeTruthy();
+});
+
+const idleTime = () => screen.queryByLabelText<HTMLSelectElement>("End a forgotten session");
+const chooseIdle = (value: string) => act(async () => fireEvent.change(idleTime()!, { target: { value } }));
+
+test("the idle time is chosen here, and can be turned off", async () => {
+  await open();
+  expect(idleTime()!.value).toBe("5");
+  await chooseIdle("0");
+  expect(sent).toEqual(['idle {"minutes":0}']);
+  expect(idleTime()!.selectedOptions[0]!.textContent).toBe("Never");
+});
+
+test("the idle time is fixed during a session", async () => {
+  server.locked = true;
+  await open();
+  expect(idleTime()!.disabled).toBe(true);
+  expect(screen.getByText(/This cannot be changed during a session/)).toBeTruthy();
+});
+
+test.each([
+  [409, /there is a session/],
+  [503, /could not save/],
+])("the old idle time stays when the server answers %i", async (code, words) => {
+  await open();
+  idle.status = code;
+  await chooseIdle("0");
+  expect(idleTime()!.value).toBe("5");
+  expect(screen.getByText(words)).toBeTruthy();
+});
+
+test("without an answer there is no idle time to choose", async () => {
+  idle.minutes = undefined;
+  await open();
+  expect(idleTime()).toBeNull();
 });

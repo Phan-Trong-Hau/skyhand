@@ -14,6 +14,8 @@ Mỗi cách sau đều tắt điều khiển ngay, và chỉ bạn mới bật l
 - **Dừng điều khiển** ở biểu tượng trên khay;
 - một phím tắt của riêng bạn, dùng được từ mọi cửa sổ.
 
+Điều khiển cũng tắt khi một [phiên bị bỏ quên](sessions.md#idle) tự kết thúc.
+
 > Nói “dừng” không có tác dụng khi micro tắt hoặc khi cửa sổ báo “Đang kết nối lại”.
 
 ## Phím tắt dừng khẩn cấp {#shortcut}

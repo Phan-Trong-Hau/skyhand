@@ -302,6 +302,8 @@ describe.each(langs)("the claims in %s", (lang) => {
     has("approval", find(live, /_PHRASE_GAP = ([\d.]+)/).replace(".", lang === "vi" ? "," : "\\."));
     has("stop", find("src/skyhand/safety.py", /max_actions: int = (\d+)/));
     has("stop", find("src/skyhand/safety.py", /_FULL_ACTIONS = (\d+)/));
+    has("sessions", find("src/skyhand/config.py", /DEFAULT_IDLE = (\d+)/));
+    for (const minutes of find("src/skyhand/config.py", /IDLE_MINUTES = \(([\d, ]+), 0\)/).split(", ")) has("sessions", minutes);
     has("voice", find(live, /_TYPING_BLOCK = (\d+)/));
     has("sessions", find("src/skyhand/history.py", /limit: int = (\d+)/));
     has("voice", Number(find("web/src/lib/protocol.ts", /MAX_TEXT = (\d+)/)).toLocaleString(lang).replace(".", "\\."));

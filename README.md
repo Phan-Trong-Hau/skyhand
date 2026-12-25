@@ -83,6 +83,7 @@ cd dist/packages
 On COSMIC the app sees the whole screen as soon as you press **Start**, without a dialog.
 
 To stop, press **STOP** or `Esc` in the window, say "stop", or use your shortcut. Saying "stop" does nothing while the microphone is off or the window says "Reconnecting".
+A session also [ends by itself](site/docs/en/sessions.md#idle) after 5 minutes without you and without an action.
 
 ### Check the computer
 

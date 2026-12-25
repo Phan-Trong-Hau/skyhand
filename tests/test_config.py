@@ -3,7 +3,17 @@ from pathlib import Path
 
 import pytest
 
-from skyhand.config import ApiKey, ConfigError, load_settings, read_level, save_level, settings_path
+from skyhand.config import (
+    DEFAULT_IDLE,
+    IDLE_MINUTES,
+    ApiKey,
+    ConfigError,
+    Idle,
+    load_settings,
+    read_level,
+    save_level,
+    settings_path,
+)
 
 
 def test_defaults():
@@ -155,3 +165,57 @@ def test_what_is_no_key_is_refused_and_not_repeated(tmp_path, bad):
     with pytest.raises(ValueError, match="^not an API key$"):
         key.save(bad)
     assert key.value == "" and not path.exists()
+
+
+def test_idle_minutes_are_five_until_changed_and_then_kept(tmp_path):
+    path = tmp_path / "new" / "idle.json"
+    idle = Idle(path)
+    assert idle.value == DEFAULT_IDLE == 5
+    for minutes in IDLE_MINUTES:
+        idle.save(minutes)
+        assert idle.value == minutes == Idle(path).value
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize("bad", [1, -5, 5.0, True, False, "5", None, [5], 10**9])
+def test_other_idle_minutes_are_refused(tmp_path, bad):
+    idle = Idle(tmp_path / "idle.json")
+    with pytest.raises(ValueError, match="unknown"):
+        idle.save(bad)
+    assert idle.value == 5 and not list(tmp_path.iterdir())
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        b"",
+        b"0",
+        b"{}",
+        b'{"idle": 0}',
+        b'{"idle": 0, "signature": "x"}',
+        b'{"idle": false, "signature": 1}',
+        b"\xff",
+        b"[" * 100_000,
+    ],
+)
+def test_the_model_cannot_turn_idle_off_by_editing_the_file(tmp_path, content):
+    path = tmp_path / "idle.json"
+    Idle(path).save(30)
+    path.write_bytes(content)
+    assert Idle(path).value == 5
+
+
+def test_a_signature_is_good_for_its_own_value_only(tmp_path):
+    path = tmp_path / "idle.json"
+    Idle(path).save(30)
+    path.write_text(path.read_text().replace("30", "0"))
+    assert Idle(path).value == 5
+
+
+def test_saving_idle_leaves_the_level_as_it_was(tmp_path):
+    level = tmp_path / "settings.json"
+    Idle(tmp_path / "idle.json").save(0)
+    assert read_level(level) == "needed"  # still without a trace of one
+    save_level(level, "full")
+    Idle(tmp_path / "idle.json").save(10)
+    assert read_level(level) == "full"

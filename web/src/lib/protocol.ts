@@ -15,7 +15,10 @@ export type ServerEvent =
   /** Before any input of the model's, and after it: what is typed in between may be its. */
   | { type: "acting"; value: boolean }
   | { type: "status"; state: ConnectionStatus; detail: string }
-  | { type: "armed"; value: boolean }
+  /** "by" is for the history. */
+  | { type: "armed"; value: boolean; by?: string }
+  /** By itself: nobody was there for so many minutes, or the computer has been asleep. */
+  | { type: "session_ended"; reason: "idle" | "suspend"; minutes: number }
   | {
       type: "confirm_request";
       id: string;
@@ -103,6 +106,8 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     isString(e.detail),
   acting: (e) => typeof e.value === "boolean",
   armed: (e) => typeof e.value === "boolean",
+  session_ended: (e) =>
+    (e.reason === "idle" || e.reason === "suspend") && typeof e.minutes === "number",
   confirm_request: (e) =>
     isString(e.id) &&
     isString(e.name) &&

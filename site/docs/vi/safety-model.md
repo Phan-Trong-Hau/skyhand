@@ -20,7 +20,8 @@ Model không được tin: nó đọc màn hình, và chữ trên màn hình có
 | Cú bấm đã duyệt chỉ chạy nếu hình quanh đích không đổi. | `frames.py` |
 | Phím không bao giờ tới cửa sổ của chính skyhand (chỉ biết được trên COSMIC). | `windows.py` |
 | Không điều khiển khi có hơn một màn hình. | trang, và `server.py` khi nó chụp |
-| Không nhận khoá API mới trong phiên và 2 giây sau đó. | `server.py` |
+| Không nhận khoá API mới và thời gian bỏ quên mới trong phiên và 2 giây sau đó. | `server.py` |
+| [Phiên bị bỏ quên](sessions.md#idle) tự kết thúc và tắt điều khiển. | `live.py`, `_until_left_alone` |
 
 Một công cụ mới sẽ chạy mà không hỏi, cho tới khi được thêm vào `_is_risky`.
 

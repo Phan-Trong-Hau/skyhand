@@ -169,6 +169,7 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return { ...state, refusal: { text: ev.reason } };
     case "mic":
       return { ...state, mic: ev.on, micProblem: ev.problem ? { text: ev.problem } : null };
+    case "session_ended":
     case "mic_answer":
     case "speaker_answer":
       return state; // the session acts on it

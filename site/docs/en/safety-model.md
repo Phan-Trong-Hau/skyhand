@@ -20,7 +20,8 @@ The model is not trusted: it reads the screen, and text on the screen can steer 
 | An approved click runs only if the picture around the target is unchanged. | `frames.py` |
 | Keys never go to skyhand's own window (known on COSMIC only). | `windows.py` |
 | No control with more than one monitor. | the page, and `server.py` when it captures |
-| No new API key during a session or for 2 seconds after it. | `server.py` |
+| No new API key and no new idle time during a session or for 2 seconds after it. | `server.py` |
+| A [forgotten session](sessions.md#idle) ends, and turns control off. | `live.py`, `_until_left_alone` |
 
 A new tool runs unasked until it is added to `_is_risky`.
 

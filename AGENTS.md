@@ -56,6 +56,9 @@ cd web && npm test                            # also in desktop/ and site/
   nothing is known, so do not rely on it elsewhere; but only the desktop's complete list may say so. Any other failure refuses keys.
 - A window of ours that the user has brought up stays: actions wait (`_wait_for_user`). Whatever raises it for us goes through `Windows.show()`.
 - The API key is set in the page's settings, never while there is a session or 2 s after one, and never sent back to the page.
+- A session ends by itself (`_until_left_alone` in `live.py`) after some minutes without the user and without an action, and after the
+  computer has been asleep. That is a STOP. What counts as the user is what resets the action limit (`_user_spoke`) and an answered request; a refused call
+  counts as nothing. The time is in `idle.json`, signed with a key of its own, and changes only when the API key may.
 - The model is told that input was sent, never that it worked. Window titles are chosen by web pages: only as
   `untrusted_title`, and not at all if they pose as a `[skyhand]` note.
 - The page hears of an action (`acting`) before its input, and its message box takes nothing until 2 s after it.

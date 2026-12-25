@@ -12,6 +12,17 @@ Trên COSMIC, cửa sổ skyhand tự thu nhỏ trước khi thao tác và hiệ
 
 Phiên mới không nhớ phiên trước.
 
+## Phiên bị bỏ quên tự kết thúc {#idle}
+
+Sau 5 phút mà bạn không nói, không gõ gì và skyhand không làm gì, phiên kết thúc và điều khiển tắt, nên giọng nói và màn hình của bạn không còn tới Google. Cửa sổ cho biết lý do. Chỉ bạn mới bắt đầu được phiên mới.
+
+- Chọn thời gian khác trong **Cài đặt** khi không có phiên nào: 2, 5, 10 hoặc 30 phút, hoặc không bao giờ.
+- Thao tác đang chạy, hoặc đang chờ bạn duyệt, được làm cho xong trước.
+- Giọng của chính skyhand và tiếng vọng của nó không được tính là bạn. Người khác hay tivi gần micro thì có.
+- Nếu máy đã ngủ, phiên kết thúc ngay khi máy thức dậy, dù bạn chọn thời gian nào.
+
+> Khoá màn hình không kết thúc phiên. Hãy bấm **Kết thúc** hoặc **STOP** trước khi rời máy.
+
 ## Lịch sử {#history}
 
 skyhand lưu chữ của mỗi phiên: lời bạn nói và gõ, câu trả lời, thao tác, kết quả duyệt, và điều khiển được bật hay tắt bởi cái gì. Nó không lưu tiếng và hình.

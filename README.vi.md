@@ -83,6 +83,7 @@ cd dist/packages
 Trên COSMIC, bấm **Bắt đầu** là ứng dụng xem toàn màn hình ngay, không có hộp thoại.
 
 Muốn dừng, bấm **STOP** hoặc `Esc` trong cửa sổ, nói "dừng", hoặc dùng phím tắt của bạn. Nói "dừng" không có tác dụng khi micro tắt hoặc cửa sổ báo "Đang kết nối lại".
+Phiên cũng [tự kết thúc](site/docs/vi/sessions.md#idle) sau 5 phút không có bạn và không có thao tác nào.
 
 ### Kiểm tra máy
 

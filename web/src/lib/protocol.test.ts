@@ -36,6 +36,8 @@ describe("parseEvent", () => {
     { type: "level", level: "full" },
     { type: "confirm_done", id: "c" },
     { type: "warning", code: "history" },
+    { type: "session_ended", reason: "idle", minutes: 5 },
+    { type: "session_ended", reason: "suspend", minutes: 0 },
     { type: "warning", code: "windows" },
   ];
   it.each(valid)("accepts $type", (event) => {
@@ -83,6 +85,8 @@ describe("parseEvent", () => {
     '{"type":"confirm_done"}',
     '{"type":"text_refused","reason":"other"}',
     '{"type":"warning"}',
+    '{"type":"session_ended","reason":"other","minutes":5}',
+    '{"type":"session_ended","reason":"idle"}',
     '{"type":"warning","code":"other"}',
     '{"type":"warning","warning":"text"}',
   ])("rejects %s", (data) => {

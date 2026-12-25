@@ -243,6 +243,16 @@ export const vi: Text = {
     failed: "Chưa đổi được ngôn ngữ: không kết nối được với skyhand.",
   },
 
+  idle: {
+    title: "Kết thúc phiên bị bỏ quên",
+    text: "Sau chừng này thời gian bạn không nói, không nhắn và không có thao tác nào, phiên sẽ kết thúc và điều khiển tắt.",
+    minutes: (count) => `${number(count)} phút`,
+    never: "Không bao giờ",
+    locked: "Không đổi được khi đang có phiên, để skyhand không tự đổi.",
+    refused: "Chưa đổi được: đang có phiên, hoặc phiên vừa kết thúc. Đợi vài giây rồi thử lại.",
+    failed: "Chưa đổi được: không kết nối được với skyhand, hoặc skyhand không lưu được.",
+  },
+
   past: {
     list: "Danh sách",
     deleteAll: "Xoá tất cả",
@@ -306,6 +316,10 @@ export const vi: Text = {
     checkMonitor:
       "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.",
     sharingEnded: "Đã ngừng chia sẻ màn hình.",
+    idleEnd: (minutes) =>
+      `Bạn không nói hay nhắn gì trong ${number(minutes)} phút, nên skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.`,
+    suspendEnd:
+      "Máy vừa ở chế độ ngủ, nên skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.",
     micEnded: "Micro đã ngắt.",
     busy: "skyhand đang bận với một cửa sổ khác.",
     lost: "Mất kết nối với skyhand.",
@@ -351,6 +365,8 @@ export const vi: Text = {
     esc: "phím Esc trong cửa sổ skyhand",
     monitor: "có thêm màn hình",
     level: "đổi mức quyền",
+    idle: "phiên tự kết thúc vì bạn không có ở đó",
+    suspend: "máy đã ngủ",
     word: "nói hoặc gõ “dừng”",
     overlay: "nút STOP trên màn hình",
     shortcut: "phím tắt hoặc biểu tượng trên khay",

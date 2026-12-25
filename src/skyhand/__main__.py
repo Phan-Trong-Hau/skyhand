@@ -15,7 +15,7 @@ from typing import NoReturn
 import uvicorn
 from evdev.uinput import UInputError
 
-from .config import ApiKey, Settings, history_path, load_settings, settings_path
+from .config import ApiKey, Idle, Settings, history_path, load_settings, settings_path
 from .history import History
 from .input import open_desktop
 from .language import Language
@@ -131,6 +131,7 @@ def main() -> None:
     settings = load_settings(os.environ, Path(".env"), need_key=False)
     api_key = ApiKey(settings.api_key, settings_path(os.environ).with_name(".env"))
     language = Language(settings_path(os.environ).with_name("language"))
+    idle = Idle(settings_path(os.environ).with_name("idle.json"))
     # Under systemd stdout goes to the journal, so the token must not be printed.
     service = os.environ.get("SKYHAND_SERVICE") == "1"
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
@@ -150,7 +151,9 @@ def main() -> None:
 
         def make_bridge(emit: Emit) -> LiveBridge:
             connect = gemini_connect(replace(settings, api_key=api_key.value))
-            return LiveBridge(connect, desktop, guard, emit, language=language.value)
+            return LiveBridge(
+                connect, desktop, guard, emit, language=language.value, idle_minutes=idle.value
+            )
 
         token = secrets.token_urlsafe(24)
         app = create_app(
@@ -168,6 +171,7 @@ def main() -> None:
             ),
             api_key,
             language,
+            idle,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

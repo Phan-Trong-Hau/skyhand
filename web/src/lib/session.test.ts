@@ -510,6 +510,20 @@ describe("ending", () => {
     expectReleased();
   });
 
+  it.each([
+    ["idle", /nothing for 5 minutes/],
+    ["suspend", /asleep/],
+  ])("says why a session ended by itself, and starts nothing again: %s", async (reason, words) => {
+    const client = await live();
+    const { length } = FakeSocket.all;
+    socket().receive({ type: "session_ended", reason, minutes: 5 });
+    expect(state(client)).toMatchObject({ phase: "ended", armed: false, confirm: null });
+    expect(state(client).detail).toMatch(words);
+    expect(mic.readyState).toBe("ended");
+    expect(FakeSocket.all).toHaveLength(length);
+    expect(socket().closes).toBe(1);
+  });
+
   it("ends on a fatal server error, keeping its detail", async () => {
     const client = await live();
     socket().receive({ type: "status", state: "error", detail: "ClientError 429" });

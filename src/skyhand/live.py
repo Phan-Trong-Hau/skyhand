@@ -18,7 +18,7 @@ from google import genai
 from google.genai import errors, types
 
 from . import protocol
-from .config import Settings
+from .config import DEFAULT_IDLE, Settings
 from .frames import SIZE, Shot, changed, changed_at, covered_at
 from .input import KEY_NAMES, MODIFIERS, Desktop, key_code
 from .language import DEFAULT_LANGUAGE, VOICES, Voice, words
@@ -124,6 +124,8 @@ _MAX_SHOWN = 20_000  # of what it typed since the last Enter, in a request
 _MAX_BEFORE = 2_000  # and of what it typed before that: less, as it is in every request
 _HOLD = 10.0  # seconds that an action waits for the user to leave skyhand's window
 _USER_POLL = 0.2
+_IDLE_POLL = 1.0
+_ASLEEP = 2.0  # seconds of sleep that count: the two clocks are not read at the same moment
 _NOTE = "[skyhand]"  # starts what we tell the model ourselves, sent as text too
 _FATAL = ("RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND")
 # What a closed WebSocket gives instead of a status: only a sentence.
@@ -294,6 +296,11 @@ def _describe(exc: BaseException) -> tuple[str, bool]:
     code = getattr(exc, "code", None)
     parts = [type(exc).__name__, code if isinstance(code, int) else None, marker]
     return " ".join(str(p) for p in parts if p is not None), marker is not None
+
+
+def time_asleep() -> float:
+    """Seconds that the computer has been suspended since it started."""
+    return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
 
 def _code(name: str) -> int | None:
@@ -516,7 +523,10 @@ class LiveBridge:
         clock=time.monotonic,
         sleep=asyncio.sleep,
         language: str = DEFAULT_LANGUAGE,
+        idle_minutes: int = DEFAULT_IDLE,
+        asleep: Callable[[], float] = time_asleep,
     ):
+        """After idle_minutes without the user and without an action the session ends; 0: never."""
         self._voice = VOICES[language]
         self._connect = connect
         self._desktop = desktop
@@ -524,6 +534,9 @@ class LiveBridge:
         self._emit_to = emit
         self._clock = clock
         self._sleep = sleep
+        self._idle_minutes = idle_minutes
+        self._asleep = asleep
+        self._user_at = clock()  # the latest sign of the user, or the start
         self._link: _Link | None = None
         self._main: asyncio.Task | None = None
         self._closed = False
@@ -592,15 +605,62 @@ class LiveBridge:
         """Serve sessions until close() or a fatal error."""
         if self._closed:
             return
+        self._user_at = self._clock()
         self._main = asyncio.create_task(self._serve())
+        ending = asyncio.create_task(self._until_left_alone())
         try:
-            await asyncio.wait([self._main])
+            await asyncio.wait([self._main, ending], return_when=asyncio.FIRST_COMPLETED)
+            if ending.done():
+                if ending.exception():  # then nobody would end the session
+                    self._guard.stop()
+                await self.close()
         finally:
+            ending.cancel()
             if not self._main.done():  # run() itself was cancelled
                 self._main.cancel()
-                await asyncio.wait([self._main])
+            await asyncio.wait([self._main, ending])
+        if not ending.cancelled():
+            await self._emit(ending.result())
         if not (self._closed and self._main.cancelled()):
             self._main.result()
+
+    async def _until_left_alone(self) -> dict:
+        """Wait until the session has to end by itself. Turn control off then, and say why.
+
+        A call that is running or waiting for approval is not cut short for idleness, but
+        calls that do nothing do not keep the session alive.
+        """
+        slept = self._asleep()
+        while True:
+            running = self._running_call()
+            if running:
+                await asyncio.wait([running], timeout=_IDLE_POLL)
+            else:
+                await asyncio.sleep(_IDLE_POLL)
+            if self._asleep() - slept >= _ASLEEP:
+                reason = "suspend"
+            elif self._is_idle() and (not self._running_call() or (running and running.done())):
+                reason = "idle"
+            else:
+                continue
+            was_on = self._guard.armed
+            self._guard.stop()
+            if was_on:
+                await self._emit(protocol.armed(False, reason))
+            return protocol.session_ended(reason, self._idle_minutes)
+
+    def _running_call(self) -> asyncio.Task | None:
+        running = self._link and self._link.running
+        return running[1] if running and not running[1].done() else None
+
+    def _is_idle(self) -> bool:
+        since = max(self._user_at, self._acted_at)
+        return self._idle_minutes > 0 and self._clock() - since >= self._idle_minutes * 60
+
+    def _user_spoke(self) -> None:
+        """What is surely the user: a new count of actions, and of idle time."""
+        self._guard.user_spoke()
+        self._user_at = self._clock()
 
     async def audio(self, chunk: bytes) -> None:
         """Queue a chunk for Gemini without waiting for the network."""
@@ -637,6 +697,7 @@ class LiveBridge:
     def confirm(self, id: str, allow: bool) -> None:
         """Answer a confirm_request; unknown or already closed ids are ignored."""
         if self._confirming and self._confirming[0] == id and not self._confirming[1].done():
+            self._user_at = self._clock()  # the model can press nothing while its call waits
             self._confirming[1].set_result("button" if allow is True else None)
 
     async def text(self, value: str) -> None:
@@ -660,7 +721,7 @@ class LiveBridge:
         if _poses_as_note(value) or self._is_echo(value):
             await self._emit(protocol.text_refused("echo"))
             return
-        self._guard.user_spoke()
+        self._user_spoke()
         self.hand_over()
         self._message_at = self._asked_at = self._clock()
         self._refuse_request()
@@ -697,7 +758,7 @@ class LiveBridge:
         if raised and (self._guard.armed or unsure):
             return False
         if not unsure:
-            self._guard.user_spoke()  # the count of the old level means nothing in this one
+            self._user_spoke()  # the count of the old level means nothing in this one
         self._guard.level = level
         self._tell_level()
         return True
@@ -717,8 +778,8 @@ class LiveBridge:
 
     def _refuse_request(self) -> None:
         """Refuse the open request, or the one the button has just approved."""
-        if self._confirming:
-            self.confirm(self._confirming[0], False)
+        if self._confirming and not self._confirming[1].done():
+            self._confirming[1].set_result(None)
         if self._countdown:
             self._countdown.set()
 
@@ -1037,7 +1098,7 @@ class LiveBridge:
     async def _end_phrase(self, link: _Link) -> None:
         await self._sleep(_PHRASE_GAP)
         if self._phrase_echo and self._is_surely_the_user():
-            self._guard.user_spoke()
+            self._user_spoke()
             self.hand_over()
         phrase, self._phrase = self._phrase, ""
         # Only speech begun after the request can answer it.
@@ -1094,7 +1155,7 @@ class LiveBridge:
             stops = _count_stops(utterance)
         self._utterance, self._stops_seen = utterance, stops
         if not self._phrase_echo and re.search(r"\w", delta):
-            self._guard.user_spoke()
+            self._user_spoke()
             self.hand_over()
         await self._emit(protocol.transcript("user", delta))
         if disarmed:
@@ -1354,7 +1415,7 @@ class LiveBridge:
                 return _DENIED
             self._desktop.windows.hand_over()
             if approval == "button":
-                self._guard.user_spoke()  # as good a sign as the voice
+                self._user_spoke()  # as good a sign as the voice
             self._countdown = refused = asyncio.Event()
             ended = functools.partial(self._until_stopped, generation)
             try:

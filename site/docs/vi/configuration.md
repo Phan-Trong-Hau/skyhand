@@ -26,6 +26,7 @@ order: 5
 | `~/.config/skyhand/.env` | Khoá API lưu trong Cài đặt |
 | `~/.config/skyhand/settings.json` | Mức quyền: `{"level": "ask", "signature": "…"}` |
 | `~/.config/skyhand/settings.key` | Khoá ngẫu nhiên dùng để ký mức |
+| `~/.config/skyhand/idle.json`, `idle.key` | Phiên bị bỏ quên kết thúc sau bao nhiêu phút, cũng được ký như vậy; nội dung khác tính là 5 |
 | `~/.config/skyhand/language` | `en` hoặc `vi`; nội dung khác tính là `en` |
 | `~/.config/skyhand/electron/` | Dữ liệu của cửa sổ ứng dụng |
 | `~/.local/share/skyhand/history.db` | Lịch sử: SQLite, không mã hoá |

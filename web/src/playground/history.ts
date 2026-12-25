@@ -32,6 +32,9 @@ export function fakeHistory(mode: string | null) {
         ? new Response(init.body as string)
         : Response.json({ language: language() });
     }
+    if (path === "/api/idle") {
+      return init?.method === "PUT" ? new Response(init.body as string) : Response.json({ minutes: 5 });
+    }
     if (path === "/api/key") {
       if (init?.method === "PUT") hasKey = true;
       return Response.json({ set: hasKey, locked: false });

@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { KeyRound } from "lucide-react";
 import { type FormEvent, type RefObject, useEffect, useState } from "react";
 import { changeLanguage, type Language, LANGUAGES, useLanguage, useText } from "../lib/language";
+import { IDLE_MINUTES, readIdle, writeIdle } from "../lib/idle";
 import { type KeyState, readKeyState, writeKey } from "../lib/key";
 import { Button } from "./ui/button";
 import { Sheet } from "./ui/sheet";
@@ -102,6 +103,7 @@ function Settings({ close, saved, sheet }: ContentProps) {
     <form onSubmit={(event) => void save(event)} className="contents">
       <Title>{t.settings}</Title>
       <Languages locked={state?.locked ?? false} changed={() => setResult(null)} />
+      <IdleTime locked={state?.locked ?? true} />
       <div id="settings-text" className="mt-4 shrink-0 text-pretty text-[13px] text-ink-2">
         <p className="text-[15px] font-semibold text-ink">{t.key.title}</p>
         <p role="status">{!state ? t.key.asking : state.set ? t.key.set : t.key.unset}</p>
@@ -194,6 +196,55 @@ function Languages({ locked, changed }: { locked: boolean; changed: () => void }
         ))}
       </div>
       <p id="settings-language-note" role="status" className={clsx("px-1", problem && "text-stop-ink")}>
+        {locked ? t.locked : problem}
+      </p>
+    </div>
+  );
+}
+
+/** The server takes no other during a session: the model could turn it off. */
+function IdleTime({ locked }: { locked: boolean }) {
+  const t = useText().idle;
+  const [minutes, setMinutes] = useState<number | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let over = false;
+    void readIdle().then((found) => !over && setMinutes(found));
+    return () => {
+      over = true;
+    };
+  }, []);
+  if (minutes === null) return null;
+  const change = async (wanted: number) => {
+    const problem = await writeIdle(wanted);
+    setProblem(problem);
+    if (!problem) setMinutes(wanted);
+  };
+  return (
+    <div className="mt-4 shrink-0 text-[13px] text-ink-2">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="settings-idle" className="text-[15px] font-semibold text-ink">
+          {t.title}
+        </label>
+        <select
+          id="settings-idle"
+          aria-describedby="settings-idle-text settings-idle-note"
+          value={minutes}
+          disabled={locked}
+          onChange={(event) => void change(Number(event.target.value))}
+          className="h-9 shrink-0 rounded-[14px] bg-well px-3 text-[14px] text-ink outline-none focus-visible:outline-3 focus-visible:outline-accent/70 disabled:text-ink-2"
+        >
+          {IDLE_MINUTES.map((count) => (
+            <option key={count} value={count}>
+              {count ? t.minutes(count) : t.never}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p id="settings-idle-text" className="mt-1 text-pretty">
+        {t.text}
+      </p>
+      <p id="settings-idle-note" role="status" className={clsx("px-1", problem && "text-stop-ink")}>
         {locked ? t.locked : problem}
       </p>
     </div>

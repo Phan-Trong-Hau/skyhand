@@ -16,7 +16,7 @@ log = logging.getLogger(__name__)
 
 _API_KEY = "GEMINI_API_KEY"
 _VALID_KEY = re.compile(r"[\w.~+/=-]{20,512}", re.ASCII)  # no quotes, spaces or new lines
-_KEY_SIZE = 32  # of the random key that signs the level, in settings.key
+_KEY_SIZE = 32  # of the random key that signs a setting, in the .key beside it
 
 
 @dataclass(frozen=True)
@@ -48,27 +48,64 @@ def read_level(path: Path) -> str:
     """The saved permission level. With no trace of one, the default; otherwise the
     strictest, unless it is signed: the model could write the file in a text editor.
     """
-    key_file = path.with_suffix(".key")
-    try:
-        saved = json.loads(path.read_bytes())
-        level, signature = saved["level"], saved["signature"]
-        signed = isinstance(level, str) and level in LEVELS and isinstance(signature, str)
-        if signed and hmac.compare_digest(
-            signature.encode(), _sign(_read_key(key_file), level).encode()
-        ):
-            return level
-        problem = "not signed by this skyhand"
-    except FileNotFoundError as exc:
-        if not (os.path.lexists(path) or os.path.lexists(key_file)):
-            return DEFAULT_LEVEL
-        problem = f"no {Path(exc.filename).name}"
-    except (OSError, ValueError, LookupError, TypeError, RecursionError) as exc:
-        problem = type(exc).__name__
-    log.warning("settings unreadable (%s), so everything is asked for: %s", problem, path)
-    return LEVELS[0]
+    return _read_choice(path, "level", LEVELS, DEFAULT_LEVEL, LEVELS[0])
 
 
 def save_level(path: Path, level: str) -> None:
+    _save_choice(path, "level", level)
+
+
+# After how many minutes without the user a session may end by itself; 0: never.
+IDLE_MINUTES = (2, 5, 10, 30, 0)
+DEFAULT_IDLE = 5
+
+
+class Idle:
+    """The user's choice of those, kept signed as the level is. Anything else means the default."""
+
+    def __init__(self, path: Path | None = None):
+        self._path = path
+        self.value = DEFAULT_IDLE
+        if path:
+            self.value = _read_choice(path, "idle", IDLE_MINUTES, DEFAULT_IDLE, DEFAULT_IDLE)
+
+    def save(self, value: int) -> None:
+        if not _is_one_of(value, IDLE_MINUTES):
+            raise ValueError("unknown number of minutes")
+        if self._path:
+            _save_choice(self._path, "idle", value)
+        self.value = value
+
+
+def _is_one_of(value: object, choices: tuple) -> bool:
+    return any(type(value) is type(choice) and value == choice for choice in choices)
+
+
+def _read_choice[T: (str, int)](
+    path: Path, name: str, choices: tuple[T, ...], default: T, damaged: T
+) -> T:
+    """The signed value; `default` if there never was one, `damaged` for anything else."""
+    key_file = path.with_suffix(".key")
+    try:
+        saved = json.loads(path.read_bytes())
+        value, signature = saved[name], saved["signature"]
+        signed = _is_one_of(value, choices) and isinstance(signature, str)
+        if signed and hmac.compare_digest(
+            signature.encode(), _sign(_read_key(key_file), name, value).encode()
+        ):
+            return value
+        problem = "not signed by this skyhand"
+    except FileNotFoundError as exc:
+        if not (os.path.lexists(path) or os.path.lexists(key_file)):
+            return default
+        problem = f"no {Path(exc.filename).name}"
+    except (OSError, ValueError, LookupError, TypeError, RecursionError) as exc:
+        problem = type(exc).__name__
+    log.warning("settings unreadable (%s), so the %s is %s: %s", problem, name, damaged, path)
+    return damaged
+
+
+def _save_choice(path: Path, name: str, value: str | int) -> None:
     path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     key_file = path.with_suffix(".key")
     try:
@@ -76,7 +113,7 @@ def save_level(path: Path, level: str) -> None:
     except (FileNotFoundError, ValueError):
         key = secrets.token_bytes(_KEY_SIZE)
         replace_file(key_file, key)
-    replace_file(path, json.dumps({"level": level, "signature": _sign(key, level)}).encode())
+    replace_file(path, json.dumps({name: value, "signature": _sign(key, name, value)}).encode())
 
 
 def _read_key(path: Path) -> bytes:
@@ -86,8 +123,8 @@ def _read_key(path: Path) -> bytes:
     return key
 
 
-def _sign(key: bytes, level: str) -> str:
-    return hmac.new(key, f"skyhand level {level}".encode(), "sha256").hexdigest()
+def _sign(key: bytes, name: str, value: str | int) -> str:
+    return hmac.new(key, f"skyhand {name} {value}".encode(), "sha256").hexdigest()
 
 
 def replace_file(path: Path, content: bytes) -> None:

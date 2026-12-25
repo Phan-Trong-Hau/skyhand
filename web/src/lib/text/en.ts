@@ -253,6 +253,16 @@ export const en = {
     failed: "The language was not changed: cannot reach skyhand.",
   },
 
+  idle: {
+    title: "End a forgotten session",
+    text: "After this long without a word or message from you and without an action, the session ends and control turns off.",
+    minutes: (count: number) => many(count, "minute", "minutes"),
+    never: "Never",
+    locked: "This cannot be changed during a session, so that skyhand cannot change it itself.",
+    refused: "Not changed: there is a session, or one has just ended. Wait a few seconds and try again.",
+    failed: "Not changed: cannot reach skyhand, or it could not save this.",
+  },
+
   past: {
     list: "All sessions",
     deleteAll: "Delete all",
@@ -318,6 +328,10 @@ export const en = {
     checkMonitor:
       "The browser does not say what you are sharing. Make sure that you chose your entire screen.",
     sharingEnded: "Screen sharing has stopped.",
+    idleEnd: (minutes: number) =>
+      `You said and typed nothing for ${many(minutes, "minute", "minutes")}, so skyhand ended the session and turned control off. Press Start to go on.`,
+    suspendEnd:
+      "The computer was asleep, so skyhand ended the session and turned control off. Press Start to go on.",
     micEnded: "The microphone was disconnected.",
     busy: "skyhand is busy with another window.",
     lost: "The connection to skyhand was lost.",
@@ -365,6 +379,8 @@ export const en = {
     esc: "Esc key in skyhand's window",
     monitor: "another screen was connected",
     level: "permission level changed",
+    idle: "the session ended by itself, as you were away",
+    suspend: "the computer was asleep",
     word: "“stop” was said or typed",
     overlay: "STOP button on the screen",
     shortcut: "keyboard shortcut or tray icon",

@@ -49,7 +49,8 @@ Binary messages are Gemini's voice: PCM, 24 kHz, mono, 16-bit. JSON messages hav
 | `confirm_voice` | `id`, `state`: `off` (only the button approves now) or `repeat` |
 | `confirm_closed` | `id`, `allowed` |
 | `confirm_done` | `id`: the wait after Allow is over |
-| `armed` | `value`: whether control is on |
+| `armed` | `value`: whether control is on; `by` (`idle`, `suspend`) if a session that ends by itself turned it off |
+| `session_ended` | `reason` (`idle`, `suspend`), `minutes`: the session has [ended by itself](sessions.md#idle) |
 | `level` | `level` |
 | `mic_answer`, `speaker_answer` | `on`, `allowed` |
 | `text_refused` | `reason`: `busy` or `echo` |

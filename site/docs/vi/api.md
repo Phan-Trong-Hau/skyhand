@@ -24,6 +24,8 @@ Máy chủ nghe ở `http://127.0.0.1:8765`. Cổng này cố định. API đư�
 | `PUT /api/level` | có | Body `{"level": "ask"}`, `needed` hoặc `full`. `{"level": "ask", "saved": true}`; 409 nếu lúc này không nâng được |
 | `GET /api/key` | có | `{"set": true, "locked": false}`; không bao giờ có khoá |
 | `PUT /api/key` | có | Body `{"key": "…"}`. `{"set": true}`; 409 khi đang khoá, 503 nếu không lưu được |
+| `GET /api/idle` | có | `{"minutes": 5}`: phiên bị bỏ quên kết thúc sau bao lâu; 0 là không bao giờ |
+| `PUT /api/idle` | có | Body `{"minutes": 10}`: 2, 5, 10, 30 hoặc 0. 409 khi đang có phiên hoặc trong 2 giây sau đó, 503 nếu không lưu được |
 | `GET /api/language` | có | `{"language": "en"}` |
 | `POST /api/language` | có | Body `{"language": "vi"}` hoặc `en`. 409 khi đang có phiên, 503 nếu không lưu được |
 | `GET /api/screen` | có | `{"server": true}` nếu máy chủ chụp được màn hình |

@@ -164,7 +164,9 @@ async def allow(*_):
 
 
 class Bench:
-    def __init__(self, rig, *outcomes, blind=True, level="needed", auto=False, language="vi"):
+    def __init__(
+        self, rig, *outcomes, blind=True, level="needed", auto=False, language="vi", idle=5
+    ):
         self.rig = rig
         self.connect = FakeConnect(*outcomes)
         self.guard = Guard()
@@ -173,6 +175,7 @@ class Bench:
         self.guard.arm()
         self.events, self.sleeps = [], []
         self.now = 100.0
+        self.asleep = 0.0
         self.expire = False
         self.expired = asyncio.Event()  # set to end a running 30 s timeout
         self.quiet = asyncio.Event()  # set to let the user's pause elapse
@@ -195,6 +198,8 @@ class Bench:
             clock=lambda: self.now,
             sleep=self.sleep,
             language=language,
+            idle_minutes=idle,
+            asleep=lambda: self.asleep,
         )
         rig.windows.clock = lambda: self.now
         if blind:  # most tests send no pictures, without which no click is allowed
@@ -5439,3 +5444,198 @@ async def test_stop_is_heard_while_the_last_call_ends(bench, rig):
 )
 def test_how_long_the_last_call_has(left, wait):
     assert live._time_for_last_call(left) == wait
+
+
+# --- ending a forgotten session ---
+
+
+@pytest.fixture
+def quick(monkeypatch):
+    monkeypatch.setattr(live, "_IDLE_POLL", 0.001)
+
+
+async def polls():
+    """Long enough for several looks at the clock."""
+    await asyncio.sleep(0.02)
+
+
+async def ends_by_itself(b, reason="idle", minutes=5):
+    await asyncio.wait_for(asyncio.shield(b.task), 2)
+    assert b.events[-1] == protocol.session_ended(reason, minutes)
+    assert not b.guard.armed
+
+
+async def test_a_forgotten_session_ends_and_stops_control(bench, quick):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    stops = b.guard.stops
+    b.now += 299
+    await polls()
+    assert not b.task.done() and b.guard.armed
+    b.now += 1
+    await ends_by_itself(b)
+    assert b.of("armed") == [protocol.armed(False, "idle")]
+    assert b.guard.stops == stops + 1  # so Full does not turn it on by itself
+    assert b.connect.closed == [session]
+    await b.bridge.audio(b"ab")
+    await b.bridge.frame(b"jpeg")
+    assert not session.audio and not session.video and len(b.connect.configs) == 1
+
+
+async def test_a_paused_control_does_not_come_back(bench, quick):
+    b = bench(FakeSession())
+    await b.start()
+    b.guard.pause()
+    b.now += 300
+    await ends_by_itself(b)
+    b.guard.resume()
+    assert not b.guard.armed and not b.of("armed")
+
+
+async def test_it_also_ends_while_reconnecting(bench, quick):
+    b = bench(FakeSession(ConnectionError()))
+    hang = asyncio.Event()
+
+    async def sleep(_):
+        await hang.wait()
+
+    b.bridge._sleep = sleep
+    await b.start()
+    await until(lambda: "reconnecting" in b.states())
+    b.now += 300
+    await ends_by_itself(b)
+    assert len(b.connect.configs) == 1
+
+
+async def test_idle_ending_can_be_turned_off(bench, quick):
+    b = bench(FakeSession(), idle=0)
+    await b.start()
+    b.now += 1e6
+    await polls()
+    assert not b.task.done() and b.guard.armed
+
+
+async def test_speech_messages_and_actions_keep_it_alive(bench, quick):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    b.now += 290
+    session.say(heard("mở trang"))
+    await until(lambda: b.of("transcript"))
+    b.now += 290
+    await b.bridge.text("tiếp đi")
+    b.now += 290
+    session.say(calls(move("a")))
+    await until(lambda: session.responses)
+    b.now += 290
+    await polls()
+    assert not b.task.done()
+    b.now += 10
+    await ends_by_itself(b)
+
+
+async def test_echo_and_the_models_own_words_do_not_keep_it_alive(bench, quick):
+    session = FakeSession()
+    b = bench(session)
+    b.bridge._may_be_echo = lambda: True
+    await b.start()
+    b.now += 299
+    session.say(
+        heard("bạn cần gì"), content(output_transcription=types.Transcription(text="bạn cần gì"))
+    )
+    await until(lambda: len(b.of("transcript")) == 2)
+    await b.bridge.audio(b"ab")
+    b.now += 1
+    await ends_by_itself(b)
+
+
+async def test_refused_calls_do_not_keep_it_alive(bench, quick):
+    """A model that goes on calling while nothing may run is no user."""
+    session = FakeSession()
+    b = bench(session)
+    b.guard.stop()
+    await b.start()
+    b.now += 299
+    session.say(calls(move("a")))
+    await until(lambda: session.responses)
+    b.now += 1
+    await ends_by_itself(b)
+
+
+async def test_an_action_under_way_is_finished_and_counts(bench, rig, quick):
+    session = FakeSession([calls(move("a"))])
+    b = bench(session)
+    entered, release = b.block_desktop()
+    await b.start()
+    await entered.wait()
+    b.now += 1000
+    await polls()
+    assert not b.task.done() and b.guard.armed
+    release.set()
+    await until(lambda: session.responses)
+    assert session.responses[0].response == SENT
+    b.now += 299
+    await polls()
+    assert not b.task.done()
+    b.now += 1
+    await ends_by_itself(b)
+
+
+async def test_an_open_request_is_answered_first(bench, rig, quick):
+    session = FakeSession([calls(("a", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session)
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    b.now += 1000
+    await polls()
+    assert not b.task.done() and not b.of("confirm_closed")
+    b.bridge.confirm("a", False)  # the user is there after all
+    await until(lambda: session.responses)
+    await polls()
+    assert not b.task.done()
+
+
+async def test_a_request_nobody_answers_ends_it_in_the_open(bench, rig, quick):
+    session = FakeSession(
+        [calls(("a", "press_keys", {"keys": ["enter"]}), ("b", "no_such_tool", {}))]
+    )
+    b = bench(session)
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    b.now += 1000
+    b.expired.set()
+    await ends_by_itself(b)
+    assert b.of("confirm_closed") == [protocol.confirm_closed("a", False)]
+    assert b.of("action")[0]["result"] == {"error": "user did not approve"}
+    assert not rig.log
+
+
+async def test_it_ends_after_the_computer_has_slept(bench, rig, quick):
+    """Even with idle ending off, and at once: nobody knows who has woken it."""
+    session = FakeSession([calls(("a", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session, idle=0)
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    b.asleep = 1.0
+    await polls()
+    assert not b.task.done()
+    b.asleep = 60.0
+    await ends_by_itself(b, "suspend", 0)
+    assert b.of("armed") == [protocol.armed(False, "suspend")]
+    assert not rig.log
+
+
+async def test_a_session_does_not_outlive_its_watch(bench, quick):
+    session = FakeSession()
+    b = bench(session)
+    await b.start()
+    b.bridge._asleep = None
+    with pytest.raises(TypeError):
+        await asyncio.wait_for(asyncio.shield(b.task), 2)
+    assert b.connect.closed == [session] and not b.guard.armed
+    b.task = None
+
+
+def test_time_asleep_is_not_negative():
+    assert live.time_asleep() > -1

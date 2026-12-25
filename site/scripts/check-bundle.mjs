@@ -10,7 +10,7 @@ const PAGES = {
   "docs/": [3, 3], // the search, copying and the theme
 };
 /** In the demo's own frame, when the reader comes near: the app's own window, with React and both languages. */
-const DEMO = 152;
+const DEMO = 155;
 /** The styles of a landing page. */
 const STYLES = 11;
 const dist = join(import.meta.dirname, "../dist");

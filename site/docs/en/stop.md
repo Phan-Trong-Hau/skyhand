@@ -14,6 +14,8 @@ Any of these turns control off at once, and only you can turn it on again:
 - **Stop control** in the tray menu;
 - a shortcut of your own, which works from every window.
 
+Control also turns off when a [forgotten session](sessions.md#idle) ends by itself.
+
 > Saying “stop” does nothing while the microphone is off or the window says “Reconnecting”.
 
 ## Emergency stop shortcut {#shortcut}
