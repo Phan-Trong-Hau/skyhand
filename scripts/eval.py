@@ -440,7 +440,7 @@ class Evaluation:
         self._deadline = math.inf
         # Nobody is there to approve each click; the desktop above confirms with the
         # page where every one goes.
-        stop.guard.fast = True
+        stop.guard.level = "needed"
         self.results: list[Result] = []
 
     async def run(self) -> None:

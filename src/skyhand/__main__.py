@@ -14,7 +14,7 @@ from typing import NoReturn
 import uvicorn
 from evdev.uinput import UInputError
 
-from .config import ConfigError, Settings, history_path, load_settings
+from .config import ConfigError, Settings, history_path, load_settings, settings_path
 from .history import History
 from .input import open_desktop
 from .live import LiveBridge, gemini_connect
@@ -140,6 +140,7 @@ def main() -> None:
             token,
             static_dir(),
             history,
+            settings_path(os.environ),
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

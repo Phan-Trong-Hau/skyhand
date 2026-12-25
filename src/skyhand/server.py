@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import secrets
+import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -20,11 +21,11 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import protocol
-from .config import Settings
+from .config import Settings, read_level, save_level
 from .frames import SIZE
 from .history import History, Recorder
 from .live import LiveBridge
-from .safety import Guard
+from .safety import LEVELS, Guard
 
 log = logging.getLogger(__name__)
 
@@ -40,6 +41,9 @@ _MAX_QUEUE = 200
 _SEND_TIMEOUT = 10
 _CLOSE_TIMEOUT = 1
 _TEARDOWN_TIMEOUT = 15
+_QUIET = 2.0  # after a session, whose last click may have landed on the page
+# What the page may give as the reason when it turns control off; for the history.
+_STOPPED_BY = {"button", "switch", "esc", "monitor"}
 
 _POLICY_VIOLATION, _TOO_BIG, _INTERNAL_ERROR, _TRY_LATER = 1008, 1009, 1011, 1013
 
@@ -109,10 +113,20 @@ class _Client:
         self.ready = asyncio.Event()
         self.failed = asyncio.Event()  # it cannot keep up; drop the connection
         self.closed = False
+        self.bridge: LiveBridge | None = None
+        self.recorder: Recorder | None = None
 
     async def emit(self, item: dict | bytes) -> None:
         """What the bridge calls. It never waits for the browser."""
         self.push(item)
+
+    def show_control(self, was_on: bool, by: str) -> None:
+        """Tell the page whether control is on, and the history what changed it."""
+        on = self.guard.armed
+        self.push(protocol.armed(on))
+        if on != was_on and self.recorder:
+            acting = bool(self.bridge and self.bridge.may_be_the_model())
+            self.recorder.record_control(on, by, acting and not on)
 
     def push(self, item: dict | bytes) -> None:
         if self.closed:
@@ -218,21 +232,26 @@ def _handle_control(
         return None
     if len(text) > _MAX_CONTROL:
         return None
+    was_on, ended = guard.armed, runner.done() or client.closed
     if kind == "stop":  # always honoured: it only takes control away
+        by = message.get("by")
         guard.stop()
-        client.push(protocol.armed(guard.armed))
+        client.show_control(was_on, by if isinstance(by, str) and by in _STOPPED_BY else "page")
     elif kind == "arm" and fields == {"type"}:
-        if not (runner.done() or client.closed):  # nothing is left to control then
+        if not ended:  # nothing is left to control then
             guard.arm()
-        client.push(protocol.armed(guard.armed))
+        client.show_control(was_on, "switch")
+    elif kind == "pause" and fields == {"type"}:  # while the user chooses a level
+        guard.pause()
+        client.show_control(was_on, "level")
+    elif kind == "resume" and fields == {"type"}:
+        if not ended:
+            guard.resume()
+        client.show_control(was_on, "level")
     elif kind == "mic" and fields == {"type", "on"} and isinstance(message["on"], bool):
         client.push(protocol.mic_answer(message["on"], bridge.may_change_mic()))
     elif kind == "speaker" and fields == {"type", "on"} and isinstance(message["on"], bool):
         client.push(protocol.speaker_answer(message["on"], bridge.may_change_mic()))
-    elif kind == "click_mode" and fields == {"type", "fast"} and isinstance(message["fast"], bool):
-        ended = runner.done() or client.closed
-        accepted = not (message["fast"] and ended) and bridge.set_click_mode(message["fast"])
-        client.push(protocol.click_mode(guard.fast, accepted))
     elif (
         kind == "confirm"
         and fields == {"type", "id", "allow"}
@@ -268,13 +287,13 @@ async def _serve_client(
         await socket.accept()
         emit = client.emit
         if record_with:
-            recorder = record_with(client)
+            recorder = client.recorder = record_with(client)
 
             async def emit(item: dict | bytes) -> None:
                 await client.emit(item)
                 recorder.record(item)
 
-        bridge = bridge_factory(emit)
+        bridge = client.bridge = bridge_factory(emit)
         runner = asyncio.create_task(_run_bridge(bridge, client, guard))
         receiver = asyncio.create_task(_receive_from(socket, client, bridge, guard, runner))
         tasks = [
@@ -294,7 +313,6 @@ async def _serve_client(
         # Disarm first: everything below may wait, or be cancelled.
         client.closed = True
         guard.stop()
-        guard.fast = False
         for task in tasks:
             task.cancel()
         try:
@@ -323,6 +341,31 @@ async def _close_bridge(bridge: LiveBridge, runner: asyncio.Task | None) -> None
         task.cancel()
 
 
+def _reply(body: dict, status: int = 200) -> JSONResponse:
+    # Kept out of the browser's cache, where it would outlive a delete.
+    return JSONResponse(body, status, {"cache-control": "no-store"})
+
+
+def _refuse_stranger(request: Request, origins: set[str], token: str) -> JSONResponse | None:
+    # The page's own GETs carry no Origin, so only a foreign one is refused.
+    origin = request.headers.getlist("origin")
+    if origin and not _only(origin, origins):
+        return _reply({"ok": False}, 403)
+    given = request.headers.getlist("x-skyhand-token")
+    if not (len(given) == 1 and secrets.compare_digest(given[0].encode(), token.encode())):
+        return _reply({"ok": False}, 401)
+    return None
+
+
+def _parse_level(body: bytes) -> str | None:
+    try:
+        message = json.loads(body) if len(body) <= _MAX_CONTROL else None
+    except (ValueError, RecursionError):
+        return None
+    level = message.get("level") if isinstance(message, dict) and len(message) == 1 else None
+    return level if isinstance(level, str) and level in LEVELS else None
+
+
 def _add_history_api(
     app: FastAPI,
     history: History,
@@ -334,10 +377,6 @@ def _add_history_api(
 ) -> None:
     """`forget` is told what is about to be deleted (None: everything)."""
 
-    def reply(body: dict, status: int = 200) -> JSONResponse:
-        # Kept out of the browser's cache, where it would outlive a delete.
-        return JSONResponse(body, status, {"cache-control": "no-store"})
-
     async def answer(
         request: Request,
         job: Callable[[], dict | None],
@@ -345,22 +384,17 @@ def _add_history_api(
         refused: Callable[[], bool] = lambda: False,
     ) -> JSONResponse:
         """Check who asks, then run job on the history thread; None means unknown."""
-        # The page's own GETs carry no Origin, so only a foreign one is refused.
-        origin = request.headers.getlist("origin")
-        if origin and not _only(origin, origins):
-            return reply({"ok": False}, 403)
-        given = request.headers.getlist("x-skyhand-token")
-        if not (len(given) == 1 and secrets.compare_digest(given[0].encode(), token.encode())):
-            return reply({"ok": False}, 401)
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
         if refused():
-            return reply({"ok": False}, 409)
+            return _reply({"ok": False}, 409)
         before()  # here, so that no write slips in between it and the job
         try:
             body = await asyncio.get_running_loop().run_in_executor(thread, job)
         except Exception as exc:  # noqa: BLE001 - the message may hold what was said
             log.warning("history unavailable: %s", type(exc).__name__)
-            return reply({"ok": False}, 503)
-        return reply({"ok": False}, 404) if body is None else reply(body)
+            return _reply({"ok": False}, 503)
+        return _reply({"ok": False}, 404) if body is None else _reply(body)
 
     def number(name: str) -> int:
         """The id in the URL; 0, which no session has, for anything else."""
@@ -406,13 +440,18 @@ def create_app(
     token: str,
     static_dir: Path | None,
     history: History | None = None,
+    settings_file: Path | None = None,
 ) -> FastAPI:
+    """With a settings_file, the permission level is taken from it and kept there."""
     if not token:
         raise ValueError("the token must not be empty")
+    if settings_file:
+        guard.level = read_level(settings_file)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.add_middleware(_Gate, port=settings.port)
     origins = {f"http://127.0.0.1:{settings.port}", f"http://localhost:{settings.port}"}
     current: _Client | None = None
+    quiet_from = 0.0
     record_with = None
     if history:
         # One thread for every call, off the event loop; writes keep their order.
@@ -447,7 +486,7 @@ def create_app(
 
     @app.websocket("/ws")
     async def connect(socket: WebSocket) -> None:
-        nonlocal current
+        nonlocal current, quiet_from
         if not authorised(socket):
             await socket.close(_POLICY_VIOLATION)  # before accept: no upgrade
             return
@@ -460,6 +499,40 @@ def create_app(
             await _serve_client(socket, client, guard, bridge_factory, record_with)
         finally:
             current = None
+            quiet_from = time.monotonic() + _QUIET
+
+    def set_level(level: str) -> bool:
+        if current and current.bridge:
+            return current.bridge.set_level(level)
+        raised = LEVELS.index(level) > LEVELS.index(guard.level)
+        if raised and (guard.armed or time.monotonic() < quiet_from):
+            return False
+        guard.level = level
+        return True
+
+    @app.get("/api/level")
+    async def get_level(request: Request) -> JSONResponse:
+        return _refuse_stranger(request, origins, token) or _reply({"level": guard.level})
+
+    @app.put("/api/level")
+    async def put_level(request: Request) -> JSONResponse:
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        level = _parse_level(await request.body())
+        if level is None:
+            return _reply({"ok": False}, 400)
+        if not set_level(level):
+            return _reply({"ok": False}, 409)
+        saved = True
+        if settings_file:
+            try:
+                save_level(settings_file, level)
+            except OSError as exc:
+                saved = False
+                log.warning("settings not saved: %s", type(exc).__name__)
+        if current:
+            current.push(protocol.level(level))
+        return _reply({"level": level, "saved": saved})
 
     @app.get("/healthz")
     async def health() -> dict:
@@ -472,9 +545,10 @@ def create_app(
         given = request.headers.getlist("origin")
         if given and not _only(given, origins):
             return JSONResponse({"ok": False}, status_code=403)
+        was_on = guard.armed
         guard.stop()
         if current is not None:
-            current.push(protocol.armed(False))
+            current.show_control(was_on, "shortcut")
         return {"ok": True}
 
     if static_dir is not None and (static_dir / "index.html").is_file():

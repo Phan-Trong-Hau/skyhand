@@ -1,8 +1,12 @@
 """Settings, read from the environment and an optional .env file."""
 
+import json
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from .safety import DEFAULT_LEVEL, LEVELS
 
 
 @dataclass(frozen=True)
@@ -20,6 +24,33 @@ def history_path(env: Mapping[str, str]) -> Path:
     if not data.is_absolute():
         data = Path.home() / ".local" / "share"
     return data / "skyhand" / "history.db"
+
+
+def settings_path(env: Mapping[str, str]) -> Path:
+    """$XDG_CONFIG_HOME/skyhand/settings.json; a relative XDG_CONFIG_HOME is ignored."""
+    config = Path(env.get("XDG_CONFIG_HOME", ""))
+    if not config.is_absolute():
+        config = Path.home() / ".config"
+    return config / "skyhand" / "settings.json"
+
+
+def read_level(path: Path) -> str:
+    """The saved permission level, or the default if there is no sound one."""
+    try:
+        level = json.loads(path.read_bytes())["level"]
+    except (OSError, ValueError, LookupError, TypeError, RecursionError):
+        return DEFAULT_LEVEL
+    return level if isinstance(level, str) and level in LEVELS else DEFAULT_LEVEL
+
+
+def save_level(path: Path, level: str) -> None:
+    """Replace the file as a whole, so that it is never half written."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    draft = path.with_name(f"{path.name}.{os.getpid()}")
+    draft.unlink(missing_ok=True)
+    with os.fdopen(os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as file:
+        json.dump({"level": level}, file)
+    draft.replace(path)
 
 
 class ConfigError(Exception):

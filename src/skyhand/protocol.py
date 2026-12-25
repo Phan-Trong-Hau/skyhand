@@ -43,7 +43,7 @@ def confirm_request(
     have put other text there. frame,
     for a click or drag, is the number of the page's frame that shows the target,
     counted from 1 on each connection. The click goes ahead only if the screen
-    still looks the same there.
+    still looks the same around the target.
     """
     event = {
         "type": "confirm_request",
@@ -77,6 +77,11 @@ def confirm_closed(call_id: str, allowed: bool) -> dict:
     return {"type": "confirm_closed", "id": call_id, "allowed": allowed}
 
 
+def confirm_done(call_id: str) -> dict:
+    """The wait after the button is over: the page takes its sheet away, as it may cover the target."""
+    return {"type": "confirm_done", "id": call_id}
+
+
 def status(state: str, detail: str = "") -> dict:
     """state is "connecting", "connected", "reconnecting" or "error"."""
     return {"type": "status", "state": state, "detail": detail}
@@ -99,13 +104,9 @@ def speaker_answer(on: bool, allowed: bool) -> dict:
     return {"type": "speaker_answer", "on": on, "allowed": allowed}
 
 
-def click_mode(fast: bool, accepted: bool) -> dict:
-    """The mode that now holds, and whether the page got what it asked for.
-
-    Fast is refused while control is on and just after an action, when the model
-    may have pressed the switch. Safe never is.
-    """
-    return {"type": "click_mode", "fast": fast, "accepted": accepted}
+def level(value: str) -> dict:
+    """The permission level that now holds, one of safety.LEVELS; sent when it changes."""
+    return {"type": "level", "level": value}
 
 
 def text_refused(reason: str) -> dict:

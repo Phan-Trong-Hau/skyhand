@@ -199,6 +199,7 @@ class Run:
         self.inputs: list[tuple[int, int, int]] = []
         pointer, keyboard = FakeDevice(self.inputs), FakeDevice(self.inputs)
         self._guard = Guard()
+        self._guard.level = "ask"
         self._bridge = LiveBridge(
             self._connect,
             Desktop(pointer, keyboard, self._copy, wheel=FakeDevice()),

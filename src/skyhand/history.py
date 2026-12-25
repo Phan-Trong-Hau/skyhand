@@ -99,7 +99,8 @@ class History:
         """Mark the session as ended, or forget it if nothing was stored."""
         with self._transaction() as database:
             database.execute(
-                "DELETE FROM sessions WHERE id = ? AND id NOT IN (SELECT session_id FROM entries)",
+                "DELETE FROM sessions WHERE id = ? AND id NOT IN "
+                "(SELECT session_id FROM entries WHERE kind != 'control')",
                 (session_id,),
             )
             database.execute(
@@ -111,7 +112,7 @@ class History:
         with self._transaction() as database:
             rows = database.execute(
                 "SELECT s.id, s.started_at, s.ended_at, s.title, count(*) "
-                "FROM sessions s JOIN entries e ON e.session_id = s.id "
+                "FROM sessions s JOIN entries e ON e.session_id = s.id AND e.kind != 'control' "
                 "GROUP BY s.id ORDER BY s.id DESC LIMIT ?",
                 (limit,),
             ).fetchall()
@@ -199,9 +200,18 @@ class Recorder:
                 if request := self._asked.pop(event["id"], None):
                     self._flush()
                     self._add("confirm", {**request, "allowed": event["allowed"]})
+            case "armed" if not event["value"]:  # the bridge says so only after a stop word
+                self.record_control(False, "word", False)
             case "action":
                 self._flush()
                 self._add("action", {key: event[key] for key in ("name", "args", "result")})
+
+    def record_control(self, on: bool, by: str, acting: bool) -> None:
+        """Control went on or off. acting: during or just after an action, which may have done it.
+
+        Speech under way is not cut in two for it, so it comes before that line.
+        """
+        self._add("control", {"on": on, "by": by, **({"acting": True} if acting else {})})
 
     def forget(self, session_id: int | None = None) -> None:
         """Drop unwritten speech before session_id, or everything, is deleted."""

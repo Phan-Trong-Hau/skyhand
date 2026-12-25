@@ -35,7 +35,8 @@ class FakeBridge:
     def __init__(self, emit):
         self.emit = emit
         self.chunks, self.frames, self.confirms, self.texts = [], [], [], []
-        self.mic_allowed = self.fast_allowed = True
+        self.mic_allowed = self.raise_allowed = True
+        self.acting = False
         self.guard: Guard | None = None  # set by Rig
         self.overviews = []  # with the number of frames before each
         self.closed = self.running = False
@@ -55,11 +56,14 @@ class FakeBridge:
     def may_change_mic(self):
         return self.mic_allowed
 
-    def set_click_mode(self, fast):
-        if fast and not self.fast_allowed:
+    def set_level(self, level):
+        if not self.raise_allowed:
             return False
-        self.guard.fast = fast
+        self.guard.level = level
         return True
+
+    def may_be_the_model(self):
+        return self.acting
 
     def overview(self, pixels):
         self.overviews.append((pixels, len(self.frames)))
@@ -79,12 +83,14 @@ class FakeBridge:
 
 
 class Rig:
-    def __init__(self, static_dir=None, port=8765, make=FakeBridge):
+    def __init__(self, static_dir=None, port=8765, make=FakeBridge, settings_file=None):
         self.guard = Guard()
         self.bridges: list[FakeBridge] = []
         self.make = make
         settings = Settings(api_key=KEY, port=port)
-        self.app = server.create_app(settings, self.guard, self.factory, TOKEN, static_dir)
+        self.app = server.create_app(
+            settings, self.guard, self.factory, TOKEN, static_dir, settings_file=settings_file
+        )
 
     def factory(self, emit):
         self.bridges.append(self.make(emit))
@@ -326,48 +332,145 @@ def test_the_bridge_judges_the_speaker_switch(app_rig, client, on, allowed):
         assert sock.receive_json() == {"type": "speaker_answer", "on": on, "allowed": allowed}
 
 
-def set_fast(sock, fast):
-    sock.send_json({"type": "click_mode", "fast": fast})
-    return sock.receive_json()
+def level(client, value=None, token=TOKEN, **extra):
+    """Ask for the permission level, or for another one."""
+    sent = {"host": HOST, **({} if token is None else {"x-skyhand-token": token}), **extra}
+    if value is None:
+        return client.get("/api/level", headers=sent)
+    return client.put("/api/level", headers=sent, json={"level": value})
 
 
-def test_the_bridge_judges_the_click_mode(app_rig, client):
+@pytest.fixture
+def saved(tmp_path):
+    return tmp_path / "skyhand" / "settings.json"
+
+
+@pytest.fixture
+def kept(saved):
+    """A server that keeps its settings, and a client of it."""
+    rig = Rig(settings_file=saved)
+    with TestClient(rig.app, base_url=BASE) as client:
+        yield rig, client
+
+
+def test_level_is_kept_for_the_next_start(kept, saved):
+    rig, client = kept
+    assert level(client).json() == {"level": "needed"}
+    for value in ("full", "ask", "full"):
+        assert level(client, value).json() == {"level": value, "saved": True}
+        assert level(client).json() == {"level": value} and rig.guard.level == value
+    again = Rig(settings_file=saved)
+    assert again.guard.level == "full"
+    saved.write_text("{")
+    assert Rig(settings_file=saved).guard.level == "needed"
+
+
+def test_level_that_cannot_be_saved_holds_for_now(kept, saved):
+    rig, client = kept
+    saved.parent.write_text("in the way")
+    assert level(client, "full").json() == {"level": "full", "saved": False}
+    assert rig.guard.level == "full"
+
+
+@pytest.mark.parametrize(
+    "token,extra,status",
+    [
+        (None, {}, 401),
+        ("wrong", {}, 401),
+        (TOKEN, {"origin": "https://evil.example"}, 403),
+        (TOKEN, {"host": "evil.example"}, 400),
+    ],
+)
+def test_level_is_only_for_the_page(kept, token, extra, status):
+    rig, client = kept
+    assert level(client, token=token, **extra).status_code == status
+    assert level(client, "full", token=token, **extra).status_code == status
+    assert rig.guard.level == "needed"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"",
+        b"full",
+        b"[]",
+        b"{}",
+        b'{"level":"FULL"}',
+        b'{"level":["full"]}',
+        b'{"level":"full","x":1}',
+        b"[" * 9999,
+        b"\xff",
+    ],
+)
+def test_bad_level_is_refused(kept, body):
+    rig, client = kept
+    sent = {"host": HOST, "x-skyhand-token": TOKEN}
+    assert client.put("/api/level", headers=sent, content=body).status_code == 400
+    assert rig.guard.level == "needed"
+
+
+def test_the_bridge_judges_the_level_in_a_session(kept, saved):
+    rig, client = kept
     with ws(client) as sock:
         sync(sock)
-        app_rig.bridge.fast_allowed = False
-        refused = {"type": "click_mode", "fast": False, "accepted": False}
-        assert set_fast(sock, True) == protocol.click_mode(False, False) == refused
-        app_rig.bridge.fast_allowed = True
-        assert set_fast(sock, True) == protocol.click_mode(True, True)
-        assert app_rig.guard.fast
-        assert set_fast(sock, False) == protocol.click_mode(False, True)
-        assert not app_rig.guard.fast
-
-
-def test_fast_mode_ends_with_the_connection(app_rig, client):
-    with ws(client) as sock:
-        assert set_fast(sock, True)["fast"]
-    assert not app_rig.guard.fast
+        rig.bridge.raise_allowed = False
+        refused = level(client, "full")
+        assert (refused.status_code, refused.json()) == (409, {"ok": False})
+        assert rig.guard.level == "needed" and not saved.exists()
+        rig.bridge.raise_allowed = True
+        assert level(client, "full").status_code == 200
+        assert sock.receive_json() == {"type": "level", "level": "full"}
+    assert rig.guard.level == "full"  # and it outlives the session
     with ws(client) as sock:
         sync(sock)
-        assert not app_rig.guard.fast
+        assert rig.guard.level == "full"
 
 
-def test_a_second_page_cannot_change_the_click_mode(app_rig, client):
+def test_level_cannot_rise_just_after_a_session(kept, monkeypatch):
+    """The last click of the model may have landed on the page."""
+    client = kept[1]
     with ws(client) as sock:
         sync(sock)
-        with ws(client) as second, pytest.raises(WebSocketDisconnect):
-            set_fast(second, True)
-        sync(sock)
-        assert not app_rig.guard.fast
-
-
-def test_fast_mode_is_refused_once_the_bridge_has_ended(app_rig, client):
+    assert level(client, "full").status_code == 409
+    assert level(client, "ask").status_code == 200
+    monkeypatch.setattr(server, "_QUIET", 0)
     with ws(client) as sock:
         sync(sock)
+    assert level(client, "full").status_code == 200
+
+
+def test_level_cannot_rise_while_armed(kept):
+    rig, client = kept
+    rig.guard.arm()
+    assert level(client, "full").status_code == 409
+    assert level(client, "ask").status_code == 200
+
+
+def test_pause_and_resume(app_rig, client):
+    def told(kind):
+        sock.send_json({"type": kind})
+        return sock.receive_json()["value"]
+
+    with ws(client) as sock:
+        assert told("pause") is False and told("resume") is False  # it was off
+        arm(sock)
+        assert told("pause") is False and told("resume") is True
+        assert told("pause") is False
+        assert client.post("/api/stop", headers={"host": HOST}).json() == {"ok": True}
+        assert sock.receive_json() == protocol.armed(False)
+        assert told("resume") is False and not app_rig.guard.armed
+
+
+def test_paused_control_does_not_come_back_once_the_bridge_has_ended(app_rig, client):
+    with ws(client) as sock:
+        arm(sock)
+        sock.send_json({"type": "pause"})
+        sock.receive_json()
+        app_rig.guard.generation -= 1  # as if ending the bridge had not stopped it as well
         client.portal.call(app_rig.bridge.done.set)
         assert sock.receive_json() == protocol.armed(False)
-        assert set_fast(sock, True) == protocol.click_mode(False, False)
+        sock.send_json({"type": "resume"})
+        assert sock.receive_json() == protocol.armed(False)
 
 
 def test_confirm_routed(app_rig, client):
@@ -413,10 +516,9 @@ def test_typed_message_routed(app_rig, client, value, ascii):
         '{"type":"mic"}',
         '{"type":"mic","on":1}',
         '{"type":"mic","on":true,"x":1}',
-        '{"type":"click_mode"}',
-        '{"type":"click_mode","fast":1}',
-        '{"type":"click_mode","fast":"true"}',
-        '{"type":"click_mode","fast":true,"x":1}',
+        '{"type":"level","level":"full"}',
+        '{"type":"pause","x":1}',
+        '{"type":"resume","x":1}',
         '{"type":"text"}',
         '{"type":"text","text":""}',
         '{"type":"text","text":" \\n"}',

@@ -379,7 +379,8 @@ def test_a_delete_refused_while_armed_drops_nothing(client, rig):
         assert api(client, "DELETE").status_code == 409
         emit_now(sock, rig, say("user", "hai"), protocol.turn_complete())
         sync(sock)
-    assert entries(client) == [("user", {"text": "một hai"})]
+    said = [entry for entry in entries(client) if entry[0] != "control"]
+    assert said == [("user", {"text": "một hai"})]
 
 
 # --- where it lives ---
@@ -446,3 +447,67 @@ def test_what_the_bridge_says_while_closing_is_recorded(client, rig, monkeypatch
     with ws(client) as sock:
         sync(sock)
     assert entries(client) == [("user", {"text": "lời cuối"})]
+
+
+# --- what turned control on and off ---
+
+
+def control(client):
+    return [data for kind, data in entries(client) if kind == "control"]
+
+
+def test_history_says_what_turned_control_on_and_off(rig, client):
+    rig.outbound[:] = [say("user", "hi"), protocol.turn_complete(), protocol.armed(False)]
+    with ws(client) as sock:
+
+        def send(message, answers=1):
+            sock.send_json(message)
+            for _ in range(answers):
+                sock.receive_json()
+
+        send({"type": "arm"})
+        send({"type": "stop", "by": "esc"})
+        send({"type": "stop", "by": "esc"})  # already off: nothing to say
+        send({"type": "arm"})
+        rig.bridge.acting = True
+        send({"type": "stop", "by": "switch"})
+        rig.bridge.acting = False
+        send({"type": "arm"})
+        send({"type": "pause"})
+        send({"type": "resume"})
+        client.post("/api/stop", headers=headers(origin=None))
+        sock.receive_json()
+        send({"type": "arm"})
+        send({"type": "stop", "by": {"x": KEY}})
+        sock.send_bytes(b"\x01go")
+        for _ in rig.outbound:
+            sock.receive_json()
+    assert control(client) == [
+        {"on": True, "by": "switch"},
+        {"on": False, "by": "esc"},
+        {"on": True, "by": "switch"},
+        {"on": False, "by": "switch", "acting": True},
+        {"on": True, "by": "switch"},
+        {"on": False, "by": "level"},
+        {"on": True, "by": "level"},
+        {"on": False, "by": "shortcut"},
+        {"on": True, "by": "switch"},
+        {"on": False, "by": "page"},
+        {"on": False, "by": "word"},
+    ]
+
+
+def test_session_with_nothing_but_control_is_not_kept(rig, client):
+    with ws(client) as sock:
+        arm(sock)
+    assert listed(client) == []
+
+
+def test_control_does_not_count_as_an_entry(rig, client):
+    rig.outbound[:] = [say("user", "hi")]
+    with ws(client) as sock:
+        arm(sock)
+        sock.send_bytes(b"\x01go")
+        sock.receive_json()
+        sync(sock)
+    assert [session["count"] for session in listed(client)] == [1]

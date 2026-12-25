@@ -31,14 +31,24 @@ def _normalise(name: str) -> str:
     return _ALIASES.get(name, name)
 
 
+# What the user lets run without asking, from the least to the most:
+# "ask": nothing that presses something; "needed": clicks, drags and the keys that do
+# as much, but not what can submit, delete or run; "full": everything.
+LEVELS = ("ask", "needed", "full")
+DEFAULT_LEVEL = "needed"
+# In "full" the user is not needed between steps, so a long task must fit; it still
+# ends a model that goes round in circles.
+_FULL_ACTIONS = 100
+
+
 class Guard:
     def __init__(self, max_actions: int = 15):
         self.max_actions = max_actions
         self.armed = False
-        # Whether clicks, drags and the keys that do as much run without asking. Only the user may
-        # set it, see LiveBridge.set_click_mode; it ends with the page's session.
-        self.fast = False
+        # One of LEVELS. Only the user may raise it, see LiveBridge.set_level.
+        self.level = DEFAULT_LEVEL
         self.generation = 0
+        self._paused: int | None = None  # the generation that pause() began
         self._used = 0
         # Spoken approval codes that were wrong. Here, as the guard outlives every
         # session: only starting skyhand again gives new guesses.
@@ -53,6 +63,17 @@ class Guard:
         self.armed = False
         self.generation += 1
 
+    def pause(self) -> None:
+        """Stop, but let resume() turn control on again unless anything else stops it too."""
+        if self.armed:
+            self.stop()
+            self._paused = self.generation
+
+    def resume(self) -> None:
+        if self._paused == self.generation:
+            self.armed = True
+        self._paused = None
+
     def user_spoke(self) -> None:
         self._used = 0
 
@@ -60,7 +81,8 @@ class Guard:
         """Return None and count the action if allowed, else the reason."""
         if not self.armed:
             return "control is off"
-        if self._used >= self.max_actions:
+        full = self.level == "full"
+        if self._used >= (max(self.max_actions, _FULL_ACTIONS) if full else self.max_actions):
             return "action limit reached, ask the user"
         self._used += 1
         return None
