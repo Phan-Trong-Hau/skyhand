@@ -7,12 +7,15 @@ import type { AppState } from "../lib/store";
 const UNSAVED =
   "Phiên này không được lưu vào lịch sử nữa. Hãy kiểm tra dung lượng ổ đĩa. Bạn vẫn dùng tiếp được.";
 
+const NO_BUTTON =
+  "Không hiện được nút STOP trên màn hình. Để dừng, hãy nói “dừng”, dùng biểu tượng trên khay hoặc nút STOP trong cửa sổ này.";
+
 /**
  * Held back while a request is open: they must not cover what is being
  * approved. The layer is under the sheet's, for one that is still fading out.
  */
 export function Toasts({ state }: { state: AppState }) {
-  const { warning, failures, unsaved, refusal, armProblem, micProblem, speakerProblem, levelProblem, confirm } = state;
+  const { warning, failures, unsaved, stopMissing, refusal, armProblem, micProblem, speakerProblem, levelProblem, confirm } = state;
   const held = confirm !== null;
   return (
     <div
@@ -22,6 +25,7 @@ export function Toasts({ state }: { state: AppState }) {
     >
       <Toast text={warning} about={`${failures} ${warning}`} held={held} />
       <Toast text={unsaved ? UNSAVED : null} about={unsaved} held={held} />
+      <Toast text={stopMissing ? NO_BUTTON : null} about={stopMissing} held={held} />
       <Toast text={armProblem?.text} about={armProblem} held={held} />
       <Toast text={micProblem?.text} about={micProblem} held={held} />
       <Toast text={speakerProblem?.text} about={speakerProblem} held={held} />

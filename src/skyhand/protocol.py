@@ -141,6 +141,11 @@ def warning(code: str) -> dict:
     return {"type": "warning", "code": code}
 
 
+def stop_button(shown: bool) -> dict:
+    """Whether the STOP button is on the screen; sent once it cannot be shown, and when it can again."""
+    return {"type": "stop_button", "shown": shown}
+
+
 def screen(watching: bool, many: bool) -> dict:
     """Whether the server gets pictures of the screen, for a page that leaves that to it.
 

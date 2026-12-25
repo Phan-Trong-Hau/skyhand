@@ -49,6 +49,8 @@ export type ServerEvent =
   | { type: "level"; level: Level }
   /** Whether the server gets pictures of the screen; many: of more than one, so no control. */
   | { type: "screen"; watching: boolean; many: boolean }
+  /** Whether the STOP button on the screen, outside this page, could be shown. */
+  | { type: "stop_button"; shown: boolean }
   /** "history": this session is no longer being saved. */
   | { type: "warning"; code: "history" };
 
@@ -120,6 +122,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
   mic_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
   speaker_answer: (e) => typeof e.on === "boolean" && typeof e.allowed === "boolean",
   screen: (e) => typeof e.watching === "boolean" && typeof e.many === "boolean",
+  stop_button: (e) => typeof e.shown === "boolean",
   level: (e) => isLevel(e.level),
   warning: (e) => e.code === "history",
 };

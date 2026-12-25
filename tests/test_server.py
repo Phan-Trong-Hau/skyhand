@@ -1145,8 +1145,9 @@ def test_the_button_on_the_screen_stops(tmp_path, rig):
     presses, over = [], []
 
     class Button:
-        def __init__(self, pressed):
+        def __init__(self, pressed, tell):
             presses.append(pressed)
+            tell(False)
 
         async def run(self):
             try:
@@ -1165,6 +1166,7 @@ def test_the_button_on_the_screen_stops(tmp_path, rig):
     )
     with TestClient(app, base_url=BASE) as client:
         with ws(client) as sock:
+            assert sock.receive_json() == protocol.stop_button(False)
             sock.send_json({"type": "arm"})
             while sock.receive_json() != protocol.armed(True):
                 pass

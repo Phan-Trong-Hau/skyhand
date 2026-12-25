@@ -475,13 +475,13 @@ def create_app(
     settings_file: Path | None = None,
     open_screen: Callable[[], Grabber] | None = None,
     windows: Windows | None = None,
-    make_stop_button: Callable[[Callable[[], None]], StopButton] | None = None,
+    make_stop_button: Callable[[Callable, Callable], StopButton] | None = None,
 ) -> FastAPI:
     """With a settings_file, the permission level is taken from it and kept there.
 
     With open_screen the server can capture the screen, for a page that asks it to.
     The windows are watched from the start, to know which one was used before skyhand's.
-    make_stop_button is given what a press does; the button lives as long as a session.
+    make_stop_button is given what a press does and whom to tell that it cannot be shown; the button lives as long as a session.
     """
     if not token:
         raise ValueError("the token must not be empty")
@@ -552,7 +552,10 @@ def create_app(
             guard.stop()
             client.show_control(was_on, "overlay")
 
-        button = make_stop_button and asyncio.create_task(make_stop_button(pressed).run())
+        def tell(shown: bool) -> None:
+            client.push(protocol.stop_button(shown))
+
+        button = make_stop_button and asyncio.create_task(make_stop_button(pressed, tell).run())
         try:
             served = socket.query_params.getlist("screen") == ["server"]
             screen = open_screen() if served and open_screen else None

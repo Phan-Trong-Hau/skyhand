@@ -10,6 +10,7 @@ import logging
 import mmap
 import os
 import struct
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import ClassVar
@@ -33,6 +34,8 @@ _BOTTOM_RIGHT = 2 | 8
 _ARGB = 0
 _PRESSED = 1
 _POLL = 0.1
+_PATIENCE = 2.0  # seconds, for the compositor to have it drawn
+_RETRY, _RETRY_MOST = 0.5, 30.0  # seconds before showing it again, longer each time
 
 
 def draw() -> Image.Image:
@@ -52,6 +55,7 @@ class _Button(Wire):
     def __init__(self, deadline: float, pressed: Callable[[], None]):
         super().__init__(deadline)
         self._pressed = pressed
+        self.shown = self.gone = False
 
     def begin(self) -> None:
         super().begin()
@@ -71,6 +75,9 @@ class _Button(Wire):
         if opcode == 0:  # it may be drawn now
             self._send(self._layer, 6, body[:4])
             self._show()
+            self.shown = True
+        elif opcode == 1:
+            self.gone = True
 
     def _show(self) -> None:
         self._send(self._surface, 1, struct.pack("=Iii", self._draw(), 0, 0))
@@ -105,21 +112,64 @@ class _Button(Wire):
 class StopButton:
     """On the screen for as long as control is on."""
 
-    def __init__(self, path: Path | None, guard: Guard, stop: Callable[[], None]):
+    def __init__(
+        self,
+        path: Path | None,
+        guard: Guard,
+        stop: Callable[[], None],
+        tell: Callable[[bool], None] = lambda shown: None,
+    ):
+        """`tell` hears that the button cannot be shown, and when it can again."""
         self._guard = guard
+        self._tell = tell
         self._listener = Listener(path, lambda deadline: _Button(deadline, stop))
+        self._missing = False  # as last told
 
     async def run(self) -> None:
         # The guard has no callbacks.
         try:
-            shown = False
             while True:
-                if self._guard.armed is not shown:
-                    shown = self._guard.armed
-                    if shown:
-                        await self._listener.open()
-                    else:
-                        self._listener.close()
+                if self._guard.armed and not self._listener.absent:
+                    await self._keep()
+                self._listener.close()
                 await asyncio.sleep(_POLL)
         finally:
             self._listener.close()
+
+    async def _keep(self) -> None:
+        """Show it until control is off, again and again if the compositor takes it away."""
+        retry = _RETRY
+        while self._guard.armed:
+            if await self._listener.open() and await self._shown():
+                self._report(missing=False)
+                retry = _RETRY
+                while self._guard.armed and self._is_there():
+                    await asyncio.sleep(_POLL)
+            self._listener.close()
+            if self._listener.absent or not self._guard.armed:
+                return
+            self._report(missing=True)
+            await self._pause(retry)
+            retry = min(2 * retry, _RETRY_MOST)
+
+    async def _shown(self) -> bool:
+        end = time.monotonic() + _PATIENCE
+        while (wire := self._listener.wire) and not wire.gone and time.monotonic() < end:
+            if wire.shown:
+                return True
+            await asyncio.sleep(_POLL / 10)
+        return False
+
+    def _is_there(self) -> bool:
+        wire = self._listener.wire
+        return wire is not None and not wire.gone
+
+    async def _pause(self, seconds: float) -> None:
+        end = time.monotonic() + seconds
+        while self._guard.armed and time.monotonic() < end:
+            await asyncio.sleep(_POLL)
+
+    def _report(self, missing: bool) -> None:
+        if missing is not self._missing:
+            self._missing = missing
+            self._tell(not missing)

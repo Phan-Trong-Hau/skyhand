@@ -263,6 +263,13 @@ test("a refusal, a lost history and a warning show together, each closed on its 
   expect(screen.queryByRole("button", { name: /Đóng thông báo/ })).toBeNull();
 });
 
+test("says when the STOP button on the screen is missing, and no longer once it is back", () => {
+  const view = show({ stopMissing: true });
+  expect(screen.getByRole("alert").textContent).toMatch(/Không hiện được nút STOP trên màn hình/);
+  view.update({ stopMissing: false });
+  expect(screen.queryByRole("button", { name: /Đóng thông báo/ })).toBeNull();
+});
+
 test("a repeated notice shows again after it was closed, one that just stays does not", () => {
   const refusal = { text: "Chưa gửi" };
   const micProblem = { text: "Bạn chưa cho phép dùng micro" };

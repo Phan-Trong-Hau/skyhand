@@ -31,13 +31,15 @@ async def until(true):
 async def guard(tmp_path, desk):
     """Of a session with the button."""
     guard = Guard()
-    guard.pressed = 0
+    guard.pressed, guard.told = 0, []
 
     def stop():
         guard.pressed += 1
         guard.stop()
 
-    task = asyncio.create_task(StopButton(tmp_path / "wayland", guard, stop).run())
+    task = asyncio.create_task(
+        StopButton(tmp_path / "wayland", guard, stop, guard.told.append).run()
+    )
     yield guard
     task.cancel()
     await asyncio.wait([task])
@@ -80,6 +82,41 @@ async def test_a_desktop_that_cannot_show_it(desk, guard, missing):
     await until(lambda: desk.connections)
     await asyncio.sleep(0.3)
     assert desk.connections == 1 and guard.armed  # it is not asked again and again
+    assert guard.told == []  # nobody promised one there
+
+
+@pytest.mark.parametrize("how", ["closed", "lost"])
+async def test_comes_back_when_the_compositor_takes_it_away(desk, guard, how):
+    guard.arm()
+    await until(lambda: desk.layer.get("shown"))
+    if how == "closed":
+        desk._event(desk._layer, 1)
+    else:
+        desk.hang_up()
+    await until(lambda: desk.connections == 2 and desk.layer.get("shown"))
+    await until(lambda: guard.told == [False, True])
+
+
+async def test_tells_that_it_cannot_be_shown_and_goes_on_trying(desk, guard, monkeypatch):
+    monkeypatch.setattr(stop_button, "_RETRY", 0.05)
+    monkeypatch.setattr(stop_button, "_PATIENCE", 0.1)
+    desk.refuses_layers = True
+    guard.arm()
+    await until(lambda: desk.connections >= 3)
+    assert guard.told == [False]
+    desk.refuses_layers = False
+    await until(lambda: desk.layer.get("shown"))
+    await until(lambda: guard.told == [False, True])
+
+
+async def test_a_failed_one_is_not_tried_after_stop(desk, guard):
+    desk.refuses_layers = True
+    guard.arm()
+    await until(lambda: guard.told)
+    guard.stop()
+    connections = desk.connections
+    await asyncio.sleep(0.8)
+    assert desk.connections == connections
 
 
 async def test_is_gone_with_the_session(tmp_path, desk):

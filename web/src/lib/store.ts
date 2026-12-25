@@ -78,6 +78,8 @@ export interface AppState {
   levelProblem: Notice | null;
   /** The server could not go on saving the session. */
   unsaved: boolean;
+  /** The STOP button that should be on the screen itself could not be shown. */
+  stopMissing: boolean;
   confirm: Confirm | null;
 }
 
@@ -141,6 +143,7 @@ export const initialState: AppState = {
   speakerProblem: null,
   levelProblem: null,
   unsaved: false,
+  stopMissing: false,
   confirm: null,
 };
 
@@ -201,6 +204,8 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       };
     case "armed":
       return { ...state, armed: ev.value, confirm: ev.value ? confirm : null };
+    case "stop_button":
+      return { ...state, stopMissing: !ev.shown };
     case "acting":
       return { ...state, acting: ev.value };
     case "stop_clicked":

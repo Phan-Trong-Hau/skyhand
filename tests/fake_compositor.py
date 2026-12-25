@@ -57,6 +57,7 @@ class FakeCompositor:
         self.refuses_sessions = False
         self.connections = self.sessions = self.destroyed = self.captures = 0
         self.options, self.captured, self.buffers, self.top_id = [], [], [], 0
+        self.refuses_layers = False
         self.busy = threading.Event()  # set to have it answer nothing
         self.gone = threading.Event()  # a client has left
         self._registry = None
@@ -276,6 +277,8 @@ class FakeCompositor:
             case "surface", (2 | 8 | 9):
                 pass
             case "zwlr_layer_shell_v1", 0:
+                if self.refuses_layers:
+                    self._refuse(target, 1, "no")
                 self._new(numbers[0], "layer")
                 assert numbers[1] == self._surface
                 self._layer, self.layer = numbers[0], {"layer": numbers[3]}

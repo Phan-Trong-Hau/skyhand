@@ -147,7 +147,7 @@ def main() -> None:
             settings_path(os.environ),
             lambda: Screen(socket_path(os.environ)),
             windows,
-            lambda pressed: StopButton(socket_path(os.environ), guard, pressed),
+            lambda pressed, tell: StopButton(socket_path(os.environ), guard, pressed, tell),
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"
