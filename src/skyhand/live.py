@@ -22,7 +22,7 @@ from .input import KEY_NAMES, Desktop, key_code
 from .logging import event as log_event
 from .safety import LEVELS, Guard
 from .tools import DECLARATIONS, MOVED, checked, dispatch
-from .windows import Unknown, Window
+from .windows import Unknown, UserIsThere, Window
 
 log = logging.getLogger(__name__)
 
@@ -107,6 +107,8 @@ _SHORT_ECHO = 60.0  # seconds for which a shorter message may not equal what it 
 _MAX_TYPED = 200_000  # characters remembered, the latest
 _MAX_SHOWN = 20_000  # of what it typed since the last Enter, in a request
 _MAX_BEFORE = 2_000  # and of what it typed before that: less, as it is in every request
+_HOLD = 10.0  # seconds that an action waits for the user to leave skyhand's window
+_USER_POLL = 0.2
 _NOTE = "[skyhand]"  # starts what we tell the model ourselves, sent as text too
 _FATAL = ("RESOURCE_EXHAUSTED", "API key", "PERMISSION_DENIED", "UNAUTHENTICATED", "NOT_FOUND")
 # What a closed WebSocket gives instead of a status: only a sentence.
@@ -128,6 +130,12 @@ _CHANGED = {
     "error": "not clicked: the screen changed there since you last saw it; look at this picture"
 }
 _NO_FRAME = {"error": "not clicked: no current picture of the screen, try again"}
+_USER_THERE = {"error": str(UserIsThere())}
+_OVERTAKEN = {"error": "not done: the user has just written to you; act on that instead"}
+_LEFT = (
+    f"{_NOTE} The user has left skyhand's window. Look at the screen, and go on with what they "
+    "last asked for, if that is not done."
+)
 _DENIED = {"error": "user did not approve"}
 _CONFIRM_TIMEOUT = 30
 _BUTTON_DELAY = 3  # for the user to click back into the target window
@@ -480,7 +488,9 @@ class LiveBridge:
         self._newest: Shot | None = None  # the page's latest, sent on or not
         # From when pictures are without skyhand's window, which has been put away.
         self._clear_from = float("-inf")
-        self._times_away = desktop.windows.times_away
+        self._goings = self._count_goings()
+        self._handed_over = 0  # how often the user has, by a message or a switch
+        self._waiting_for_user: asyncio.Task | None = None  # to tell the model that they left
         self._at_start: Shot | None = None  # the latest when the last action began
         self._frames = 0  # how many the page has sent, which it counts too
         self.sends_pictures = False  # with a request, to a page that has no frames itself
@@ -567,6 +577,7 @@ class LiveBridge:
             await self._emit(protocol.text_refused("echo"))
             return
         self._guard.user_spoke()
+        self.hand_over()
         self._message_at = self._asked_at = self._clock()
         self._refuse_request()
         link.spawn(self._send_text(link, value))
@@ -579,6 +590,11 @@ class LiveBridge:
         since = self._clock() - _SHORT_ECHO
         latest = [piece for at, piece in self._just_typed if at > since]
         return _echoes(message, self._typed) or _equals_run(message, latest)
+
+    def hand_over(self) -> None:
+        """The user wants the model to go on, though they may still be in skyhand's window."""
+        self._handed_over += 1
+        self._desktop.windows.hand_over()
 
     def may_change_mic(self) -> bool:
         """Whether the page's microphone or speaker switch was surely pressed by the user."""
@@ -1100,6 +1116,8 @@ class LiveBridge:
     ) -> dict:
         try:
             return await self._attempt(link, call, generation, seen)
+        except UserIsThere:
+            return self._leave_to_user(link, generation)
         finally:
             if self._announced:
                 self._announced = False
@@ -1116,6 +1134,8 @@ class LiveBridge:
         # A risky call never reaches dispatch unasked, even if armed just now.
         if asked and not self._guard.armed:
             return {"error": "control is off"}
+        if refusal := await self._wait_for_user(link, call, generation):
+            return refusal
         if await self._step_aside(call, generation) and call.name in _KEY_TOOLS:
             return self._refused(MOVED)
         if asked:
@@ -1129,6 +1149,7 @@ class LiveBridge:
             link.unanswered = False
             if not approval:
                 return _DENIED
+            self._desktop.windows.hand_over()
             if approval == "button":
                 self._guard.user_spoke()  # as good a sign as the voice
             self._countdown = refused = asyncio.Event()
@@ -1170,6 +1191,45 @@ class LiveBridge:
             if self._acting:
                 self._acting, self._acted_at = False, self._clock()
 
+    async def _wait_for_user(
+        self, link: _Link, call: types.FunctionCall, generation: int
+    ) -> dict | None:
+        """Do nothing under the hands of a user who has gone to skyhand's window."""
+        there = self._desktop.windows.user_is_there
+        if not self._still_allowed(generation) or checked(call.name, call.args) is None:
+            return None
+        if not await there():
+            return None
+        handed_over = self._handed_over
+        if not self._is_waiting_for_user():
+            leaving = self._unless_stopped(self._user_leaves(), generation)
+            await _first_of(leaving, self._sleep(_HOLD))
+        if self._handed_over != handed_over:
+            return _OVERTAKEN
+        if not self._still_allowed(generation) or not await there():
+            return None
+        return self._leave_to_user(link, generation)
+
+    def _is_waiting_for_user(self) -> bool:
+        return self._waiting_for_user is not None and not self._waiting_for_user.done()
+
+    def _leave_to_user(self, link: _Link, generation: int) -> dict:
+        if not self._is_waiting_for_user():
+            self._waiting_for_user = link.spawn(self._tell_when_left(link, generation))
+        return _USER_THERE
+
+    async def _user_leaves(self) -> None:
+        while await self._desktop.windows.user_is_there():
+            await asyncio.sleep(_USER_POLL)
+
+    async def _tell_when_left(self, link: _Link, generation: int) -> None:
+        handed_over = self._handed_over
+        await self._user_leaves()
+        # What the user has written instead is with the model already.
+        if self._handed_over == handed_over and self._still_allowed(generation):
+            self._asked_at = self._clock()
+            await self._send_text(link, _LEFT)
+
     async def _step_aside(self, call: types.FunctionCall, generation: int) -> bool:
         """Get skyhand's window off the screen before the call; True if it had the focus."""
         if not self._still_allowed(generation) or checked(call.name, call.args) is None:
@@ -1185,12 +1245,16 @@ class LiveBridge:
         return False
 
     def _note_going(self) -> bool:
-        """Whether skyhand's window has been put away since the last call, also by Desktop."""
-        before, self._times_away = self._times_away, self._desktop.windows.times_away
-        if self._times_away == before:
+        """Whether skyhand's window has come or gone since the last call, whoever did it."""
+        before, self._goings = self._goings, self._count_goings()
+        if self._goings == before:
             return False
         self._clear_from = self._clock() + _SHEET_FADE
         return True
+
+    def _count_goings(self) -> tuple[int, int]:
+        windows = self._desktop.windows
+        return windows.times_away, windows.times_focused
 
     def _refuse_click_behind(self, call: types.FunctionCall, seen: Shot | None) -> dict | None:
         """In every level: a click must not hit what skyhand's window hid from the model.

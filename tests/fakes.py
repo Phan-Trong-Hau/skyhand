@@ -2,7 +2,7 @@
 
 from evdev import ecodes
 
-from skyhand.windows import APP_ID, HasFocus, Moved, Window
+from skyhand.windows import APP_ID, HasFocus, Moved, UserIsThere, Window
 
 
 class FakeDevice:
@@ -40,7 +40,8 @@ class FakeWindows:
     def __init__(self):
         self.asked: list[str] = []
         self.in_sight = self.has_focus = self.stuck = False
-        self.times_away = 0
+        self.times_away = self.times_focused = 0
+        self.taken = False  # the user has gone to it
         self.exists = False  # else show() has nothing to show
         self.under = None  # the active window, when skyhand's is not
 
@@ -58,7 +59,15 @@ class FakeWindows:
                 raise HasFocus
             raise Moved
 
+    async def user_is_there(self) -> bool:
+        return self.taken
+
+    def hand_over(self) -> None:
+        self.taken = False
+
     async def step_aside(self) -> bool:
+        if self.taken:
+            raise UserIsThere
         if self.stuck or not self.in_sight:
             return False
         had_focus = self.has_focus
@@ -67,7 +76,7 @@ class FakeWindows:
         self.in_sight = self.has_focus = False
         return had_focus
 
-    async def show(self) -> None:
+    async def show(self, for_user: bool = False) -> None:
         self.asked.append("show")
         self.in_sight = self.has_focus = self.exists
 

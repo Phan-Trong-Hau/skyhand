@@ -258,10 +258,12 @@ def _handle_control(
     elif kind == "arm" and fields == {"type"}:
         if not unfit:  # once it has ended, nothing is left to control
             guard.arm()
+            bridge.hand_over()
         client.show_control(was_on, "switch")
     elif kind == "arm" and fields == {"type", "stops"} and type(message["stops"]) is int:
         if not unfit:  # by itself, when a session has begun
             guard.arm_at_start(message["stops"])
+            bridge.hand_over()
         client.show_control(was_on, "start")
     elif kind == "pause" and fields == {"type"}:  # while the user chooses a level
         guard.pause()
@@ -621,7 +623,7 @@ def create_app(
             return stranger
         if windows:
             with suppress(Unknown):
-                await windows.show()
+                await windows.show(for_user=True)
         return _reply({"ok": True})
 
     @app.get("/healthz")

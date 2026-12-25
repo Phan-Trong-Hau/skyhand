@@ -7,7 +7,7 @@ from contextlib import nullcontext
 import pytest
 from fake_compositor import ACTIVE, INFO, MINIMISED, TOPLEVELS, FakeCompositor, FakeWindow
 
-from skyhand.windows import APP_ID, HasFocus, Moved, Unknown, Windows
+from skyhand.windows import APP_ID, HasFocus, Moved, Unknown, UserIsThere, Windows
 
 
 @pytest.fixture
@@ -100,6 +100,7 @@ async def test_leaves_for_the_window_used_before(desk, windows):
     desk.focus(desk.mine)
     desk.passes_focus = False
     await until_active(windows, APP_ID)
+    windows.hand_over()
     await leaves(windows)
     assert await windows.active() == ("terminal", "~")
     assert desk.asked == [("minimise", APP_ID), ("activate", "terminal")]
@@ -122,6 +123,7 @@ async def test_does_not_bring_back_what_the_user_minimised(desk, windows):
     desk.focus(desk.mine)
     desk._tell_states(desk.browser)
     await until_active(windows, APP_ID)
+    windows.hand_over()
     await leaves(windows)
     assert (await windows.active())[0] == "terminal"
 
@@ -195,6 +197,49 @@ async def test_shows_itself_and_leaves_for_the_same_window(desk, windows):
     assert (await windows.active())[0] == "terminal"
 
 
+async def test_the_user_who_goes_to_skyhand_is_not_disturbed(desk, windows):
+    await windows.open()
+    assert not await windows.user_is_there()  # there already, before anything began
+    with pytest.raises(Moved):
+        await windows.leave()
+    desk.asked.clear()
+    desk.focus(desk.mine)
+    assert await windows.user_is_there()
+    with pytest.raises(UserIsThere):
+        await windows.leave()
+    with pytest.raises(UserIsThere):
+        await windows.step_aside()
+    assert desk.asked == []
+    desk.focus(desk.browser)
+    assert not await windows.user_is_there()
+    await windows.leave()
+
+
+async def test_the_user_may_hand_over_from_skyhands_window(desk, windows):
+    await windows.open()
+    await windows.step_aside()
+    desk.focus(desk.mine)
+    assert await windows.user_is_there()
+    windows.hand_over()
+    assert not await windows.user_is_there()
+    assert await windows.step_aside()
+
+
+@pytest.mark.parametrize("for_user", [True, False])
+async def test_raised_by_the_program_is_not_by_the_user(desk, windows, for_user):
+    await windows.open()
+    await windows.step_aside()
+    await windows.show(for_user=for_user)
+    assert await windows.user_is_there() is for_user
+
+
+async def test_the_page_coming_up_in_the_browser_is_the_user_too(desk, windows):
+    desk.mine.states, desk.browser.states = {MINIMISED}, {ACTIVE}
+    await windows.open()
+    desk.rename(desk.browser, "skyhand - Brave")
+    assert await windows.user_is_there()
+
+
 @pytest.mark.parametrize("missing", [TOPLEVELS, INFO, "wl_seat"])
 async def test_a_compositor_without_the_protocol(desk, windows, missing):
     desk.globals = {k: v for k, v in desk.globals.items() if v != missing}
@@ -228,7 +273,7 @@ async def test_a_lost_connection_is_made_anew(desk, windows):
     desk.hang_up()
     await asyncio.sleep(0.05)
     desk.browser.states, desk.mine.states, desk.obeys = set(), {ACTIVE}, set()
-    with pytest.raises(HasFocus):
+    with pytest.raises(UserIsThere):  # it was not skyhand that brought it up
         await windows.leave()
     assert desk.connections == 2
 

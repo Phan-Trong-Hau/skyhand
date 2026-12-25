@@ -46,6 +46,10 @@ class FakeBridge:
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
         self.done = asyncio.Event()
+        self.handed_over = 0
+
+    def hand_over(self):
+        self.handed_over += 1
 
     async def run(self):
         self.running = True
@@ -1175,6 +1179,17 @@ def test_the_button_on_the_screen_stops(tmp_path, rig):
             assert not guard.armed and guard.stops and not over
         while not over:
             time.sleep(0.01)
+
+
+def test_turning_control_on_hands_over(app_rig, client):
+    with ws(client) as sock:
+        for message in ({"type": "stop"}, {"type": "pause"}, {"type": "resume"}):
+            sock.send_json(message)
+            sock.receive_json()
+        assert app_rig.bridge.handed_over == 0
+        sock.send_json({"type": "arm"})
+        sock.receive_json()
+        assert app_rig.bridge.handed_over == 1
 
 
 def test_the_app_can_have_its_window_shown():

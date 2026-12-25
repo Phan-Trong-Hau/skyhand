@@ -175,6 +175,9 @@ class Bench:
         self.sheet_waits = 0  # waits for the page's sheet to go away
         self.sheet_wait = asyncio.Event()  # clear to hold them
         self.sheet_wait.set()
+        self.holds = 0  # actions waiting for the user to leave skyhand
+        self.hold = asyncio.Event()  # clear to hold them
+        self.hold.set()
         self.frame_timeout = asyncio.Event()  # clear to hold the 0.5 s limit
         self.frame_timeout.set()
         self.bridge = LiveBridge(
@@ -201,6 +204,12 @@ class Bench:
             self.sheet_waits += 1
             await self.sheet_wait.wait()
             self.sheet_waits -= 1
+        elif seconds == live._HOLD:
+            self.holds += 1
+            try:
+                await self.hold.wait()
+            finally:
+                self.holds -= 1
         elif seconds == 0.5:
             self.frame_waits += 1
             await self.frame_timeout.wait()
@@ -4116,6 +4125,93 @@ async def test_keys_wait_until_the_model_has_seen_where_they_go(bench, rig, leve
     assert not rig.log and not b.of("confirm_request")
     session.say(calls(("b", *call)))
     assert (await answer(session, 2)).response == SENT and rig.log
+
+
+EVERY_CALL = pytest.mark.parametrize(
+    "call", [move("a"), click("a"), ("a", "type_text", {"text": "x"})], ids=lambda call: call[1]
+)
+
+
+async def user_arrives(bench, rig, call, level="full"):
+    session = FakeSession()
+    b = bench(session, level=level)
+    b.hold.clear()
+    rig.windows.in_sight = rig.windows.has_focus = rig.windows.taken = True
+    await b.start()
+    session.say(calls(call))
+    await until(lambda: b.holds)
+    return b, session
+
+
+def user_leaves(rig):
+    rig.windows.has_focus = rig.windows.taken = False
+
+
+@EVERY_CALL
+async def test_an_action_waits_while_the_user_is_in_skyhand(bench, rig, call):
+    b, session = await user_arrives(bench, rig, call)
+    assert "aside" not in rig.windows.asked and not rig.log and not b.of("acting")
+    assert not b.bridge.may_be_the_model()  # so that the user can write
+    user_leaves(rig)
+    assert (await answer(session)).response == SENT
+    assert rig.log
+
+
+@EVERY_CALL
+async def test_the_model_hears_that_the_user_is_there_and_when_they_left(bench, rig, call):
+    b, session = await user_arrives(bench, rig, call)
+    b.hold.set()
+    assert "the user is using skyhand" in (await answer(session)).response["error"]
+    session.say(calls(call))  # again, and at once
+    assert "the user is using skyhand" in (await answer(session, 2)).response["error"]
+    assert b.holds == 0 and not rig.log and not session.texts
+    user_leaves(rig)
+    await until(lambda: session.texts)
+    assert "has left skyhand's window" in session.texts[0]
+    session.say(calls(call))
+    assert (await answer(session, 3)).response == SENT
+
+
+async def test_a_message_from_the_user_replaces_the_action_that_waited(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"))
+    await b.bridge.text("thôi, mở tệp kia")
+    assert "just written" in (await answer(session)).response["error"]
+    assert not rig.log
+    session.say(calls(click("b")))  # handed over, though skyhand is still in front
+    assert (await answer(session, 2)).response == SENT
+    assert "aside" in rig.windows.asked
+
+
+async def test_the_user_who_comes_at_the_last_moment(bench, rig):
+    _, session = await watching(bench, level="full")
+
+    async def copy(_):
+        rig.windows.in_sight = rig.windows.has_focus = rig.windows.taken = True
+
+    rig.desktop.clipboard = copy
+    session.say(calls(("a", "type_text", {"text": "x"})))
+    assert "the user is using skyhand" in (await answer(session)).response["error"]
+    assert not rig.log and "aside" not in rig.windows.asked
+    user_leaves(rig)
+    await until(lambda: any("has left skyhand's window" in text for text in session.texts))
+
+
+async def test_no_word_of_leaving_after_a_message_or_a_stop(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"))
+    b.hold.set()
+    await answer(session)
+    await b.bridge.text("chờ đã")
+    await asyncio.sleep(0.3)
+    assert session.texts == ["chờ đã"]
+
+
+async def test_stop_while_the_user_is_in_skyhand(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"))
+    b.guard.stop()
+    assert "error" in (await answer(session)).response
+    user_leaves(rig)
+    await asyncio.sleep(0.3)
+    assert not rig.log and not session.texts and "aside" not in rig.windows.asked
 
 
 async def test_stays_where_it_is_while_control_is_off(bench, rig):

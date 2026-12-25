@@ -4,7 +4,7 @@ from collections.abc import Callable, Mapping
 
 from .input import Aborted, Desktop, key_code
 from .safety import Guard
-from .windows import Moved
+from .windows import Moved, UserIsThere
 
 _MAX_TEXT = 2000
 _MAX_KEYS = 4
@@ -209,6 +209,8 @@ async def dispatch(
         return {"error": "stopped"}
     except Moved:
         return MOVED
+    except UserIsThere:
+        raise  # the caller also has to tell the model when they have left
     except Exception as exc:  # noqa: BLE001 - every failure goes back to the model
         return {"error": str(exc) or type(exc).__name__}
     return {"ok": True}

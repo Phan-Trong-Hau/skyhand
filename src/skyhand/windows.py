@@ -56,6 +56,16 @@ class HasFocus(NotSent):
         )
 
 
+class UserIsThere(NotSent):
+    """The user has gone to skyhand's window, which must stay under their hands."""
+
+    def __init__(self):
+        super().__init__(
+            "not done: the user is using skyhand's own window. Do not try again until they say or "
+            "write something, or a [skyhand] note tells you that they have left it"
+        )
+
+
 class Moved(NotSent):
     """skyhand had the focus and has just given it to another window, which the model must see."""
 
@@ -153,9 +163,16 @@ class _Toplevels(Wire):
 class Listener[W: Wire]:
     """A connection whose events the event loop handles as they come. It never blocks the loop."""
 
-    def __init__(self, path: Path | None, make: Callable[[float], W]):
+    def __init__(
+        self,
+        path: Path | None,
+        make: Callable[[float], W],
+        heard: Callable[[], None] = lambda: None,
+    ):
+        """`heard` is called after events have been handled."""
         self._path = path
         self._make = make
+        self._heard = heard
         self._opening = asyncio.Lock()
         self._waiting: set[asyncio.Event] = set()
         self._opened = False  # once
@@ -232,7 +249,8 @@ class Listener[W: Wire]:
         return wire
 
     def _read(self) -> None:
-        self.ask(lambda wire: wire.catch_up())
+        if self.ask(lambda wire: wire.catch_up()):
+            self._heard()
 
 
 def _close_late(connecting: asyncio.Future) -> None:
@@ -244,9 +262,14 @@ class Windows:
     """The desktop's windows, by the compositor's word. Belongs to the event loop."""
 
     def __init__(self, path: Path | None, patience: float = 1.0):
-        self._listener = Listener(path, _Toplevels)
+        self._listener = Listener(path, _Toplevels, self._note_focus)
         self._patience = patience  # seconds, for one request to show its effect
         self.times_away = 0  # how often step_aside has minimised skyhand
+        self.times_focused = 0  # how often skyhand has become the active window
+        self._focused = False
+        self._looked = False  # once: until then, windows are still being introduced
+        self._raising = False  # by show(), so that is not the user
+        self._taken = False  # the user has gone to it, and has not handed over again
 
     async def open(self) -> None:
         with suppress(Unknown):
@@ -262,6 +285,16 @@ class Windows:
             return Window(now.app, now.title) if now else None
         return None
 
+    async def user_is_there(self) -> bool:
+        """Whether the user has gone to skyhand's window by themselves, and is still in it."""
+        with suppress(Unknown):
+            await self._look()
+        return self._taken
+
+    def hand_over(self) -> None:
+        """The user wants the model to go on, though they are still in skyhand's window."""
+        self._taken = False
+
     async def leave(self) -> None:
         """Make sure that keys do not go to skyhand, or raise NotSent."""
         if _focused(await self._look()):
@@ -274,9 +307,11 @@ class Windows:
         """Minimise skyhand and give the focus back; True if it had the focus.
 
         Back to the window used before it, or if that is not known, to the one that the
-        compositor chooses.
+        compositor chooses. Raises UserIsThere if it was the user who went there.
         """
         windows = await self._look()
+        if self._taken:
+            raise UserIsThere
         had_focus = _focused(windows)
         others = [w for w in windows if w.used and not w.is_ours and not w.is_minimized]
         before = others[-1] if others else None
@@ -291,8 +326,15 @@ class Windows:
             await self._until(lambda: before.is_active)
         return had_focus
 
-    async def show(self) -> None:
-        """Bring skyhand up, for the user to answer it."""
+    async def show(self, for_user: bool = False) -> None:
+        """Bring skyhand up, for the user to answer it, or because the user wants it."""
+        self._raising = not for_user
+        try:
+            await self._raise()
+        finally:
+            self._raising = False
+
+    async def _raise(self) -> None:
         ours = [w for w in await self._look() if w.is_ours]
         if not ours or ours[-1].is_active:
             return
@@ -301,6 +343,17 @@ class Windows:
         self._ask(_ACTIVATE, ours[-1])
         await self._until(lambda: ours[-1].is_active)
 
+    def _note_focus(self) -> None:
+        wire = self._listener.wire
+        if not (wire and wire.described):
+            return
+        before, self._focused = self._focused, _focused(wire.windows)
+        if not self._focused:
+            self._taken = False
+        elif not before:
+            self.times_focused += 1
+            self._taken = self._looked and not self._raising
+
     async def _look(self) -> list[_Toplevel]:
         """The windows as they are now; none on a desktop that has never told.
 
@@ -308,6 +361,7 @@ class Windows:
         """
         for _ in range(2):
             if await self._connected() and await self._listener.sync():
+                self._looked = True
                 return list(self._listener.wire.windows)
             if self._listener.absent:
                 return []
