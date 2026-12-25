@@ -8,19 +8,20 @@ import signal
 import sys
 from collections.abc import MutableMapping
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 from typing import NoReturn
 
 import uvicorn
 from evdev.uinput import UInputError
 
-from .config import ConfigError, Settings, history_path, load_settings, settings_path
+from .config import ApiKey, Settings, history_path, load_settings, settings_path
 from .history import History
 from .input import open_desktop
 from .live import LiveBridge, gemini_connect
 from .logging import show_events
 from .safety import Guard
-from .server import MAX_MESSAGE, create_app
+from .server import MAX_MESSAGE, Emit, create_app
 from .stop_button import StopButton
 from .wayland import Screen, socket_path
 from .windows import Windows
@@ -115,10 +116,8 @@ def main() -> None:
     if _frozen():
         restore_library_path(os.environ)
     configure_logging()
-    try:
-        settings = load_settings(os.environ, Path(".env"))
-    except ConfigError as exc:
-        _fail(str(exc))
+    settings = load_settings(os.environ, Path(".env"), need_key=False)
+    api_key = ApiKey(settings.api_key, settings_path(os.environ).with_name(".env"))
     # Under systemd stdout goes to the journal, so the token must not be printed.
     service = os.environ.get("SKYHAND_SERVICE") == "1"
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
@@ -135,12 +134,16 @@ def main() -> None:
     guard = Guard(settings.max_actions)
     history = History(history_path(os.environ))
     try:
-        connect = gemini_connect(settings)
+
+        def make_bridge(emit: Emit) -> LiveBridge:
+            connect = gemini_connect(replace(settings, api_key=api_key.value))
+            return LiveBridge(connect, desktop, guard, emit)
+
         token = secrets.token_urlsafe(24)
         app = create_app(
             settings,
             guard,
-            lambda emit: LiveBridge(connect, desktop, guard, emit),
+            make_bridge,
             token,
             static_dir(),
             history,
@@ -148,6 +151,7 @@ def main() -> None:
             lambda: Screen(socket_path(os.environ)),
             windows,
             lambda pressed, tell: StopButton(socket_path(os.environ), guard, pressed, tell),
+            api_key,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

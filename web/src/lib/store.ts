@@ -80,6 +80,10 @@ export interface AppState {
   unsaved: boolean;
   /** The STOP button that should be on the screen itself could not be shown. */
   stopMissing: boolean;
+  /** Whether the server has an API key; null until it has said. */
+  hasKey: boolean | null;
+  /** Counts the starts that failed for want of one. */
+  keyWanted: number;
   confirm: Confirm | null;
 }
 
@@ -107,6 +111,8 @@ export type LocalEvent =
   | { type: "speaker"; on: boolean; problem?: string }
   | { type: "sharing"; on: boolean }
   | { type: "served"; on: boolean }
+  | { type: "has_key"; on: boolean }
+  | { type: "key_wanted" }
   | { type: "level_problem"; problem: string | null }
   | { type: "sending"; text: string }
   | { type: "not_sent"; reason: string };
@@ -144,12 +150,14 @@ export const initialState: AppState = {
   levelProblem: null,
   unsaved: false,
   stopMissing: false,
+  hasKey: null,
+  keyWanted: 0,
   confirm: null,
 };
 
 export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState {
-  const { confirm, speaker, typed, level, sharing, served } = state;
-  const kept = { speaker, level, sharing, served }; // from one session to the next
+  const { confirm, speaker, typed, level, sharing, served, hasKey, keyWanted } = state;
+  const kept = { speaker, level, sharing, served, hasKey, keyWanted }; // from one session to the next
   switch (ev.type) {
     case "starting":
       return { ...initialState, phase: "starting", mic: ev.mic ?? true, ...kept };
@@ -172,6 +180,10 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return { ...state, sharing: ev.on };
     case "served":
       return { ...state, served: ev.on };
+    case "has_key":
+      return { ...state, hasKey: ev.on };
+    case "key_wanted":
+      return { ...state, keyWanted: keyWanted + 1 };
     case "screen":
       return { ...state, watching: ev.watching };
     case "speaker":

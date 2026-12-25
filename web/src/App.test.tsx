@@ -29,6 +29,7 @@ const session = vi.hoisted(() => ({
   pause: vi.fn(),
   resume: vi.fn(),
   stopSharing: vi.fn(),
+  loadKey: vi.fn(async () => {}),
   micLevel: () => 0,
   outLevel: () => 0,
 }));
@@ -911,4 +912,33 @@ test("a screen still shared after the session is said, and can be let go of", ()
   expect(session.stopSharing).toHaveBeenCalledOnce();
   view.update({ phase: "ended" });
   expect(screen.queryByRole("button", { name: "Ngừng chia sẻ" })).toBeNull();
+});
+
+const answerKey = (body: object) =>
+  vi.stubGlobal("fetch", vi.fn(async () => ({ status: 200, json: async () => body })));
+
+test("Start without a key explains, and leads to the settings", async () => {
+  answerKey({ set: false, locked: false });
+  const view = show({ ...initialState, hasKey: false });
+  expect(screen.queryByRole("alertdialog")).toBeNull(); // nothing asks at first
+  view.update({ ...initialState, hasKey: false, keyWanted: 1 });
+  expect(sheet().textContent).toMatch(/Cần khoá API/);
+  expect(screen.queryByLabelText("Khoá API")).toBeNull();
+  await act(async () => fireEvent.click(button(/Mở Cài đặt/)));
+  expect(screen.getByLabelText("Khoá API")).toBeTruthy();
+});
+
+test("the settings open from the bar and from the tray, not over a request", async () => {
+  answerKey({ set: true, locked: true });
+  const view = show({});
+  await act(async () => fireEvent.click(button(/^Cài đặt/)));
+  expect(sheet().textContent).toMatch(/Không đổi khoá được khi đang có phiên/);
+  view.update({ confirm: request });
+  expect(screen.getAllByRole("alertdialog").at(-1)!.textContent).not.toMatch(/Khoá API Gemini/);
+  const ask = () => act(async () => !dispatchEvent(new Event("skyhand:settings", { cancelable: true })));
+  expect(await ask()).toBe(true);
+  view.update({});
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  await ask();
+  expect(sheet().textContent).toMatch(/Khoá API Gemini/);
 });

@@ -4221,6 +4221,14 @@ async def test_a_message_from_the_user_replaces_the_action_that_waited(bench, ri
     assert "aside" in rig.windows.asked
 
 
+async def test_without_a_key_the_session_ends_and_says_so(rig):
+    b = Bench(rig)
+    b.bridge._connect = gemini_connect(Settings(api_key=""))
+    await b.bridge.run()
+    assert b.of("status")[-1]["state"] == "error"
+    assert "API key" in b.of("status")[-1]["detail"]
+
+
 async def test_the_user_who_comes_at_the_last_moment(bench, rig):
     _, session = await watching(bench, level="full")
 

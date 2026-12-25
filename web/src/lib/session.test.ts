@@ -100,6 +100,7 @@ let encoder: {
   close: ReturnType<typeof vi.fn<FrameEncoder["close"]>>;
 };
 let level: { status: number; body: object };
+let hasKey: boolean; // at the server
 let asked: { method: string; body?: string; token: string }[];
 let inApp: boolean;
 let served: boolean | null; // whether the server captures the screen; null: no answer
@@ -114,6 +115,7 @@ beforeEach(() => {
   now = 10_000;
   inApp = false;
   served = false;
+  hasKey = true;
   level = { status: 200, body: { level: "needed", stops: 4 } };
   asked = [];
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
@@ -123,6 +125,7 @@ beforeEach(() => {
       if (served === null) throw new TypeError("no answer");
       return { ok: true, json: async () => ({ server: served }) };
     }
+    if (url === "/api/key") return { status: 200, json: async () => ({ set: hasKey, locked: false }) };
     asked.push({ method: init.method!, body: init.body as string | undefined, token });
     return { status: level.status, json: async () => level.body };
   });
@@ -1206,4 +1209,18 @@ describe("targets", () => {
     socket().receive(ask(1));
     expect(state(client).confirm!.picture).toBeInstanceOf(Blob);
   });
+});
+
+it("without a key Start only says so, until one has been added", async () => {
+  hasKey = false;
+  const client = new SkyhandClient();
+  await client.loadKey();
+  await client.start();
+  expect(client.getSnapshot().state).toMatchObject({ phase: "idle", hasKey: false, keyWanted: 1 });
+  expect(devices.getDisplayMedia).not.toHaveBeenCalled();
+  hasKey = true; // in another tab
+  void client.start();
+  await vi.waitFor(() => expect(devices.getDisplayMedia).toHaveBeenCalled());
+  expect(client.getSnapshot().state.keyWanted).toBe(1);
+  client.end();
 });

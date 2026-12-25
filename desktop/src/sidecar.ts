@@ -20,7 +20,7 @@ export interface SidecarOptions {
   env?: Record<string, string | undefined>;
   port?: number;
   /** Kept out of the log and of errors, like the token. */
-  secrets?: string[];
+  secrets?: () => string[];
   /** Ends a start in progress. */
   signal?: AbortSignal;
   /** The server ended by itself, after it had started. */
@@ -110,7 +110,6 @@ function describeExit(port: number, stderr: string[], code: number | null, signa
       "Hãy cài luật udev theo README rồi khởi động lại máy."
     );
   }
-  if (text.includes("GEMINI_API_KEY is not set")) return "Chưa có khoá API Gemini.";
   const last = stderr.findLast((line) => line.trim());
   return `Máy chủ skyhand đã dừng (${signal ?? `mã ${code}`}).${last ? `\n${last.slice(0, 300)}` : ""}`;
 }
@@ -127,10 +126,10 @@ export async function startSidecar(options: SidecarOptions): Promise<Sidecar> {
     detached: true, // Ctrl+C in a terminal reaches only the app, which then stops it in order
     stdio: ["ignore", "pipe", "pipe"],
   });
-  const secrets = (options.secrets ?? []).filter(Boolean);
+  const secrets: string[] = []; // of its own
   const stderr: string[] = [];
   createInterface({ input: child.stderr! }).on("line", (raw) => {
-    const line = secrets.reduce((text, secret) => text.replaceAll(secret, "[redacted]"), raw);
+    const line = [...secrets, ...(options.secrets?.() ?? [])].reduce((text, secret) => text.replaceAll(secret, "[redacted]"), raw);
     stderr.push(line);
     if (stderr.length > 50) stderr.shift();
     options.log?.(line);

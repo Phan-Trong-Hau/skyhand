@@ -12,6 +12,7 @@ export function useSkyhand() {
       if (!takeToken()) return;
       void client.loadLevel();
       void client.loadServed();
+      void client.loadKey();
     };
     // From the desktop app, which destroys the window unless they are taken.
     const take = (act: () => void) => (event: Event) => {
@@ -31,7 +32,7 @@ export function useSkyhand() {
     };
   }, [client]);
   const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker } = client;
-  const { setLevel, pause, resume, stopSharing } = client;
+  const { setLevel, pause, resume, stopSharing, loadKey } = client;
   const { micLevel, outLevel } = client;
   return {
     state,
@@ -48,6 +49,7 @@ export function useSkyhand() {
     pause,
     resume,
     stopSharing,
+    loadKey,
     micLevel,
     outLevel,
   };

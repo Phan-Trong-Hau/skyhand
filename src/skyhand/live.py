@@ -245,6 +245,12 @@ def build_config(handle: str | None, level: str) -> types.LiveConnectConfig:
 
 
 def gemini_connect(settings: Settings) -> Connect:
+    if not settings.api_key:
+
+        def refuse(_):
+            raise ValueError("API key is not set")  # see _FATAL
+
+        return refuse
     client = genai.Client(
         api_key=settings.api_key, vertexai=False, http_options={"api_version": "v1beta"}
     )

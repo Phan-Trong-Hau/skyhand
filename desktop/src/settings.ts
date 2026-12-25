@@ -1,13 +1,12 @@
-/** The API key, kept in the .env that the server reads from its working directory. */
+/** Where the server keeps its settings, among them the API key, which the page asks for. */
 
-import { chmodSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 
 type Env = Record<string, string | undefined>;
 
 const NAME = "GEMINI_API_KEY";
-const VALID = /^[\w.~+/=-]{20,512}$/; // no quotes, spaces or new lines, so no other setting
 
 /** $XDG_CONFIG_HOME/skyhand; a relative XDG_CONFIG_HOME is ignored. */
 export function configDir(env: Env): string {
@@ -32,30 +31,19 @@ function savedKey(dir: string): string {
   return /^(["']).*\1$/.test(value) ? value.slice(1, -1).trim() : value;
 }
 
-/** The key the server will use, or "" if there is none. */
-export function readKey(dir: string, env: Env): string {
-  return savedKey(dir) || (env[NAME] ?? "").trim();
+/** Keys the server may use, to keep out of its log. It reads and writes the file itself. */
+export function knownKeys(dir: string, env: Env): string[] {
+  let saved = "";
+  try {
+    saved = savedKey(dir);
+  } catch {
+    // the server reports what it cannot read
+  }
+  return [saved, (env[NAME] ?? "").trim()].filter(Boolean);
 }
 
-/** The server's environment. It prefers a key there over the file's, so one is left only as a fallback. */
-export function sidecarEnv(dir: string, env: Env): Env {
+export function sidecarEnv(env: Env): Env {
   const result = { ...env };
   delete result.SKYHAND_SERVICE; // it would write the URL to a file instead of printing it
-  if (savedKey(dir)) delete result[NAME];
   return result;
-}
-
-/** Save the key where only this user can read it. The error never repeats it. */
-export function saveKey(dir: string, key: string): void {
-  if (!VALID.test(key)) {
-    throw new Error("Khoá API không hợp lệ. Hãy dán đúng khoá, không có khoảng trắng hay xuống dòng.");
-  }
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  chmodSync(dir, 0o700);
-  const kept = readLines(dir).filter((line) => line.trim() && !isKeyLine(line));
-  // A new file renamed over the old one: never half written, never with looser permissions.
-  const draft = join(dir, `.env.${process.pid}`);
-  rmSync(draft, { force: true });
-  writeFileSync(draft, [...kept, `${NAME}=${key}`, ""].join("\n"), { mode: 0o600, flag: "wx" });
-  renameSync(draft, join(dir, ".env"));
 }

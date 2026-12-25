@@ -2,6 +2,7 @@
 
 import { checkSurface, frameSize, manyMonitors, onMonitorChange, readServed } from "./capture";
 import { createEncoder, type EncodedFrame, type FrameEncoder } from "./jpeg";
+import { readKeyState } from "./key";
 import { type Level, readLevel, writeLevel } from "./level";
 import { floatTo16k, rms } from "./pcm";
 import { PcmPlayer } from "./playback";
@@ -168,10 +169,15 @@ export class SkyhandClient {
 
   /** Never rejects: problems end up in the state. */
   start = async ({ mic }: { mic: boolean } = { mic: true }): Promise<void> => {
-    const { phase } = this.snapshot.state;
-    if (phase === "starting" || phase === "live") return;
+    const running = () => ["starting", "live"].includes(this.snapshot.state.phase);
+    if (running()) return;
     const token = takeToken();
     if (!token) return this.apply({ type: "failed", warning: NO_TOKEN });
+    if (this.snapshot.state.hasKey === false) {
+      await this.loadKey(); // it may have been added since
+      if (running()) return;
+      if (!this.snapshot.state.hasKey) return this.apply({ type: "key_wanted" });
+    }
     const run = (this.run = new Run());
     this.apply({ type: "starting", mic });
     try {
@@ -195,6 +201,12 @@ export class SkyhandClient {
   loadLevel = async (): Promise<void> => {
     const answer = await readLevel();
     if (answer) this.apply({ type: "level", level: answer.level });
+  };
+
+  /** Learn whether there is an API key. */
+  loadKey = async (): Promise<void> => {
+    const answer = await readKeyState();
+    if (answer) this.apply({ type: "has_key", on: answer.set });
   };
 
   /** Learn whether the server captures the screen. A browser asks for it itself. */

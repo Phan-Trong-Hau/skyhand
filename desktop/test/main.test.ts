@@ -1,9 +1,8 @@
 import { EventEmitter } from "node:events";
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { saveKey } from "../src/settings";
 
 const URL_ = "http://127.0.0.1:8765/#s3cret-token";
 const PAGE = "http://127.0.0.1:8765/";
@@ -30,7 +29,6 @@ class FakeWindow extends EventEmitter {
     this.loaded.push(url);
     if (FakeWindow.loadError) throw FakeWindow.loadError;
   });
-  loadFile = vi.fn(async (path: string) => void this.loaded.push(path));
   close() {
     let kept = false;
     this.emit("close", { preventDefault: () => (kept = true) });
@@ -46,7 +44,6 @@ class FakeWindow extends EventEmitter {
 let app: any;
 let menu: any[];
 let trayClick: () => void;
-let save: (event: any, key: string) => Promise<string | null>;
 let dialog: any;
 let sidecar: { startSidecar: any; postShow: any; postStop: any; PORT: number };
 let stop: any;
@@ -55,14 +52,14 @@ let nativeTheme: any;
 let trayImages: string[];
 const argv = process.argv;
 
-async function boot({ key = true as boolean | "unreadable", packaged = false, lock = true, response = 1, args = [] as string[], switches = [] as string[] } = {}) {
+async function boot({ key = true, packaged = false, lock = true, response = 1, args = [] as string[], switches = [] as string[] } = {}) {
   vi.resetModules();
   FakeWindow.all = [];
   const config = mkdtempSync(join(tmpdir(), "skyhand-"));
   vi.stubEnv("XDG_CONFIG_HOME", config);
   vi.stubEnv("GEMINI_API_KEY", undefined);
-  if (key === "unreadable") mkdirSync(join(config, "skyhand", ".env"), { recursive: true });
-  else if (key) saveKey(join(config, "skyhand"), KEY);
+  mkdirSync(join(config, "skyhand"));
+  if (key) writeFileSync(join(config, "skyhand", ".env"), `GEMINI_API_KEY=${KEY}\n`);
   process.argv = ["electron", ".", ...args];
   Object.assign(process, { resourcesPath: "/opt/skyhand/resources" }); // set by Electron
   app = Object.assign(new EventEmitter(), {
@@ -90,7 +87,6 @@ async function boot({ key = true as boolean | "unreadable", packaged = false, lo
     dialog,
     BrowserWindow: FakeWindow,
     desktopCapturer: {},
-    ipcMain: { handle: (_: string, handler: any) => (save = handler) },
     Menu: { setApplicationMenu: vi.fn(), buildFromTemplate: (items: any[]) => (menu = items) },
     nativeTheme,
     session: { defaultSession: session(), fromPartition: vi.fn(session) },
@@ -141,6 +137,7 @@ test("the key is in neither the command nor its arguments", async () => {
   await boot();
   const { command, args } = sidecar.startSidecar.mock.calls[0][0];
   expect(JSON.stringify([command, args])).not.toContain(KEY);
+  expect(sidecar.startSidecar.mock.calls[0][0].secrets()).toEqual([KEY]); // kept out of the log
 });
 
 test("developer tools are off in the packaged app", async () => {
@@ -218,32 +215,6 @@ test("a second instance ends, and the first shows its window", async () => {
   expect(FakeWindow.all).toHaveLength(1);
 });
 
-test("without a key it asks for one, then starts", async () => {
-  await boot({ key: false });
-  const [setup] = FakeWindow.all;
-  expect(setup!.loaded).toEqual(["/app/src/setup.html"]);
-  expect(sidecar.startSidecar).not.toHaveBeenCalled();
-  const event = { sender: setup!.webContents };
-  expect(await save(event, "bad\nkey")).toMatch(/Khoá API/);
-  expect(await save({ sender: {} }, KEY)).not.toBeNull();
-  expect(sidecar.startSidecar).not.toHaveBeenCalled();
-  expect(await save(event, KEY)).toBeNull();
-  await tick();
-  expect(setup!.gone).toBe(true);
-  expect(FakeWindow.all[1]!.loaded).toEqual([PAGE]);
-});
-
-test("the packaged app has the key form outside app.asar, which file: URLs cannot read", async () => {
-  await boot({ packaged: true, key: false });
-  expect(FakeWindow.all[0]!.loaded).toEqual(["/opt/skyhand/resources/setup.html"]);
-});
-
-test("closing the setup window without a key quits", async () => {
-  await boot({ key: false });
-  FakeWindow.all[0]!.close();
-  expect(app.quit).toHaveBeenCalled();
-});
-
 test("closing the window ends the session and control, but keeps the page for the next", async () => {
   await boot();
   const window = FakeWindow.all[0]!;
@@ -287,6 +258,40 @@ test.each([true, false])("the tray ends the screen share, by the page or without
   await tick();
   expect(window.webContents.executeJavaScript.mock.lastCall![0]).toContain('"skyhand:unshare"');
   expect(window.gone).toBe(!taken);
+});
+
+test("without a key it opens as always, and asks for nothing", async () => {
+  await boot({ key: false });
+  expect(FakeWindow.all.map((window) => window.loaded)).toEqual([[PAGE]]);
+  expect(dialog.showMessageBox).not.toHaveBeenCalled();
+});
+
+test("the tray opens the page's settings, and leaves the server alone", async () => {
+  await boot();
+  const window = FakeWindow.all[0]!;
+  window.webContents.executeJavaScript.mockResolvedValue(true);
+  item(/khoá API/);
+  await tick();
+  expect(window.show).toHaveBeenCalled();
+  expect(window.webContents.executeJavaScript.mock.lastCall![0]).toContain('"skyhand:settings"');
+  expect(FakeWindow.all).toHaveLength(1);
+  expect(stop).not.toHaveBeenCalled();
+});
+
+test("a page that is still starting opens its settings later, once", async () => {
+  let started = (_: unknown) => {};
+  sidecar.startSidecar.mockReturnValue(new Promise((done) => (started = done)));
+  await boot();
+  item(/khoá API/);
+  started({ url: URL_, stop });
+  await tick();
+  const run = FakeWindow.all[0]!.webContents.executeJavaScript;
+  const asked = () => run.mock.calls.filter(([code]) => code.includes("skyhand:settings")).length;
+  expect(asked()).toBe(1);
+  run.mockResolvedValue(true);
+  await vi.waitFor(() => expect(asked()).toBe(2));
+  await new Promise((done) => setTimeout(done, 300));
+  expect(asked()).toBe(2);
 });
 
 test("the tray stops control", async () => {
@@ -348,17 +353,6 @@ test("a failed start is reported and quits if the user says so", async () => {
   expect(app.quit).toHaveBeenCalled();
 });
 
-test("changing the key ends the server first", async () => {
-  await boot();
-  item(/khoá API/);
-  await tick();
-  expect(stop).toHaveBeenCalled();
-  expect(FakeWindow.all[1]!.loaded).toEqual(["/app/src/setup.html"]);
-  FakeWindow.all[1]!.close(); // changed their mind
-  await tick();
-  expect(sidecar.startSidecar).toHaveBeenCalledTimes(2);
-});
-
 test("a page that fails to load is reported without the token", async () => {
   const rejected = vi.fn();
   process.on("unhandledRejection", rejected);
@@ -380,41 +374,6 @@ test("a crashed page is reported and its window closed", async () => {
   expect(FakeWindow.all[0]!.gone).toBe(true);
   expect(sidecar.postStop).toHaveBeenCalled();
   expect(dialog.showMessageBox).toHaveBeenCalledOnce();
-});
-
-test("settings that cannot be read are reported", async () => {
-  await boot({ key: "unreadable" });
-  expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("EISDIR");
-  expect(sidecar.startSidecar).not.toHaveBeenCalled();
-});
-
-test("nothing starts beside the key form", async () => {
-  await boot();
-  let ended = () => {};
-  stop.mockReturnValue(new Promise<void>((done) => (ended = done)));
-  item(/khoá API/);
-  trayClick(); // while the server is still ending
-  app.emit("second-instance");
-  await tick();
-  ended();
-  await tick();
-  trayClick();
-  app.emit("second-instance");
-  await tick();
-  expect(sidecar.startSidecar).toHaveBeenCalledOnce();
-  expect(FakeWindow.all.map((window) => window.loaded[0])).toEqual([PAGE, "/app/src/setup.html"]);
-  await save({ sender: FakeWindow.all[1]!.webContents }, `${KEY}new`);
-  await tick();
-  expect(sidecar.startSidecar).toHaveBeenCalledTimes(2);
-  expect(sidecar.startSidecar.mock.calls[1][0].secrets).toEqual([`${KEY}new`]);
-});
-
-test("settings that cannot be read when the key form closes are reported", async () => {
-  await boot({ key: false });
-  mkdirSync(join(process.env.XDG_CONFIG_HOME!, "skyhand", ".env"), { recursive: true });
-  FakeWindow.all[0]!.close();
-  await tick();
-  expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("EISDIR");
 });
 
 test("the tray's stop leaves a starting server alone", async () => {

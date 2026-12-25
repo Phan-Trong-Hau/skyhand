@@ -1,13 +1,12 @@
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, expect, test } from "vitest";
-import { configDir, readKey, saveKey, sidecarEnv } from "../src/settings";
+import { configDir, knownKeys, sidecarEnv } from "../src/settings";
 
 const KEY = "AIzaFake-key_for.tests0123456789";
 let dir: string;
 const file = () => join(dir, ".env");
-const mode = (path: string) => statSync(path).mode & 0o777;
 
 beforeEach(() => {
   dir = join(mkdtempSync(join(tmpdir(), "skyhand-")), "skyhand");
@@ -19,46 +18,18 @@ test("the directory follows XDG_CONFIG_HOME unless it is relative", () => {
   expect(configDir({})).toBe(join(homedir(), ".config/skyhand"));
 });
 
-test("a saved key is private and can be read back", () => {
-  saveKey(dir, KEY);
-  expect(readKey(dir, {})).toBe(KEY);
-  expect(mode(file())).toBe(0o600);
-  expect(mode(dir)).toBe(0o700);
-  expect(readdirSync(dir)).toEqual([".env"]);
-});
-
-test("loose permissions are tightened, and other settings kept", () => {
-  mkdirSync(dir, { mode: 0o755 });
-  writeFileSync(file(), "GEMINI_MODEL=m\nGEMINI_API_KEY=old\n GEMINI_API_KEY = older\n");
-  chmodSync(file(), 0o644);
-  saveKey(dir, KEY);
-  expect(readFileSync(file(), "utf8")).toBe(`GEMINI_MODEL=m\nGEMINI_API_KEY=${KEY}\n`);
-  expect(mode(file())).toBe(0o600);
-  expect(mode(dir)).toBe(0o700);
-});
-
-test.each([`${KEY}\nGEMINI_MODEL=x`, `${KEY}\r`, `${KEY}\n`, "", "   ", `"${KEY}"`, "a b", "short", "é".repeat(30)])(
-  "refuses %j and writes nothing",
-  (key) => {
-    expect(() => saveKey(dir, key)).toThrow(/Khoá API/);
-    expect(readKey(dir, {})).toBe("");
-  },
-);
-
-test("the refusal does not repeat the key", () => {
-  expect(() => saveKey(dir, `${KEY}\nx`)).toThrow(expect.not.objectContaining({ message: expect.stringContaining(KEY) }));
-});
-
-test("reads the file as the server does", () => {
+test("knows the keys that must stay out of the log", () => {
+  expect(knownKeys(dir, {})).toEqual([]);
   mkdirSync(dir);
   writeFileSync(file(), `# GEMINI_API_KEY=no\nGEMINI_API_KEY='${KEY}'\n`);
-  expect(readKey(dir, { GEMINI_API_KEY: "env" })).toBe(KEY);
+  expect(knownKeys(dir, { GEMINI_API_KEY: " env " })).toEqual([KEY, "env"]);
 });
 
-test("the environment's key is used only without one in the file", () => {
-  expect(readKey(dir, { GEMINI_API_KEY: " env " })).toBe("env");
-  expect(sidecarEnv(dir, { GEMINI_API_KEY: "env", A: "1" })).toEqual({ GEMINI_API_KEY: "env", A: "1" });
-  saveKey(dir, KEY);
-  // The server prefers its environment, so an old key there would win.
-  expect(sidecarEnv(dir, { GEMINI_API_KEY: "env", A: "1", SKYHAND_SERVICE: "1" })).toEqual({ A: "1" });
+test("a file that cannot be read is left to the server", () => {
+  mkdirSync(file(), { recursive: true });
+  expect(knownKeys(dir, {})).toEqual([]);
+});
+
+test("the server prints its URL, even if the app runs in the service's environment", () => {
+  expect(sidecarEnv({ GEMINI_API_KEY: "env", SKYHAND_SERVICE: "1" })).toEqual({ GEMINI_API_KEY: "env" });
 });

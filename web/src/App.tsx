@@ -1,7 +1,7 @@
 import { AnimatePresence, domAnimation, LazyMotion, MotionConfig } from "motion/react";
 import * as m from "motion/react-m";
 import clsx from "clsx";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ActionFeed } from "./components/ActionFeed";
 import { Composer, ComposerStatus } from "./components/Composer";
 import { ConfirmSheet } from "./components/ConfirmSheet";
@@ -11,6 +11,7 @@ import { HistoryPanel } from "./components/HistoryPanel";
 import { LevelSheet } from "./components/LevelSheet";
 import { ScreenPreview } from "./components/ScreenPreview";
 import { Stage } from "./components/Stage";
+import { SettingsSheet } from "./components/SettingsSheet";
 import { StatusBar } from "./components/StatusBar";
 import { Toasts } from "./components/Toast";
 import { Transcript } from "./components/Transcript";
@@ -36,7 +37,7 @@ function Page({ restart }: { restart: () => void }) {
 }
 
 export function Window({ session }: { session: Session }) {
-  const { state, screen, stop, confirm, setLevel, pause, resume } = session;
+  const { state, screen, stop, confirm, setLevel, pause, resume, loadKey } = session;
   const wide = useMediaQuery("(min-width: 1000px)");
   const draft = useDraft(state); // here, to outlive a change of layout
   const [browsing, setBrowsing] = useState(false);
@@ -57,6 +58,30 @@ export function Window({ session }: { session: Session }) {
   useEffect(() => {
     if (overtaken) closeLevels();
   }, [overtaken]);
+  const [setting, setSetting] = useState<"needed" | "settings" | null>(null);
+  const openSettings = (what: "needed" | "settings" = "settings") => {
+    setBrowsing(false);
+    closeLevels();
+    setSetting(what);
+  };
+  const asked = useRef(state.keyWanted);
+  useEffect(() => {
+    if (state.keyWanted > asked.current) openSettings("needed");
+    asked.current = state.keyWanted;
+  }, [state.keyWanted]);
+  const busy = state.phase === "starting" || state.confirm !== null;
+  useEffect(() => {
+    if (busy) setSetting(null);
+  }, [busy]);
+  // From the tray of the desktop app, which asks again until it is taken.
+  useEffect(() => {
+    const onSettings = (event: Event) => {
+      event.preventDefault();
+      if (!busy) openSettings();
+    };
+    addEventListener("skyhand:settings", onSettings);
+    return () => removeEventListener("skyhand:settings", onSettings);
+  });
   // A new session is to be watched, not covered by the old ones.
   useEffect(() => {
     if (state.phase === "starting") setBrowsing(false);
@@ -67,6 +92,7 @@ export function Window({ session }: { session: Session }) {
       stop("esc");
       setBrowsing(false);
       setChoosing(null);
+      setSetting(null);
     };
     // Capturing, so that no widget can swallow it.
     addEventListener("keydown", onKey, true);
@@ -97,11 +123,13 @@ export function Window({ session }: { session: Session }) {
             browse={() => setBrowsing(!browsing)}
             choosing={choosing !== null}
             openLevels={openLevels}
+            setting={setting !== null}
+            openSettings={() => openSettings()}
           />
           <div className="relative flex min-h-0 flex-1 flex-col">
             {/* In a short window this scrolls; the dock stays where it is. */}
             <main
-              inert={state.confirm !== null || choosing !== null || browsing}
+              inert={state.confirm !== null || choosing !== null || setting !== null || browsing}
               className={clsx(
                 "flex min-h-0 flex-1 transition-opacity duration-200 max-[999px]:flex-col max-[999px]:overflow-y-auto",
                 browsing && "opacity-0",
@@ -154,6 +182,12 @@ export function Window({ session }: { session: Session }) {
               choose={(level) => void setLevel(level).then(closeLevels)}
             />
           )}
+          <SettingsSheet
+            open={busy ? null : setting}
+            proceed={() => setSetting("settings")}
+            close={() => setSetting(null)}
+            saved={() => void loadKey()}
+          />
           <ControlDock session={session} />
           <Toasts state={state} />
           <ComposerStatus draft={draft} />

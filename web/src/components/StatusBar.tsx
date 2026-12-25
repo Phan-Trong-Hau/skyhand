@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Eye, History, MousePointer2, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
+import { Eye, History, MousePointer2, Settings, ShieldCheck, ShieldOff, ShieldQuestion } from "lucide-react";
 import * as m from "motion/react-m";
 import { useEffect, useState } from "react";
 import { levelOf } from "../lib/level";
@@ -14,9 +14,12 @@ interface Props {
   /** Whether the choice of a level is open. */
   choosing: boolean;
   openLevels: () => void;
+  /** Whether the settings are open. */
+  setting: boolean;
+  openSettings: () => void;
 }
 
-export function StatusBar({ state, browsing, browse, choosing, openLevels }: Props) {
+export function StatusBar({ state, browsing, browse, choosing, openLevels, setting, openSettings }: Props) {
   const [label, dot] = connection(state);
   const LevelIcon = ICONS[state.level ?? "needed"];
   return (
@@ -24,7 +27,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
       <div className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink">
           <img src="/favicon.svg" alt="" className="size-[18px]" />
-          skyhand
+          <span className="max-[400px]:sr-only">skyhand</span>
         </span>
         <span
           role="status"
@@ -61,7 +64,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
           <button
             type="button"
             onClick={openLevels}
-            disabled={choosing || state.confirm !== null || state.phase === "starting"}
+            disabled={choosing || setting || state.confirm !== null || state.phase === "starting"}
             aria-label={`Mức quyền: ${levelOf(state.level).name}. Đổi`}
             aria-haspopup="dialog"
             title={levelOf(state.level).text}
@@ -78,7 +81,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
         <button
           type="button"
           onClick={browse}
-          disabled={choosing || state.confirm !== null}
+          disabled={choosing || setting || state.confirm !== null}
           aria-label="Lịch sử"
           aria-expanded={browsing}
           aria-controls={browsing ? "history" : undefined}
@@ -89,6 +92,17 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
         >
           <History className="size-3.5" aria-hidden />
           <span className="max-sm:hidden">Lịch sử</span>
+        </button>
+        <button
+          type="button"
+          onClick={openSettings}
+          disabled={choosing || setting || state.confirm !== null || state.phase === "starting"}
+          aria-label="Cài đặt"
+          aria-haspopup="dialog"
+          title="Cài đặt"
+          className="press grid size-7 place-items-center rounded-full bg-well text-ink-2 hover:text-ink disabled:text-ink-3"
+        >
+          <Settings className="size-3.5" aria-hidden />
         </button>
       </div>
     </header>

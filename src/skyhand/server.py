@@ -21,7 +21,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from . import protocol
-from .config import Settings, read_level, save_level
+from .config import ApiKey, Settings, read_level, save_level
 from .frames import SIZE
 from .history import History, Recorder
 from .live import LiveBridge
@@ -391,13 +391,19 @@ def _refuse_stranger(request: Request, origins: set[str], token: str) -> JSONRes
     return None
 
 
-def _parse_level(body: bytes) -> str | None:
+def _parse_text(body: bytes, name: str) -> str | None:
+    """The text in a JSON object that holds only that."""
     try:
         message = json.loads(body) if len(body) <= _MAX_CONTROL else None
     except (ValueError, RecursionError):
         return None
-    level = message.get("level") if isinstance(message, dict) and len(message) == 1 else None
-    return level if isinstance(level, str) and level in LEVELS else None
+    value = message.get(name) if isinstance(message, dict) and len(message) == 1 else None
+    return value if isinstance(value, str) else None
+
+
+def _parse_level(body: bytes) -> str | None:
+    level = _parse_text(body, "level")
+    return level if level in LEVELS else None
 
 
 def _add_history_api(
@@ -478,15 +484,18 @@ def create_app(
     open_screen: Callable[[], Grabber] | None = None,
     windows: Windows | None = None,
     make_stop_button: Callable[[Callable, Callable], StopButton] | None = None,
+    api_key: ApiKey | None = None,
 ) -> FastAPI:
     """With a settings_file, the permission level is taken from it and kept there.
 
     With open_screen the server can capture the screen, for a page that asks it to.
     The windows are watched from the start, to know which one was used before skyhand's.
-    make_stop_button is given what a press does and whom to tell that it cannot be shown; the button lives as long as a session.
+    make_stop_button is given what a press does and whom to tell that it cannot be shown; the
+    button lives as long as a session.
     """
     if not token:
         raise ValueError("the token must not be empty")
+    api_key = api_key or ApiKey(settings.api_key)
     if settings_file:
         guard.level = read_level(settings_file)
 
@@ -525,7 +534,7 @@ def create_app(
                 with suppress(RuntimeError):  # the loop has closed
                     loop.call_soon_threadsafe(client.push, protocol.warning("history"))
 
-            recorder = Recorder(history, thread, (settings.api_key, token), warn)
+            recorder = Recorder(history, thread, (api_key.value, token), warn)
             return recorder
 
     def authorised(socket: WebSocket) -> bool:
@@ -607,6 +616,33 @@ def create_app(
         if current:
             current.push(protocol.level(level))
         return _reply({"level": level, "saved": saved})
+
+    def key_locked() -> bool:
+        """While there is a session, the model may type and click, also into this page."""
+        return current is not None or guard.armed or time.monotonic() < quiet_from
+
+    @app.get("/api/key")
+    async def get_key(request: Request) -> JSONResponse:
+        """Whether there is a key. The key itself never goes back to the page."""
+        return _refuse_stranger(request, origins, token) or _reply(
+            {"set": bool(api_key.value), "locked": key_locked()}
+        )
+
+    @app.put("/api/key")
+    async def put_key(request: Request) -> JSONResponse:
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        given = _parse_text(await request.body(), "key")
+        if key_locked():
+            return _reply({"ok": False}, 409)
+        try:
+            api_key.save(given or "")
+        except ValueError:
+            return _reply({"ok": False}, 400)
+        except OSError as exc:
+            log.warning("API key not saved: %s", type(exc).__name__)
+            return _reply({"ok": False}, 503)
+        return _reply({"set": True})
 
     @app.get("/api/screen")
     async def get_screen(request: Request) -> JSONResponse:

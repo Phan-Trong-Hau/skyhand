@@ -31,7 +31,7 @@ EOT
 
 cat <<EOT
 
-Then put GEMINI_API_KEY in "$repo/.env" and run: make doctor
+Then run: make doctor. The Gemini API key goes in the page's settings, or in "$repo/.env".
 
 Optional, to run skyhand as a user service:
 

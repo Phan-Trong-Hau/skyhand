@@ -2,10 +2,11 @@
 
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeTheme, session, type Tray } from "electron";
+import { setTimeout as sleep } from "node:timers/promises";
+import { app, BrowserWindow, desktopCapturer, dialog, Menu, nativeTheme, session, type Tray } from "electron";
 import { missingSetup } from "./requirements";
 import { hardenContents, hardenSession } from "./security";
-import { configDir, readKey, saveKey, sidecarEnv } from "./settings";
+import { configDir, knownKeys, sidecarEnv } from "./settings";
 import { PORT, postShow, postStop, type Sidecar, startSidecar } from "./sidecar";
 import { createTray } from "./tray";
 
@@ -22,9 +23,8 @@ interface Server {
 let server: Server | null = null;
 let stopped: Promise<unknown> = Promise.resolve(); // the end of the servers before it
 let mainWindow: BrowserWindow | null = null;
-let setupWindow: BrowserWindow | null = null;
 let tray: Tray | null = null;
-let changingKey = false; // from ending the server until the form is up
+let settingsWanted = false; // by the tray, until the page has opened them
 let quitting = false;
 
 function openWindow(options: Electron.BrowserWindowConstructorOptions): BrowserWindow {
@@ -50,13 +50,11 @@ function reveal(window: BrowserWindow): void {
   window.focus();
 }
 
-/** Bring up whatever fits: the setup form, the page, or a server first. */
+/** Bring up the page, or a server first. */
 function show(): void {
-  if (changingKey) return; // the form is about to open
-  const window = setupWindow ?? mainWindow;
-  if (window) {
-    reveal(window);
-    if (window === mainWindow && server?.url) void postShow(server.url);
+  if (mainWindow) {
+    reveal(mainWindow);
+    if (server?.url) void postShow(server.url);
   } else if (server?.url) openMain(server.url);
   else void launch();
 }
@@ -100,11 +98,12 @@ function openMain(url: string): void {
   window
     .loadURL(`${origin}/`)
     .then(() => window.webContents.executeJavaScript(`location.hash = ${JSON.stringify(hash)}`))
+    .then(() => void openSettings())
     .catch(() => failed("Không mở được trang skyhand."));
 }
 
 /** Have the page do something. False if it does not within two seconds. */
-function tell(window: BrowserWindow, event: "skyhand:end" | "skyhand:unshare"): Promise<boolean> {
+function tell(window: BrowserWindow, event: "skyhand:end" | "skyhand:unshare" | "skyhand:settings"): Promise<boolean> {
   const code = `!dispatchEvent(new Event("${event}", { cancelable: true }))`;
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, 2000, false);
@@ -115,36 +114,24 @@ function tell(window: BrowserWindow, event: "skyhand:end" | "skyhand:unshare"): 
   });
 }
 
+/** If the tray asked for them. A page that is still starting takes it a little later. */
+async function openSettings(): Promise<void> {
+  for (let tries = 0; settingsWanted && mainWindow && tries < 20; tries++) {
+    if (await tell(mainWindow, "skyhand:settings")) settingsWanted = false;
+    else await sleep(250);
+  }
+}
+
+function changeKey(): void {
+  settingsWanted = true;
+  show();
+  void openSettings();
+}
+
 async function stopSharing(): Promise<void> {
   const window = mainWindow;
   if (!window || (await tell(window, "skyhand:unshare")) || window.isDestroyed()) return;
   window.destroy(); // which ends the share in any case
-}
-
-function openSetup(): void {
-  if (setupWindow) return reveal(setupWindow);
-  const window = (setupWindow = openWindow({
-    width: 440,
-    height: 400,
-    webPreferences: { partition: "setup", preload: join(app.getAppPath(), "dist/preload-setup.js") },
-  }));
-  window.on("closed", () => {
-    setupWindow = null;
-    if (quitting) return;
-    let given = true;
-    try {
-      given = readKey(CONFIG, process.env) !== "";
-    } catch {
-      // launch reports it
-    }
-    if (given) void launch();
-    else app.quit();
-  });
-  window.loadFile(setupPage()).catch(() => window.destroy());
-}
-
-function setupPage(): string {
-  return app.isPackaged ? join(process.resourcesPath, "setup.html") : join(app.getAppPath(), "src/setup.html");
 }
 
 function command(): string {
@@ -155,27 +142,19 @@ function command(): string {
 
 async function launch(): Promise<void> {
   await stopped;
-  // Never beside the key form, where the model could type.
-  if (quitting || server || changingKey || setupWindow) return;
+  if (quitting || server) return;
   const missing = missingSetup(process.env);
   if (missing) {
     console.error(missing); // easier to copy from a terminal than from the dialog
     return report(missing);
   }
-  let key: string;
-  try {
-    key = readKey(CONFIG, process.env);
-  } catch (error) {
-    return report(`Không đọc được khoá API (${(error as NodeJS.ErrnoException).code}).`);
-  }
-  if (!key) return openSetup();
   const abort = new AbortController();
   const started = startSidecar({
     command: command(),
     args: [],
     cwd: CONFIG,
-    env: sidecarEnv(CONFIG, process.env),
-    secrets: [key],
+    env: sidecarEnv(process.env),
+    secrets: () => knownKeys(CONFIG, process.env),
     signal: abort.signal,
     log: (line) => console.error(line),
     onExit: (message) => {
@@ -237,14 +216,6 @@ async function stopControl(): Promise<void> {
   void report("Máy chủ không trả lời lệnh dừng nên đã bị tắt.");
 }
 
-async function changeKey(): Promise<void> {
-  if (changingKey) return;
-  changingKey = true;
-  await shutdown(); // first, so that the model cannot type into the form
-  changingKey = false;
-  if (!quitting) openSetup();
-}
-
 /** The mono logo in the colour that shows on the desktop's panel. */
 const trayIcon = () => join(LOGO, `skyhand-mono-${nativeTheme.shouldUseDarkColors ? "white" : "black"}-64.png`);
 
@@ -260,31 +231,17 @@ function main(): void {
     if (quitting) return;
     quitting = true;
     tray?.destroy();
-    setupWindow?.destroy();
     void shutdown().finally(() => app.exit(0));
   });
-  ipcMain.handle("setup:save", (event, key: unknown): string | null => {
-    if (!setupWindow || event.sender !== setupWindow.webContents) return "Không lưu được khoá API.";
-    try {
-      saveKey(CONFIG, String(key));
-    } catch (error) {
-      const { code, message } = error as NodeJS.ErrnoException;
-      return code ? `Không lưu được khoá API (${code}).` : message;
-    }
-    setupWindow.close(); // which starts the server
-    return null;
-  });
-
   void app.whenReady().then(() => {
     Menu.setApplicationMenu(null); // its shortcuts reload the page and open the tools
     hardenSession(session.defaultSession, null, desktopCapturer);
-    hardenSession(session.fromPartition("setup"), null, desktopCapturer);
     hardenSession(session.fromPartition("skyhand"), ORIGIN, desktopCapturer);
     tray = createTray(trayIcon(), {
       open: show,
       stop: () => void stopControl(),
       stopSharing: () => void stopSharing(),
-      changeKey: () => void changeKey(),
+      changeKey,
       quit: () => app.quit(),
     });
     nativeTheme.on("updated", () => {

@@ -25,8 +25,7 @@ test("coordinates, only when they are numbers", () => {
 
 test("a refused key says where to change it, in the app and from source", () => {
   const hint = errorHint("ClientError 1007 API key");
-  expect(hint).toContain("Đổi khoá API…"); // the item in the tray menu
-  expect(hint).toContain("GEMINI_API_KEY");
+  expect(hint).toContain("Cài đặt");
 });
 
 test("known errors are translated and unknown ones kept", () => {

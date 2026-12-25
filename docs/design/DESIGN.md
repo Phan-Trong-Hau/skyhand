@@ -110,6 +110,8 @@ the server compares the screen after that (`_SHEET_FADE` in `live.py`).
   itself shows nothing.
 - **Level button**: neutral for "Hỏi tất cả" and "Cần thiết", `amber-soft` for "Toàn quyền", each with its own icon. The sheet
   warns only when "Toàn quyền" is being chosen.
+- **Settings sheet**: opened by the gear in the bar, never by itself; Start without a key first explains and offers it. The key
+  field is a `well`, is empty after saving, and is absent (with an `amber-soft` note) while there is a session.
 - **Approval sheet**: amber icon, then exactly what will be done (the picture shows only what is compared before the click),
   then how to answer. "Cho phép" wakes up after a moment and never has the focus, so that a stray key cannot allow.
 - **Message box**: read-only while the model acts, with a lock and one `amber-soft` line that says so.

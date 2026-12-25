@@ -8,7 +8,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
-from skyhand.config import ConfigError, Settings, load_settings
+from skyhand.config import ApiKey, ConfigError, Settings, load_settings, settings_path
 
 _ROOT = Path(__file__).resolve().parents[1]
 _PYTHON = (3, 12)
@@ -33,10 +33,10 @@ class Probe:
 
     def has_key(self) -> bool:
         try:
-            load_settings(self._env, self._env_file)
+            saved = ApiKey("", settings_path(self._env).with_name(".env"))
+            return bool(saved.value or load_settings(self._env, self._env_file))
         except (ConfigError, OSError, UnicodeError):  # their messages may quote the file
             return False
-        return True
 
     def writable(self, path: Path) -> bool:
         return os.access(path, os.W_OK)
@@ -69,7 +69,7 @@ def run_checks(probe: Probe) -> list[Check]:
             probe.python_version() >= _PYTHON,
             "Python 3.12 or newer is needed: run `uv sync`",
         ),
-        Check("api-key", probe.has_key(), "set GEMINI_API_KEY in .env (see .env.example)"),
+        Check("api-key", probe.has_key(), "put it in the page's settings, or in .env as GEMINI_API_KEY"),
         Check(
             "uinput",
             probe.writable(Path("/dev/uinput")),

@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from skyhand.config import ConfigError, load_settings, read_level, save_level, settings_path
+from skyhand.config import ApiKey, ConfigError, load_settings, read_level, save_level, settings_path
 
 
 def test_defaults():
@@ -116,3 +116,42 @@ def test_damaged_settings_mean_ask(tmp_path, content, caplog):
 def test_only_missing_settings_mean_needed(tmp_path, caplog):
     assert read_level(tmp_path / "no" / "file") == "needed" and not caplog.text
     assert read_level(tmp_path) == "ask"  # there, but not readable as a file
+
+
+NEW = "AIzaFake-key_for.tests0123456789"
+
+
+def test_a_key_may_be_missing_if_it_can_be_given_later():
+    assert load_settings({}, need_key=False).api_key == ""
+
+
+def test_a_saved_key_is_private_and_wins(tmp_path):
+    path = tmp_path / "new" / ".env"
+    key = ApiKey("from the environment", path)
+    assert key.value == "from the environment"
+    key.save(NEW)
+    assert key.value == NEW == ApiKey("from the environment", path).value
+    assert path.stat().st_mode & 0o777 == 0o600
+    assert path.parent.stat().st_mode & 0o777 == 0o700
+    assert [p.name for p in path.parent.iterdir()] == [".env"]
+
+
+def test_saving_a_key_keeps_other_settings_and_tightens_the_file(tmp_path):
+    path = tmp_path / ".env"
+    path.write_bytes(b"GEMINI_MODEL=m\n# x\nGEMINI_API_KEY=old\n GEMINI_API_KEY = older\n")
+    path.chmod(0o644)
+    ApiKey("", None).save(NEW)  # nowhere to keep it
+    ApiKey("", path).save(NEW)
+    assert path.read_text() == f"GEMINI_MODEL=m\n# x\nGEMINI_API_KEY={NEW}\n"
+    assert path.stat().st_mode & 0o777 == 0o600
+
+
+@pytest.mark.parametrize(
+    "bad", ["", "short", f"{NEW}\n", f"{NEW}\nGEMINI_MODEL=x", f'"{NEW}"', "a b" * 10, "é" * 30]
+)
+def test_what_is_no_key_is_refused_and_not_repeated(tmp_path, bad):
+    path = tmp_path / ".env"
+    key = ApiKey("", path)
+    with pytest.raises(ValueError, match="^not an API key$"):
+        key.save(bad)
+    assert key.value == "" and not path.exists()

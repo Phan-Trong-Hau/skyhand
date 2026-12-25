@@ -39,7 +39,7 @@ async function start(mode: string, more: Partial<SidecarOptions> = {}): Promise<
     args: [FAKE, String(port), mode, log],
     cwd: tmpdir(),
     port,
-    secrets: ["key-from-settings"],
+    secrets: () => ["key-from-settings"],
     log: (line) => lines.push(line),
     ...more,
   });

@@ -175,9 +175,14 @@ function fakeHistory(mode: string | null) {
     ["confirm", { name: "press_keys", args: { keys: ["delete"] }, allowed: false }],
     ["model", { text: "Mình đã gõ lời chào và lưu ghi chú." }],
   ].map(([kind, data], i) => ({ at: hour(23, 20) + i, kind, data }));
+  let hasKey = false;
   const real = window.fetch.bind(window);
   window.fetch = async (input, init) => {
     const path = String(input);
+    if (path === "/api/key") {
+      if (init?.method === "PUT") hasKey = true;
+      return Response.json({ set: hasKey, locked: false });
+    }
     if (!path.startsWith("/api/sessions")) return real(input, init);
     if (mode === "error") return new Response("{}", { status: 503 });
     const id = Number(path.split("/")[3]);
@@ -252,6 +257,7 @@ class DemoSession {
   setLevel = async (level: Level) => this.apply({ type: "level", level });
   pause = () => this.apply({ type: "armed", value: false });
   resume = () => this.apply({ type: "armed", value: true });
+  loadKey = async () => {};
   stopSharing = () => this.apply({ type: "sharing", on: false });
 
   micLevel = () => Math.max(0, Math.sin(Date.now() / 900)) * wave(130);
@@ -301,7 +307,7 @@ export default function Demo() {
     Object.assign(window, { demo }); // for `demo.apply(event)` from the console
   }, []);
   const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, micLevel, outLevel } = demo;
-  const { setLevel, pause, resume, stopSharing } = demo;
+  const { setLevel, pause, resume, stopSharing, loadKey } = demo;
   const session: Session = {
     state,
     screen,
@@ -317,6 +323,7 @@ export default function Demo() {
     pause,
     resume,
     stopSharing,
+    loadKey,
     micLevel,
     outLevel,
   };

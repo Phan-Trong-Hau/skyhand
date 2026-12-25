@@ -52,14 +52,14 @@ AppImage không cài file `.desktop`; việc này chưa được thử.
 
 ### Dùng ứng dụng
 
-- Lần đầu mở, ứng dụng hỏi [API key](#api-key) và lưu vào `~/.config/skyhand/.env` (chỉ bạn đọc
-  được). Đổi key bằng mục **Đổi khoá API…** ở biểu tượng trên khay.
+- Thêm hay đổi [API key](#api-key) trong **Cài đặt** (nút bánh răng ở góc trên bên phải), hoặc bằng mục **Đổi khoá API…** ở biểu
+  tượng trên khay. Chưa có key thì bấm **Bắt đầu** sẽ được nhắc.
 - Đóng cửa sổ là kết thúc phiên và tắt điều khiển, nhưng ứng dụng còn ở khay. Chọn **Thoát** để tắt hẳn.
 - Trên COSMIC, ứng dụng **tự xem toàn màn hình mà không hỏi**, kể cả lần đầu: bấm **Bắt đầu** là skyhand bắt đầu xem, kết thúc phiên là
   ngừng hẳn. Trong lúc đó cửa sổ hiện **Đang xem màn hình**; COSMIC thì không báo gì. Con trỏ chuột không có trong hình.
 - Trên hệ khác (compositor không có `ext-image-copy-capture-v1`), mỗi lần mở ứng dụng bạn phải chọn màn hình một lần. Khi đó màn hình **vẫn được chia sẻ giữa các phiên**, kể cả khi cửa sổ đã đóng;
   khi không có phiên thì không hình nào được gửi đi. Muốn ngừng thì bấm **Ngừng chia sẻ** trong cửa sổ hoặc
-  **Ngừng chia sẻ màn hình** ở biểu tượng trên khay. Đổi khoá API hoặc mở lại ứng dụng thì phải chọn lại.
+  **Ngừng chia sẻ màn hình** ở biểu tượng trên khay. Mở lại ứng dụng thì phải chọn lại.
 - Trên COSMIC, khi model sắp thao tác, **cửa sổ skyhand tự thu nhỏ** để không che màn hình, rồi trả bàn phím về cửa sổ bạn dùng trước đó. Nó chỉ tự
   hiện lại khi cần bạn duyệt. Muốn mở lại, bấm biểu tượng ở khay hoặc trên dock. Trong lúc bật điều khiển, một nút **STOP** đỏ nằm ở góc dưới bên phải màn hình.
 - Nếu đang chạy skyhand như dịch vụ, hãy tắt dịch vụ trước vì cả hai dùng chung cổng 8765:
@@ -89,8 +89,14 @@ nhập của bạn đều giả lập được chuột và bàn phím, không ri
 
 ### API key
 
-Lấy key tại <https://aistudio.google.com/apikey>. Ứng dụng sẽ hỏi key; khi chạy từ mã nguồn thì
-chép `.env.example` thành `.env` rồi điền `GEMINI_API_KEY=...`. Model mặc định là `gemini-4-live`; đổi bằng biến `GEMINI_MODEL`.
+Lấy key tại <https://aistudio.google.com/apikey>, mở **Cài đặt** trong trang rồi dán vào. Key được lưu vào `~/.config/skyhand/.env`
+(chỉ bạn đọc được); trang chỉ được biết là có key hay chưa, không bao giờ nhận lại key. Phiên bắt đầu sau đó dùng key mới.
+
+Để model không tự đổi key, máy chủ không nhận key khi đang có phiên (dù điều khiển đang tắt) và 2 giây sau đó, và ô nhập cũng biến mất.
+Điều này không chặn được lệnh sửa thẳng file `.env`, kể cả lệnh mà model gõ vào terminal.
+
+Khi chạy từ mã nguồn, có thể chép `.env.example` thành `.env` rồi điền `GEMINI_API_KEY=...`. Key lưu trong Cài đặt được ưu tiên hơn
+file này và hơn biến môi trường. Model mặc định là `gemini-4-live`; đổi bằng biến `GEMINI_MODEL`.
 
 ### Phím tắt dừng khẩn cấp
 
@@ -332,8 +338,8 @@ make app      # chạy ứng dụng desktop từ mã nguồn
 make package  # dựng .deb và AppImage vào dist/packages, rồi kiểm tra chúng
 ```
 
-`make app` không đọc `.env` của repo: như bản đã cài, ứng dụng dùng `~/.config/skyhand/.env` và hỏi
-API key ở lần đầu.
+`make app` không đọc `.env` của repo: như bản đã cài, ứng dụng dùng `~/.config/skyhand/.env`,
+nơi Cài đặt lưu API key.
 
 `make package` cần `make setup` trước. Bước kiểm tra mở cả hai gói, tìm `.env`, API key, lịch sử lọt
 vào, và chạy máy chủ trong gói vài giây (không bật điều khiển). Máy không có `/dev/uinput` thì bước này báo lỗi;

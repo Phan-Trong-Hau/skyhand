@@ -89,7 +89,7 @@ export function errorHint(detail: string): string | null {
   if (detail.includes("RESOURCE_EXHAUSTED"))
     return "Đã hết hạn mức miễn phí của Gemini. Hãy thử lại sau.";
   if (/API key|PERMISSION_DENIED|UNAUTHENTICATED/.test(detail))
-    return "Gemini từ chối khoá API. Trong ứng dụng, chọn “Đổi khoá API…” ở biểu tượng trên khay. Khi chạy từ mã nguồn, sửa GEMINI_API_KEY trong .env.";
+    return "Thiếu khoá API, hoặc Gemini từ chối khoá này. Hãy đổi khoá trong Cài đặt, ở góc trên bên phải.";
   if (detail.includes("NOT_FOUND")) return "Không tìm thấy model. Hãy kiểm tra GEMINI_MODEL.";
   return null;
 }

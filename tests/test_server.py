@@ -20,7 +20,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from skyhand import __main__ as entry
 from skyhand import protocol, server
-from skyhand.config import Settings
+from skyhand.config import ApiKey, Settings
 from skyhand.frames import SIZE
 from skyhand.live import LiveBridge
 from skyhand.safety import Guard
@@ -1085,6 +1085,7 @@ def launched(monkeypatch, tmp_path, desktop, key=KEY):
     calls = {}
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GEMINI_API_KEY", key)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
     monkeypatch.setattr(entry, "open_desktop", desktop)
     monkeypatch.setattr(entry, "gemini_connect", lambda settings: "connect")
     monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))
@@ -1125,14 +1126,15 @@ def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
     assert "60-skyhand-uinput.rules" in capsys.readouterr().err
 
 
-def test_main_without_a_key(monkeypatch, tmp_path, capsys):
-    with (
-        launched(monkeypatch, tmp_path, pytest.fail, key="") as calls,
-        pytest.raises(SystemExit) as stopped,
-    ):
+def test_main_starts_without_a_key_and_takes_it_from_the_page(monkeypatch, tmp_path):
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop(), key="") as calls:
         entry.main()
-    assert stopped.value.code == 1 and calls == {}
-    assert "GEMINI_API_KEY" in capsys.readouterr().err
+    with TestClient(calls["app"], base_url=BASE) as client:
+        assert client.get("/api/key", headers=AUTH).json()["set"] is False
+        assert put_key(client).status_code == 200
+    saved = tmp_path / "config" / "skyhand" / ".env"
+    assert saved.read_text() == f"GEMINI_API_KEY={NEW_KEY}\n"
 
 
 def test_watches_the_windows_from_start_to_end():
@@ -1566,3 +1568,88 @@ def test_a_second_output_ends_a_pause(desk, desk_client):
         assert sock.receive_json() == protocol.armed(False)
         sock.send_text('{"type":"resume"}')
         assert sock.receive_json() == protocol.armed(False)
+
+
+# --- the API key ---
+
+NEW_KEY = "AIzaFake-key_for.tests0123456789"
+
+
+class KeyRig(Rig):
+    def __init__(self, path, value=""):
+        super().__init__()
+        self.path = path
+        self.key = ApiKey(value, path)
+        self.app = server.create_app(
+            Settings(api_key=value), self.guard, self.factory, TOKEN, None, api_key=self.key
+        )
+
+
+@pytest.fixture
+def key_rig(tmp_path):
+    return KeyRig(tmp_path / ".env")
+
+
+@pytest.fixture
+def key_client(key_rig):
+    with TestClient(key_rig.app, base_url=BASE) as client:
+        yield client
+
+
+AUTH = {"x-skyhand-token": TOKEN}
+
+
+def put_key(client, key=NEW_KEY):
+    return client.put("/api/key", headers=AUTH, json={"key": key})
+
+
+def test_a_key_is_set_and_replaced_but_never_given_back(key_rig, key_client, caplog):
+    caplog.set_level("DEBUG")
+    assert key_client.get("/api/key", headers=AUTH).json() == {"set": False, "locked": False}
+    for key in (NEW_KEY, NEW_KEY + "2"):
+        answers = [put_key(key_client, key), key_client.get("/api/key", headers=AUTH)]
+        assert [a.json() for a in answers] == [{"set": True}, {"set": True, "locked": False}]
+        assert all(NEW_KEY not in a.text + str(a.headers) for a in answers)
+        assert key_rig.key.value == key and key in key_rig.path.read_text()
+    assert NEW_KEY not in caplog.text
+
+
+def test_the_key_needs_the_token_and_our_origin(key_rig, key_client):
+    assert key_client.get("/api/key").status_code == 401
+    assert key_client.put("/api/key", json={"key": NEW_KEY}).status_code == 401
+    foreign = {**AUTH, "origin": "http://evil.example"}
+    assert key_client.put("/api/key", headers=foreign, json={"key": NEW_KEY}).status_code == 403
+    assert key_rig.key.value == ""
+
+
+@pytest.mark.parametrize(
+    "body", [b"", b"[]", b'{"key": 1}', b'{"key": "short"}', b'{"other": "x"}']
+)
+def test_a_bad_key_is_refused(key_rig, key_client, body):
+    assert key_client.put("/api/key", headers=AUTH, content=body).status_code == 400
+    assert key_rig.key.value == ""
+
+
+def test_no_key_is_taken_during_a_session_nor_just_after(key_rig, key_client, monkeypatch):
+    """Control on or off: the model may have typed it, in this page or in a second one."""
+    with ws(key_client) as sock:
+        sock.send_json({"type": "stop"})
+        sock.receive_json()
+        assert key_client.get("/api/key", headers=AUTH).json()["locked"] is True
+        assert put_key(key_client).status_code == 409
+    while not key_rig.bridge.closed:
+        time.sleep(0.01)
+    assert put_key(key_client).status_code == 409
+    assert key_rig.key.value == "" and not key_rig.path.exists()
+    now = time.monotonic()
+    monkeypatch.setattr(server.time, "monotonic", lambda: now + 60)
+    assert put_key(key_client).status_code == 200
+
+
+def test_a_key_that_cannot_be_saved_is_not_used(key_rig, key_client, monkeypatch):
+    def fail(*_):
+        raise PermissionError(NEW_KEY)
+
+    monkeypatch.setattr("skyhand.config._replace", fail)
+    assert put_key(key_client).status_code == 503
+    assert key_rig.key.value == ""

@@ -4,6 +4,7 @@ import hmac
 import json
 import logging
 import os
+import re
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -13,6 +14,8 @@ from .safety import DEFAULT_LEVEL, LEVELS
 
 log = logging.getLogger(__name__)
 
+_API_KEY = "GEMINI_API_KEY"
+_VALID_KEY = re.compile(r"[\w.~+/=-]{20,512}", re.ASCII)  # no quotes, spaces or new lines
 _KEY_SIZE = 32  # of the random key that signs the level, in settings.key
 
 
@@ -100,11 +103,38 @@ class ConfigError(Exception):
     """A required setting is missing or invalid."""
 
 
-def load_settings(env: Mapping[str, str], env_file: Path | None = None) -> Settings:
+class ApiKey:
+    """The key that the next session uses. One saved here wins over any other."""
+
+    def __init__(self, value: str = "", path: Path | None = None):
+        """`path` is an .env of the user's own, whose other settings are kept."""
+        self._path = path
+        self.value = _read_env_file(path).get(_API_KEY, "").strip() or value
+
+    def save(self, value: str) -> None:
+        """Keep it where only this user can read it. Raises ValueError, which does not repeat it."""
+        if not _VALID_KEY.fullmatch(value):
+            raise ValueError("not an API key")
+        if self._path:
+            self._write(value)
+        self.value = value
+
+    def _write(self, value: str) -> None:
+        self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self._path.parent.chmod(0o700)
+        old = self._path.read_bytes().splitlines() if self._path.exists() else []
+        name = _API_KEY.encode()
+        kept = [line for line in old if line.strip() and line.split(b"=")[0].strip() != name]
+        _replace(self._path, b"\n".join([*kept, name + b"=" + value.encode(), b""]))
+
+
+def load_settings(
+    env: Mapping[str, str], env_file: Path | None = None, need_key: bool = True
+) -> Settings:
     """Build Settings from env, falling back to env_file; env wins."""
     values = {**_read_env_file(env_file), **env}
-    api_key = values.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    api_key = values.get(_API_KEY, "").strip()
+    if need_key and not api_key:
         raise ConfigError("GEMINI_API_KEY is not set (export it or put it in .env)")
     model = values.get("GEMINI_MODEL", "").strip() or Settings.model
     return Settings(api_key=api_key, model=model)

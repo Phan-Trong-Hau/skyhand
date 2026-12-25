@@ -12,8 +12,6 @@ files:
 extraResources:
   - from: ../dist/sidecar/skyhand
     to: sidecar
-  - from: src/setup.html # with the last fuse below, file: URLs cannot read app.asar
-    to: setup.html
 electronLanguages: [vi, en-US]
 # Without these the packaged app could be turned into a plain Node.js or opened to a debugger.
 electronFuses:
