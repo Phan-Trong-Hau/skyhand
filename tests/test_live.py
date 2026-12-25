@@ -3624,6 +3624,22 @@ async def test_unasked_click_on_a_covered_target_is_refused_once(bench, rig):
     assert button_presses(rig) == 1
 
 
+async def test_stop_while_waiting_for_a_covered_target_holds(bench, rig):
+    b, session = await watching(bench, level="needed")
+    await show_screen(b, b"menu fading", screen(255))
+    b.now += 0.05
+    b.frame_timeout.clear()
+    session.say(calls(click("a")))
+    await until(lambda: b.frame_waits)
+    b.guard.stop()
+    b.guard.arm()  # for something else, not for this click
+    b.now += 0.1
+    await show_screen(b, b"gone", screen())
+    b.frame_timeout.set()
+    assert "error" in (await answer(session)).response
+    assert button_presses(rig) == 0
+
+
 async def test_unasked_click_waits_for_what_covers_it_to_pass(bench, rig):
     b, session = await watching(bench, level="needed")
     await show_screen(b, b"menu fading", screen(255))

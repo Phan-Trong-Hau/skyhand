@@ -1065,8 +1065,11 @@ class LiveBridge:
             if not self._still_allowed(generation):
                 return _DENIED
             link.unapproved = False
-        if not asked and (refusal := await self._refuse_covered_click(call, seen)):
-            return refusal
+        if not asked:
+            if refusal := await self._refuse_covered_click(call, seen):
+                return refusal
+            if self._guard.generation != generation:  # STOP, perhaps since undone
+                return _DENIED
         if refusal := self._refuse_blind_click(call, asked, seen, shown):
             return refusal
         acted = functools.partial(setattr, link, "acted", True)
