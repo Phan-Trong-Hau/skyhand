@@ -127,6 +127,10 @@ async def until(predicate):
             await asyncio.sleep(0)
 
 
+async def allow(*_):
+    return None
+
+
 class Bench:
     def __init__(self, rig, *outcomes, blind=True, level="needed", auto=False):
         self.rig = rig
@@ -158,6 +162,7 @@ class Bench:
         )
         if blind:  # most tests send no pictures, without which no click is allowed
             self.bridge._refuse_blind_click = lambda *_: None
+            self.bridge._refuse_covered_click = allow
         self.task = None
 
     async def emit(self, event):
@@ -3624,6 +3629,32 @@ async def test_unasked_click_on_a_covered_target_is_refused_once(bench, rig):
     assert button_presses(rig) == 1
 
 
+async def test_unasked_click_needs_a_picture_to_compare(bench, rig):
+    b, session = await watching(bench, level="needed")
+    b.now += 2
+    await b.bridge.frame(b"no small copy")
+    session.say(calls(click("a")))
+    assert "picture" in (await answer(session)).response["error"]
+    assert button_presses(rig) == 0
+
+
+@pytest.mark.parametrize("change", ["stop", "time"])
+async def test_a_covered_target_is_excused_only_at_once(bench, rig, change):
+    b, session = await watching(bench, level="needed")
+    await show_screen(b, b"popup", screen(255))
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    if change == "stop":
+        b.guard.stop()
+        b.guard.arm()
+    else:
+        b.now += 11
+    await show_screen(b, b"another popup", screen(100))
+    session.say(calls(click("b")))
+    assert "screen changed" in (await answer(session, 2)).response["error"]
+    assert button_presses(rig) == 0
+
+
 async def test_stop_while_waiting_for_a_covered_target_holds(bench, rig):
     b, session = await watching(bench, level="needed")
     await show_screen(b, b"menu fading", screen(255))
@@ -3911,3 +3942,16 @@ async def test_new_connection_in_fast_mode_says_so_at_once(bench):
     assert b.connect.configs[1].system_instruction.endswith(live.MODES["ask"])
     await asyncio.sleep(0.01)
     assert not notes(second)
+
+
+@pytest.mark.parametrize("acted,left", [(3, 15), (1, 0)])
+async def test_a_level_surely_set_by_the_user_starts_a_new_count(bench, acted, left):
+    b = bench()
+    for _ in range(15):
+        b.guard.check_action()
+    b.bridge._acted_at = b.now - acted
+    b.bridge.set_level("ask")
+    count = 0
+    while b.guard.check_action() is None:
+        count += 1
+    assert count == left

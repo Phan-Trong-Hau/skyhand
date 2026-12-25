@@ -83,6 +83,7 @@ _THINKING = 1.0  # a turn's first output is based on frames at least this old
 _MAX_FRAME_AGE = 0.5
 # An unasked click needs no such fresh picture, but the model must not work blind.
 _STALLED = 3.0
+_EXCUSED = 10  # how long the model may repeat a click refused as covered
 _SHEET_FADE = 0.4  # until the page has taken its approval sheet off the screen; 0.15 was seen
 _SILENCE_MS = 500  # of silence ends the user's turn
 _BACKOFF = (1, 2, 4, 8)
@@ -429,8 +430,9 @@ class LiveBridge:
         self._code = ""  # of the latest request, so the next one differs
         self._model_text = ""  # the end of what the model has said
         self._model_said_yes = False  # an approval phrase, since the latest request
-        # The last unasked click refused because something had covered its target.
-        self._warned: types.FunctionCall | None = None
+        # The last unasked click refused as covered, the guard's generation, and until
+        # when the same click goes ahead.
+        self._warned: tuple[types.FunctionCall, int, float] | None = None
         self._playing_until = float("-inf")  # the model's audio, as the page plays it
         # When the model last said an approval phrase, and until when that plays.
         self._yes_at = self._yes_until = float("-inf")
@@ -552,9 +554,14 @@ class LiveBridge:
         Raising it needs control to be off as well: then the model can press nothing,
         and nothing asked for in the lower level is left to run.
         """
-        raised = LEVELS.index(level) > LEVELS.index(self._guard.level)
-        if raised and (self._guard.armed or self.may_be_the_model()):
+        raised, unsure = (
+            LEVELS.index(level) > LEVELS.index(self._guard.level),
+            self.may_be_the_model(),
+        )
+        if raised and (self._guard.armed or unsure):
             return False
+        if not unsure:
+            self._guard.user_spoke()  # the count of the old level means nothing in this one
         self._guard.level = level
         self._tell_level()
         return True
@@ -995,36 +1002,42 @@ class LiveBridge:
         return self._refused(refusal)
 
     async def _refuse_covered_click(
-        self, call: types.FunctionCall, seen: Shot | None
+        self, call: types.FunctionCall, generation: int, seen: Shot | None
     ) -> dict | None:
         """For a click nobody approves: refuse it once if its target has gone or is covered.
 
-        The model gets the new picture. The same click again goes ahead, or a video under
-        it would refuse for ever.
+        The model gets the new picture. The same click soon after goes ahead, or a video
+        under it would refuse for ever. Without two pictures to compare it is refused.
         """
-        again = self._warned is not None and _is_same(call, self._warned)
-        self._warned = None
-        if again or self._guard.level == "full" or not (seen and seen.overview):
+        warned, self._warned = self._warned, None
+        if self._guard.level == "full" or call.name not in ("click", "drag"):
             return None
         args = checked(call.name, call.args) or {}
         points = [
             (args[x], args[y]) for x, y in (("x", "y"), ("x1", "y1"), ("x2", "y2")) if x in args
         ]
 
-        def covered() -> bool:
+        def look() -> dict | None:
             now = self._newest
-            return bool(now and now.overview) and any(
-                covered_at(seen.overview, now.overview, *point) for point in points
-            )
+            if not (seen and seen.overview and now and now.overview):
+                return _NO_FRAME
+            covered = any(covered_at(seen.overview, now.overview, *point) for point in points)
+            return _CHANGED if covered else None
 
-        if call.name not in ("click", "drag") or not covered():
+        if not points or not (refusal := look()):  # without points dispatch refuses it
             return None
+        if refusal is _CHANGED and warned:
+            before, its_generation, until = warned
+            in_time = generation == its_generation and self._clock() < until
+            if in_time and _is_same(call, before):
+                return None
         # It may be passing, such as a menu fading out: look once more.
         await _first_of(self._frame_after(self._clock()), self._sleep(_FRAME_WAIT))
-        if not covered():
+        if not (refusal := look()):
             return None
-        self._warned = call
-        return self._refused(_CHANGED)
+        if refusal is _CHANGED:
+            self._warned = call, generation, self._clock() + _EXCUSED
+        return self._refused(refusal)
 
     def _refused(self, refusal: dict) -> dict:
         # Counted as an action, or a moving picture could keep the model trying for ever.
@@ -1066,7 +1079,7 @@ class LiveBridge:
                 return _DENIED
             link.unapproved = False
         if not asked:
-            if refusal := await self._refuse_covered_click(call, seen):
+            if refusal := await self._refuse_covered_click(call, generation, seen):
                 return refusal
             if self._guard.generation != generation:  # STOP, perhaps since undone
                 return _DENIED
