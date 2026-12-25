@@ -1,8 +1,9 @@
 """Past sessions, kept as text in a private SQLite file.
 
 `History` is the store; its calls block, so the server makes them all on one
-thread. `Recorder` turns the events of a live session into entries. Audio,
-frames, the API key and the token are never stored.
+thread. `Recorder` turns the events of a live session into entries, and stores the
+records of its trace (see trace.py) beside them. Audio, frames, the API key and the
+token are never stored.
 """
 
 import json
@@ -19,6 +20,7 @@ from pathlib import Path
 log = logging.getLogger(__name__)
 
 _MAX_TITLE = 60
+TRACE_DAYS = 30  # then a trace goes, and the session's entries stay
 _BUSY_TIMEOUT = 1.0  # seconds to wait for another process's lock
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS sessions (
@@ -35,6 +37,15 @@ CREATE TABLE IF NOT EXISTS entries (
     data TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS entries_of ON entries (session_id);
+CREATE TABLE IF NOT EXISTS trace (
+    id INTEGER PRIMARY KEY,
+    session_id INTEGER NOT NULL REFERENCES sessions (id) ON DELETE CASCADE,
+    at REAL NOT NULL,
+    kind TEXT NOT NULL,
+    data TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS trace_of ON trace (session_id);
+CREATE INDEX IF NOT EXISTS trace_at ON trace (at);
 """
 
 
@@ -75,7 +86,17 @@ class History:
                 yield database
 
     def start(self) -> int:
+        """Begin a session, and drop the traces that are too old."""
         with self._transaction() as database:
+            database.execute(
+                "DELETE FROM trace WHERE at < ?", (time.time() - TRACE_DAYS * 24 * 3600,)
+            )
+            # Kept by finish() for a trace alone, which has gone now.
+            database.execute(
+                "DELETE FROM sessions WHERE ended_at IS NOT NULL "
+                "AND id NOT IN (SELECT session_id FROM entries WHERE kind != 'control') "
+                "AND id NOT IN (SELECT session_id FROM trace)"
+            )
             return database.execute(
                 "INSERT INTO sessions (started_at) VALUES (?)", (time.time(),)
             ).lastrowid
@@ -95,12 +116,26 @@ class History:
                 )
         return bool(added)
 
+    def add_trace(self, session_id: int, kind: str, data: dict) -> bool:
+        """Store one record of the trace; False if the session has been deleted."""
+        with self._transaction() as database:
+            added = database.execute(
+                "INSERT INTO trace (session_id, at, kind, data) "
+                "SELECT id, ?, ?, ? FROM sessions WHERE id = ?",
+                (time.time(), kind, json.dumps(data), session_id),
+            ).rowcount
+        return bool(added)
+
     def finish(self, session_id: int) -> None:
-        """Mark the session as ended, or forget it if nothing was stored."""
+        """Mark the session as ended, or forget it if nothing was said or done.
+
+        Unless its connection was lost: that counts, though it is not listed.
+        """
         with self._transaction() as database:
             database.execute(
                 "DELETE FROM sessions WHERE id = ? AND id NOT IN "
-                "(SELECT session_id FROM entries WHERE kind != 'control')",
+                "(SELECT session_id FROM entries WHERE kind != 'control') AND id NOT IN "
+                "(SELECT session_id FROM trace WHERE kind = 'lost')",
                 (session_id,),
             )
             database.execute(
@@ -126,6 +161,26 @@ class History:
                 (session_id,),
             ).fetchall()
         return [{"at": at, "kind": kind, "data": json.loads(data)} for at, kind, data in rows]
+
+    def trace(self, session_id: int) -> list[dict]:
+        """The session's trace, oldest first; empty also if there is no such session."""
+        with self._transaction() as database:
+            rows = database.execute(
+                "SELECT at, kind, data FROM trace WHERE session_id = ? ORDER BY id",
+                (session_id,),
+            ).fetchall()
+        return [{"at": at, "kind": kind, "data": json.loads(data)} for at, kind, data in rows]
+
+    def traces_since(self, at: float) -> list[dict]:
+        """The traces of all sessions from that time on, oldest first."""
+        with self._transaction() as database:
+            rows = database.execute(
+                "SELECT session_id, at, kind, data FROM trace WHERE at >= ? ORDER BY id", (at,)
+            ).fetchall()
+        return [
+            {"session_id": session, "at": at, "kind": kind, "data": json.loads(data)}
+            for session, at, kind, data in rows
+        ]
 
     def delete(self, session_id: int) -> bool:
         with self._transaction() as database:
@@ -172,6 +227,7 @@ class Recorder:
         self._warn = warn
         self._session: int | None = None  # set by the writer; forget() reads it
         self._failed = False  # the writer's alone
+        self._trace_failed = False
         self._lines: dict[str, str] = {}  # who -> what they have said, oldest first
         self._asked: dict[str, dict] = {}  # call id -> the request awaiting an answer
         self._interrupted = False
@@ -212,6 +268,15 @@ class Recorder:
         Speech under way is not cut in two for it, so it comes before that line.
         """
         self._add("control", {"on": on, "by": by, **({"acting": True} if acting else {})})
+
+    def trace(self, kind: str, data: dict) -> None:
+        """Store one record of the trace. Never raises: a failure ends only the traces."""
+        if self._trace_failed:
+            return
+        try:
+            self._submit(self._write_trace, kind, self._clean(data))
+        except Exception as exc:  # noqa: BLE001 - the message may hold what was said
+            self._end_traces(exc)
 
     def forget(self, session_id: int | None = None) -> None:
         """Drop unwritten speech before session_id, or everything, is deleted."""
@@ -259,9 +324,24 @@ class Recorder:
         self._session = self._history.start()
 
     def _write(self, kind: str, data: dict) -> None:
-        if not self._history.add(self._session, kind, data):  # deleted while live
+        self._store(self._history.add, kind, data)
+
+    def _write_trace(self, kind: str, data: dict) -> None:
+        if self._trace_failed:
+            return
+        try:
+            self._store(self._history.add_trace, kind, data)
+        except Exception as exc:  # noqa: BLE001 - the message may hold what was said
+            self._end_traces(exc)
+
+    def _end_traces(self, exc: Exception) -> None:
+        self._trace_failed = True
+        log.warning("trace not saved: %s", type(exc).__name__)
+
+    def _store(self, add: Callable[[int, str, dict], bool], kind: str, data: dict) -> None:
+        if not add(self._session, kind, data):  # deleted while live
             self._start()
-            self._history.add(self._session, kind, data)
+            add(self._session, kind, data)
 
     def _finish(self) -> None:
         self._history.finish(self._session)
