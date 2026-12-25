@@ -5,12 +5,12 @@ import { gzipSync } from "node:zlib";
 
 /** For each page, in KB, gzipped: what it loads at once, and with all that comes later. */
 const PAGES = {
-  "": [5, 69], // the orb; then GSAP and ScrollTrigger (45), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
+  "": [5, 70], // the orb; then GSAP and ScrollTrigger (45), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
   "install/": [3, 48],
   "docs/": [3, 3], // the search, copying and the theme
 };
-/** In the demo's own frame, when the reader comes near: the app's own window, with React and both languages. */
-const DEMO = 155;
+/** In the demo's own frame, when the reader comes near: the app's own window, with React and both languages, and what it plays by itself. */
+const DEMO = 157;
 /** The styles of a landing page. */
 const STYLES = 11;
 const dist = join(import.meta.dirname, "../dist");

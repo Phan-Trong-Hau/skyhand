@@ -1,5 +1,6 @@
 /**
  * The pretend desktop of the site's demo: what is on it, where things are, and how it is drawn.
+ * The app's window stands on its left, so everything that the pointer goes to is on the right.
  * The page draws it large; the demo cuts the approval picture out of the same drawing.
  */
 export type Lang = "vi" | "en";
@@ -13,6 +14,8 @@ export interface Desktop {
   old: "there" | "selected" | "deleted";
   query: string;
   results: boolean;
+  /** How far the browser's page is scrolled down. */
+  scroll: number;
   /** Of the pretend mouse, 0 to 1000 across and down, as the real app counts. */
   cursor: Point;
 }
@@ -25,16 +28,18 @@ export const EMPTY: Desktop = {
   old: "there",
   query: "",
   results: false,
+  scroll: 0,
   cursor: [720, 560],
 };
 
 /** What the model aims at. */
 export const PLACES = {
-  notes: [402, 934],
-  browser: [467, 934],
-  page: [620, 380],
-  oldNote: [250, 372],
-  search: [500, 345],
+  notes: [962, 280],
+  browser: [962, 385],
+  page: [760, 480],
+  oldNote: [470, 325],
+  search: [640, 283],
+  list: [660, 560],
 } as const satisfies Record<string, Point>;
 
 export const WORDS = {
@@ -52,6 +57,14 @@ export const WORDS = {
       ["Nước dùng phở trong và ngọt", "Chần xương trước, hớt bọt, để lửa nhỏ."],
       ["Phở bò cho người bận", "Nồi áp suất, xong trong 90 phút."],
     ],
+    articles: [
+      ["Đi bộ buổi sáng", "Hai mươi phút là đủ để tỉnh táo cả ngày."],
+      ["Trồng rau thơm bên cửa sổ", "Húng quế và ngò gai chỉ cần nắng và ít nước."],
+      ["Ngủ ngon hơn", "Tắt màn hình một giờ trước khi đi ngủ."],
+      ["Pha cà phê phin", "Nén nhẹ tay, đợi nở rồi mới rót đầy."],
+      ["Chăm xe đạp", "Lau xích mỗi tháng, bơm lốp mỗi tuần."],
+      ["Đọc sách mỗi ngày", "Mười trang mỗi tối, một năm được hơn mười cuốn."],
+    ],
   },
   en: {
     notes: "Notes",
@@ -66,6 +79,14 @@ export const WORDS = {
       ["Hanoi beef pho at home", "Simmer the bones for 6 hours; char the ginger and onion."],
       ["A clear, sweet pho broth", "Blanch the bones first, skim, and keep the heat low."],
       ["Beef pho for busy people", "In a pressure cooker, ready in 90 minutes."],
+    ],
+    articles: [
+      ["A walk in the morning", "Twenty minutes are enough to wake up for the day."],
+      ["Herbs on the window sill", "Basil and mint ask for sun and a little water."],
+      ["Better sleep", "Turn the screens off an hour before bed."],
+      ["Coffee from a phin", "Press it lightly, let it bloom, then fill it up."],
+      ["Looking after a bicycle", "Wipe the chain monthly, pump the tyres weekly."],
+      ["Reading every day", "Ten pages a night are over ten books a year."],
     ],
   },
 } as const;
@@ -260,95 +281,103 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
     ctx.shadowBlur = 50;
     ctx.shadowOffsetY = 18;
     fill(paper);
-    box(170, 90, 940, 590, 16);
+    box(500, 52, 676, 604, 16);
     ctx.restore();
     fill(graphite, 0.07);
-    box(170, 90, 940, 46, [16, 16, 0, 0]);
-    drawAppIcon(ctx, app, 200, 113, 28, paint);
+    box(500, 52, 676, 46, [16, 16, 0, 0]);
+    drawAppIcon(ctx, app, 530, 75, 28, paint);
     fill(graphite);
-    write(title, 224, 119, 17, 600);
+    write(title, 554, 81, 17, 600);
     // Minimise, maximise, close.
     ctx.strokeStyle = graphite;
     ctx.globalAlpha = 0.65;
     ctx.lineWidth = 2;
-    ctx.stroke(new Path2D("M994 118h12M1034 107h12v12h-12zM1074 107l12 12m0-12-12 12"));
+    ctx.stroke(new Path2D("M1060 80h12M1100 69h12v12h-12zM1140 69l12 12m0-12-12 12"));
+  };
+
+  /** Draws only inside the box. */
+  const within = (x: number, y: number, w: number, h: number, draw: () => void) => {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, w, h);
+    ctx.clip();
+    draw();
+    ctx.restore();
   };
 
   if (desktop.app === "notes") {
     frame(words.notes, "notes");
     fill(graphite, 0.045);
-    box(170, 136, 280, 544, [0, 0, 0, 16]);
+    box(500, 98, 212, 558, [0, 0, 0, 16]);
+    const note = (desktop.note ?? words.empty).split("\n");
     const notes = desktop.old === "deleted" ? [words.fresh] : [words.fresh, words.old];
     const chosen = desktop.old === "selected" ? 1 : 0;
     notes.forEach((name, i) => {
       if (i === chosen) {
         fill(sea);
-        box(184, 178 + i * 84, 252, 72, 12);
+        box(510, 112 + i * 84, 192, 72, 12);
       }
       fill(i === chosen ? paint.paper : graphite);
-      write(name, 204, 208 + i * 84, 18, 600);
+      write(name, 526, 142 + i * 84, 18, 600);
       ctx.globalAlpha = 0.75;
-      write(i ? words.list[1] : (desktop.note ?? words.empty), 204, 234 + i * 84, 15);
+      within(510, 112, 180, 200, () => write(i ? words.list[1] : note[0]!, 526, 168 + i * 84, 15));
     });
-    if (chosen === 1) {
-      fill(graphite);
-      write(words.list[0], 490, 210, 30, 600);
-      words.list.slice(1).forEach((line, i) => write(`•  ${line}`, 490, 262 + i * 38, 20));
-    } else {
-      fill(graphite);
-      write(words.fresh, 490, 210, 30, 600);
-      fill(graphite, desktop.note === null ? 0.5 : 1);
-      write(desktop.note ?? words.empty, 490, 262, 20);
-      if (desktop.saved) {
-        fill(link);
-        write(`✓ ${words.saved}`, 1076, 208, 16, 600, "right");
-      }
+    const [title, lines] = chosen ? [words.list[0], words.list.slice(1).map((line) => `•  ${line}`)] : [words.fresh, note];
+    fill(graphite);
+    write(title, 742, 150, 30, 600);
+    fill(graphite, !chosen && desktop.note === null ? 0.5 : 1);
+    lines.forEach((line, i) => write(line, 742, 204 + i * 38, 21));
+    if (!chosen && desktop.saved) {
+      fill(link);
+      write(`✓ ${words.saved}`, 1150, 148, 16, 600, "right");
     }
   }
 
   if (desktop.app === "browser") {
     frame(words.browser, "browser");
-    if (!desktop.results) {
-      fill(graphite);
-      write(words.ask, 640, 226, 34, 600, "center");
-    }
-    const y = desktop.results ? 160 : 246;
-    fill(graphite, 0.07);
-    box(340, y, 600, 60, 30);
-    fill(graphite, desktop.query ? 1 : 0.5);
-    write(desktop.query || words.ask, 370, y + 37, 20);
-    if (desktop.results) {
-      words.results.forEach(([title, text], i) => {
+    within(500, 98, 676, 550, () => {
+      ctx.translate(0, -desktop.scroll);
+      if (!desktop.results) {
+        fill(graphite);
+        write(words.ask, 838, 166, 34, 600, "center");
+      }
+      const y = desktop.results ? 118 : 196;
+      fill(graphite, 0.07);
+      box(540, y, 596, 60, 30);
+      fill(graphite, desktop.query ? 1 : 0.5);
+      write(desktop.query || words.ask, 570, y + 37, 21);
+      (desktop.results ? words.results : words.articles).forEach(([title, text], i) => {
+        const top = y + 114 + i * 92;
         fill(link);
-        write(title, 340, 278 + i * 104, 22, 600);
+        write(title, 548, top, 23, 600);
         fill(graphite, 0.8);
-        write(text, 340, 308 + i * 104, 17);
+        write(text, 548, top + 30, 18);
       });
-    }
+    });
   }
 
   // The dock, with the name of the app that the pointer is on.
   fill(paint.dark ? paint.graphite : paint.paper, 0.6);
-  box(388, 704, 504, 86, 26);
+  box(1190, 90, 82, 524, 26);
   ctx.strokeStyle = paint.paper;
   ctx.globalAlpha = paint.dark ? 0.16 : 0.6;
   ctx.lineWidth = 1.5;
   ctx.stroke();
   DOCK.forEach((app, i) => {
-    const [x, y] = [430 + i * 84, at(PLACES.notes)[1]];
-    drawAppIcon(ctx, app, x, y, 64, paint);
+    const [x, y] = [at(PLACES.notes)[0], 140 + i * 84];
+    drawAppIcon(ctx, app, x, y, 60, paint);
     if (app === desktop.app) {
       fill(paint.dark ? paint.paper : paint.graphite);
-      box(x - 9, y + 36, 18, 4, 2);
+      box(x + 33, y - 9, 4, 18, 2);
     }
     const [left, top] = at(desktop.cursor);
     if ((app === "notes" || app === "browser") && Math.hypot(left - x, top - y) < 34) {
       ctx.font = '600 20px "Inter Variable", sans-serif';
       const width = ctx.measureText(words[app]).width + 32;
       fill(paint.graphite, 0.88);
-      box(x - width / 2, y - 88, width, 38, 12);
+      box(x - 50 - width, y - 19, width, 38, 12);
       fill(paint.paper);
-      write(words[app], x, y - 62, 20, 600, "center");
+      write(words[app], x - 50 - width / 2, y + 7, 20, 600, "center");
     }
   });
 

@@ -126,6 +126,8 @@ The product stays flat; only `site/` has depth, and it all comes from the logo: 
 orb, and one object for each of see, touch and type. They are shaders on plain WebGL (`site/src/gl/`), lit from the upper left.
 
 - GSAP moves the page (`site/src/motion.ts`): transforms and opacity only, nothing before the reader's first input.
+- The orb's four states follow the scroll. On a wide page the section stays for them; on a phone they change as it goes by. The tabs still
+  choose one.
 - The keyboard on the third card can be tried: buttons lie on the drawn caps, and the real keys move them while the card is on screen.
   It never stops a key's own effect, takes no focus, and keeps what is typed in the page's memory only (`site/src/keys.ts`).
   Its sounds, and the click of the mouse card, are quiet CC0 recordings (`site/src/sound/README.md`), fetched at the first press, with a button to mute them; it is silent by itself.
@@ -133,6 +135,8 @@ orb, and one object for each of see, touch and type. They are shaders on plain W
 - A scene draws only while it is on screen and something moves, then rests. Its resolution is capped, and drops if frames are slow.
 - Without WebGL, without JavaScript and with `prefers-reduced-motion`, pictures of the same scenes stand in, and every text shows.
 - The demo is the app's own window over a made-up session. It is always labelled as a simulation. It sends nothing.
+  The window stands on the laptop's screen, or under the desktop on a narrow page. It plays by itself while it is in view and belongs to the visitor from
+  their first click or key; it is silent, never takes the focus, and does not start by itself if less motion is asked for.
 
 ## Logo
 

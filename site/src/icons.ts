@@ -2,9 +2,9 @@
  * Inline SVG on a grid of 24, all with one stroke. The small signs are lucide's; the pictures of what skyhand does
  * are drawn here, each with one part filled in a light tone of its colour. Runs at build time only.
  */
-import { ArrowRight, ArrowUpRight, Check, type IconNode, Volume2, VolumeX } from "lucide";
+import { ArrowRight, ArrowUpRight, Check, type IconNode, Pause, Play, Volume2, VolumeX } from "lucide";
 
-const SIGNS = { ArrowRight, ArrowUpRight, Check, Volume2, VolumeX } satisfies Record<string, IconNode>;
+const SIGNS = { ArrowRight, ArrowUpRight, Check, Pause, Play, Volume2, VolumeX } satisfies Record<string, IconNode>;
 
 const BUBBLE = "M5.5 4h13A2.5 2.5 0 0 1 21 6.5v7a2.5 2.5 0 0 1-2.5 2.5h-6l-4.3 3.7a.4.4 0 0 1-.7-.3V16h-2A2.5 2.5 0 0 1 3 13.500v-7A2.5 2.5 0 0 1 5.5 4z";
 /** The toned shape, with an outline; then the lines; then what is solid. */

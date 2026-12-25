@@ -12,7 +12,7 @@ export const one = <E extends Element>(selector: string) => document.querySelect
 export const isBelow = (element: Element) => element.getBoundingClientRect().top > innerHeight * 0.96;
 
 /** A page's own. Set up at the reader's first move; returns how to undo it. */
-export type Scenes = (tall: boolean) => () => void;
+export type Scenes = (tall: boolean, wide: boolean) => () => void;
 
 /** Things come up as they come in; those already seen are left alone. */
 function reveals() {
@@ -44,7 +44,8 @@ function tilt(target: string, trigger: string, leaning: gsap.TweenVars, end: str
 function depth() {
   for (const art of all("[data-drift]")) drift(art, art.parentElement!, { yPercent: -5 }, { yPercent: 5 });
   drift("[data-wordmark]", one(".wordmark"), { yPercent: 55 }, { yPercent: 0 }, "bottom bottom");
-  tilt(".play", ".play", { rotateX: 13, scale: 0.93 }, "top 35%");
+  // Not as it leaves: it is there to be used.
+  if (all(".play").some(isBelow)) tilt(".play", ".play", { rotateX: 13, scale: 0.93 }, "top 35%");
   // Flat: turned in 3D, its rounded edge and shadow broke into a jagged curve.
   tilt(".sheet-shot", ".tilt", { y: 48, scale: 0.95 }, "center center");
 }
@@ -76,9 +77,9 @@ function inPlace(act: () => void) {
 export function move(scenes?: Scenes) {
   onFirstMove(() =>
     inPlace(() => {
-      gsap.matchMedia().add({ moves: MOVES, tall: "(min-height: 560px)" }, ({ conditions }) => {
+      gsap.matchMedia().add({ moves: MOVES, tall: "(min-height: 560px)", wide: "(min-width: 48rem)" }, ({ conditions }) => {
         if (!conditions!.moves) return;
-        const undo = scenes?.(conditions!.tall!); // first, as it may make the page longer
+        const undo = scenes?.(conditions!.tall!, conditions!.wide!); // first, as it may make the page longer
         depth();
         reveals();
         return undo;

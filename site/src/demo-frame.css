@@ -7,3 +7,28 @@
     overscroll-behavior: auto;
   }
 }
+
+/* The answer that the demo gives by itself. */
+@layer components {
+  .tapped {
+    scale: 0.96;
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
+}
+
+/* The window is small here, so the state of the session leaves more room for the conversation. */
+main > section > canvas {
+  width: 120px;
+  height: 120px;
+  margin-block: -10px 0;
+}
+@media (max-height: 700px) {
+  main > section > canvas {
+    width: 88px;
+    height: 88px;
+  }
+  main > section h1 + p {
+    display: none;
+  }
+}
