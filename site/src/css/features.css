@@ -24,6 +24,16 @@
     transition:
       --low 0.7s ease-out,
       --high 0.7s ease-out;
+    /* While it stays on the screen (src/motion-features.ts) it has to fit there, under the menu. */
+    &.stays {
+      display: grid;
+      height: min(100svh - 24px, 900px);
+      align-content: center;
+      padding-block: 76px clamp(32px, 9svh, 96px);
+      & canvas {
+        max-width: min(520px, 100svh - 210px);
+      }
+    }
     &[data-state="speaking"] {
       --low: color-mix(in oklab, var(--ink) 16%, var(--canvas));
       --high: color-mix(in oklab, var(--ink) 4%, var(--canvas));

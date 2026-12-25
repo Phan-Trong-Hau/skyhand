@@ -60,12 +60,12 @@ export function scenes(): Scenes {
   let wake = () => {};
   void stage(hero).then((found) => (wake = found));
   const features = cardScenes();
-  return (tall) => {
+  return (tall, wide) => {
     const top = { trigger: ".hero", start: "top top", end: "bottom top" };
     gsap.to(hero, { scroll: 1, ease: "none", onUpdate: () => wake(), scrollTrigger: { ...top, scrub: 0.7 } });
     gsap.to(".hero-copy", { y: -90, opacity: 0, ease: "none", scrollTrigger: { ...top, end: "70% top", scrub: 0.3 } });
     const unpin = tall ? story() : undefined; // before what is below it, as it makes the page longer
-    const settle = features(tall);
+    const settle = features(tall, wide);
     return () => {
       settle();
       unpin?.();

@@ -64,12 +64,14 @@ const setters = new Map(
 );
 
 const states = document.querySelector<HTMLElement>("#states");
-states?.addEventListener("change", ({ target }) => {
+states?.addEventListener("change", ({ target, isTrusted }) => {
   if (!(target instanceof HTMLInputElement)) return;
   setters.get("orb")?.(target.value as OrbMode);
   states.dataset.state = target.value; // colours the sky
   const { text = "", word = "" } = target.dataset;
-  states.querySelector("output")!.textContent = text;
+  const output = states.querySelector("output")!;
+  output.setAttribute("aria-live", isTrusted ? "polite" : "off"); // what the scroll changes is not read out
+  output.textContent = text;
   states.querySelector(".word")!.textContent = word;
 });
 

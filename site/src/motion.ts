@@ -12,7 +12,7 @@ export const one = <E extends Element>(selector: string) => document.querySelect
 export const isBelow = (element: Element) => element.getBoundingClientRect().top > innerHeight * 0.96;
 
 /** A page's own. Set up at the reader's first move; returns how to undo it. */
-export type Scenes = (tall: boolean) => () => void;
+export type Scenes = (tall: boolean, wide: boolean) => () => void;
 
 /** Things come up as they come in; those already seen are left alone. */
 function reveals() {
@@ -77,9 +77,9 @@ function inPlace(act: () => void) {
 export function move(scenes?: Scenes) {
   onFirstMove(() =>
     inPlace(() => {
-      gsap.matchMedia().add({ moves: MOVES, tall: "(min-height: 560px)" }, ({ conditions }) => {
+      gsap.matchMedia().add({ moves: MOVES, tall: "(min-height: 560px)", wide: "(min-width: 48rem)" }, ({ conditions }) => {
         if (!conditions!.moves) return;
-        const undo = scenes?.(conditions!.tall!); // first, as it may make the page longer
+        const undo = scenes?.(conditions!.tall!, conditions!.wide!); // first, as it may make the page longer
         depth();
         reveals();
         return undo;

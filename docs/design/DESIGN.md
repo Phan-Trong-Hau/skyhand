@@ -126,6 +126,8 @@ The product stays flat; only `site/` has depth, and it all comes from the logo: 
 orb, and one object for each of see, touch and type. They are shaders on plain WebGL (`site/src/gl/`), lit from the upper left.
 
 - GSAP moves the page (`site/src/motion.ts`): transforms and opacity only, nothing before the reader's first input.
+- The orb's four states follow the scroll. On a wide page the section stays for them; on a phone they change as it goes by. The tabs still
+  choose one.
 - The keyboard on the third card can be tried: buttons lie on the drawn caps, and the real keys move them while the card is on screen.
   It never stops a key's own effect, takes no focus, and keeps what is typed in the page's memory only (`site/src/keys.ts`).
   Its sounds, and the click of the mouse card, are quiet CC0 recordings (`site/src/sound/README.md`), fetched at the first press, with a button to mute them; it is silent by itself.
