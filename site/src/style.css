@@ -240,6 +240,7 @@
       --lap: min(0.3, (max(var(--drawn), 0.5) - 0.5) * 60);
       --by: calc((max(var(--drawn), 0.5) - 1) * 360deg - var(--lap) * 1deg);
       inset: 0 calc(50% - var(--lap) * 7px) 0 0;
+      opacity: calc((var(--drawn) - 0.5) * 1000); /* no hairline at the seam before its turn */
     }
     & .turn {
       position: absolute;
