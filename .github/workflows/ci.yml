@@ -30,7 +30,9 @@ jobs:
       - name: Audit Python dependencies
         run: |
           uv export --locked --no-hashes --no-emit-project --all-groups -q > "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt"
+          # CVE-2026-137940 (Pillow ImageMath divide by zero): no fixed release yet, and
+          # skyhand does not use ImageMath. Remove the exception once Pillow ships a fix.
+          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --ignore-vuln CVE-2026-137940
 
   web:
     runs-on: ubuntu-24.04
