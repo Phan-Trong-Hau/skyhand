@@ -12,6 +12,7 @@ const vi = {
   nav: {
     label: "Trong trang",
     items: [
+      ["demo", "Dùng thử"],
       ["what", "Tính năng"],
       ["safety", "An toàn"],
       ["privacy", "Riêng tư"],
@@ -20,16 +21,47 @@ const vi = {
     language: "Ngôn ngữ",
   },
   hero: {
-    title: ["Điều khiển máy tính", "bằng lời nói"],
+    title: ["Điều khiển", "máy tính bằng", "lời nói"],
     text: "Bạn nói hoặc gõ việc cần làm. Gemini Live nhìn màn hình, rồi skyhand di chuột, bấm và gõ thay bạn.",
     install: "Cách cài đặt",
     github: "Xem trên GitHub",
     note: "Mã nguồn mở, giấy phép MIT. Dành cho Linux.",
     heard: "Mở trình soạn thảo và gõ xin chào giúp mình.",
   },
-  session: {
-    title: "Mỗi thao tác đều hiện ra trước mắt bạn",
-    text: "Từng cú bấm và từng phím đã gửi được ghi lại trong cùng cửa sổ với cuộc trò chuyện. Viền vàng báo rằng skyhand đang được phép điều khiển.",
+  story: {
+    title: "Ba bước, một vòng",
+    steps: [
+      ["Nói", "Bạn nói việc cần làm bằng lời thường, hoặc gõ nếu đang ở chỗ đông người."],
+      ["Nhìn", "Gemini Live xem hình màn hình của bạn để biết cái gì đang ở đâu."],
+      ["Làm", "skyhand di chuột, bấm và gõ. Ở mức mặc định, nó phải hỏi bạn trước khi nhấn Enter hay Delete."],
+    ],
+  },
+  demo: {
+    title: "Thử ngay trên trang này",
+    text: "Đây là giao diện thật của skyhand, chạy với một máy tính giả. Chọn một việc hoặc tự gõ, duyệt hay từ chối, đổi mức quyền, rồi thử bấm STOP. Viền vàng báo rằng skyhand đang được phép điều khiển.",
+    badge: "Mô phỏng",
+    note: "Không có AI thật. Bản này không dùng micro, không xem màn hình của bạn và không gửi gì đi.",
+    pick: "Chọn một việc",
+    jobs: { write: "Gõ lời chào", search: "Tìm món phở", remove: "Xoá ghi chú cũ" },
+    frame: "Cửa sổ skyhand, bản mô phỏng",
+    stop: "Dừng ngay, nút trên màn hình giả",
+    moments: {
+      ready: "Chọn một việc ở trên, hoặc gõ vào cửa sổ skyhand.",
+      arm: "Điều khiển đang tắt. Bật “Cho phép điều khiển” trong cửa sổ skyhand để nó làm tiếp.",
+      working: "skyhand đang dùng chuột và bàn phím giả. Bấm STOP lúc nào cũng được.",
+      approve: "Bước này phải hỏi trước. Chọn “Cho phép” hoặc “Từ chối”.",
+      countdown: "Đã cho phép. Như trong ứng dụng, còn 3 giây để bạn đổi ý bằng STOP.",
+      done: "Xong. Hãy thử việc khác, hoặc đổi mức quyền ở góc trên cửa sổ.",
+      refused: "Bạn đã từ chối, nên bước đó không được làm.",
+      stopped: "Đã dừng. Chỉ bạn mới bật lại được điều khiển.",
+      ended: "Phiên đã kết thúc. Bấm “Bắt đầu” để mở phiên mới.",
+      unknown: "Bản mô phỏng chỉ biết ba việc ở trên. skyhand thật thì hiểu lời bạn nói.",
+    },
+    screen: {
+      none: "Màn hình giả: chưa mở ứng dụng nào.",
+      notes: "Màn hình giả: ứng dụng ghi chú đang mở.",
+      browser: "Màn hình giả: trình duyệt đang mở.",
+    },
     alt: "Cửa sổ skyhand với dữ liệu mẫu: danh sách thao tác, quả cầu báo trạng thái, cuộc trò chuyện và nút STOP màu đỏ.",
   },
   states: {
@@ -165,6 +197,7 @@ const en: Copy = {
   nav: {
     label: "On this page",
     items: [
+      ["demo", "Try it"],
       ["what", "Features"],
       ["safety", "Safety"],
       ["privacy", "Privacy"],
@@ -173,16 +206,47 @@ const en: Copy = {
     language: "Language",
   },
   hero: {
-    title: ["Control your computer", "with your voice"],
+    title: ["Control your", "computer with", "your voice"],
     text: "Say or type what you need done. Gemini Live watches the screen, and skyhand moves the mouse, clicks and types for you.",
     install: "How to install",
     github: "View on GitHub",
     note: "Open source under the MIT license. For Linux.",
     heard: "Open the text editor and type hello for me.",
   },
-  session: {
-    title: "Every action shows up in front of you",
-    text: "Each click and key it has sent is listed in the same window as your conversation. The amber border means skyhand is allowed to control the computer.",
+  story: {
+    title: "Three steps, one circle",
+    steps: [
+      ["Speak", "Say what you need in plain words, or type it if there are people around."],
+      ["Look", "Gemini Live looks at pictures of your screen to see what is where."],
+      ["Act", "skyhand moves the mouse, clicks and types. At the default level it has to ask you before it presses Enter or Delete."],
+    ],
+  },
+  demo: {
+    title: "Try it on this page",
+    text: "This is skyhand's real interface, running with a pretend computer. Pick a task or type one, approve or refuse, change the permission level, and try STOP. The amber border means skyhand is allowed to control the computer.",
+    badge: "Simulation",
+    note: "There is no real AI here. It uses no microphone, does not see your screen and sends nothing. The interface is in Vietnamese, as in the app.",
+    pick: "Pick a task",
+    jobs: { write: "Type a greeting", search: "Search for pho", remove: "Delete the old note" },
+    frame: "The skyhand window, simulated, in Vietnamese",
+    stop: "Stop at once, the button on the pretend screen",
+    moments: {
+      ready: "Pick a task above, or type in the skyhand window.",
+      arm: "Control is off. Turn on the switch “<span lang='vi'>Cho phép điều khiển</span>” (allow control) in the skyhand window and it will go on.",
+      working: "skyhand is using the pretend mouse and keyboard. You can press STOP at any time.",
+      approve: "It has to ask before this step. “<span lang='vi'>Cho phép</span>” allows it, “<span lang='vi'>Từ chối</span>” refuses.",
+      countdown: "Allowed. As in the app, you have 3 seconds to change your mind with STOP.",
+      done: "Done. Try another task, or change the permission level at the top of the window.",
+      refused: "You refused, so that step was not done.",
+      stopped: "Stopped. Only you can turn control back on.",
+      ended: "The session has ended. “<span lang='vi'>Bắt đầu</span>” starts a new one.",
+      unknown: "The simulation only knows the three tasks above. The real skyhand understands what you say.",
+    },
+    screen: {
+      none: "Pretend screen: no app is open.",
+      notes: "Pretend screen: a notes app is open.",
+      browser: "Pretend screen: a browser is open.",
+    },
     alt: "The skyhand window with sample data, in Vietnamese: a list of actions, the orb showing its state, the conversation and a red STOP button.",
   },
   states: {
