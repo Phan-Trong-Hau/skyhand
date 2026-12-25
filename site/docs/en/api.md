@@ -32,10 +32,12 @@ The server listens on `http://127.0.0.1:8765`. The port is fixed. It is made for
 | `POST /api/show` | yes | Brings Skyhand's window up. `{"ok": true}` |
 | `GET /api/sessions` | yes | `{"sessions": […]}`, the 100 newest: `id`, `started_at`, `ended_at`, `title`, `count` |
 | `GET /api/sessions/{id}` | yes | `{"id": 1, "entries": […]}`: `at`, `kind`, `data`; 404 if unknown |
+| `GET /api/sessions/{id}/trace` | yes | `{"id": 1, "trace": […]}`: `at`, `kind`, `data`, the oldest first; empty if none was kept, 404 if unknown |
+| `GET /api/stats` | yes | Numbers from the traces: connections, turns, calls by tool, approvals, days. `?days=7`: 1 to 30, 30 by default. `tokens` and `cost_usd` are `null` while they are not measured |
 | `DELETE /api/sessions/{id}` | yes | `{"ok": true}`; 409 while control is on, 404 if unknown |
 | `DELETE /api/sessions` | yes | Deletes all. 409 while control is on |
 
-An invalid body gets 400. If the history cannot be read, the answer is 503.
+An invalid body or number of days gets 400. If the history cannot be read, the answer is 503.
 
 ## Example {#example}
 

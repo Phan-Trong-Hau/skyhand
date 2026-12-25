@@ -8,13 +8,13 @@ English by default and in Vietnamese if they choose it; code, comments and commi
 
 | Path | What it is |
 | --- | --- |
-| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `apps.py` installed applications; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `apps.py` installed applications; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk; `trace.py` the records of a session, `usage.py` its tokens, `stats.py` the numbers made of them |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process; `text.ts` has its words |
 | `site/` | the landing pages, in English at `/` and Vietnamese at `/vi/`: the first page and Install; `src/page.ts` lists them and the redirects (their HTML is made in memory), `src/sections.ts` has the parts of the first, `src/pages/` and `src/css/` what only one of them loads, `src/gl/` the 3D scenes, `src/motion*.ts` what follows the scroll, and a demo made of the app's own window over a made-up session (`web/src/playground/`). The documentation is in `site/docs/`, apart from the rest: a Markdown file for each page and language, see its `README.md`. `release.ts` holds every command shown, and `RELEASE`, which switches the downloads on |
 | `docs/design/` | `DESIGN.md`, and `tokens.css`, which `web/` and `site/` import |
 | `assets/logo/` | two SVGs and `render.py`, which draws every PNG |
-| `scripts/`, `eval/` | checks and the evaluation; some move the real mouse, see below |
+| `scripts/`, `eval/` | checks and the evaluation (`eval.py` runs it, `eval_report.py` reads its runs in `eval/runs/`); some move the real mouse, see below |
 | `packaging/` | PyInstaller spec, the check of the finished packages, and `release.py` for the release workflow (how to release: `CONTRIBUTING.md`) |
 
 ## Commands
@@ -25,13 +25,14 @@ make lint test build   # must pass before a commit is called done
 make package           # .deb and AppImage; deletes dist/packages first, so not while the app runs from there
 uv run pytest -q tests/test_live.py           # one Python file
 cd web && npm test                            # also in desktop/ and site/
+uv run python scripts/eval_report.py compare --base RUN... --new RUN...  # exits with 1 if worse; reads files only
 ```
 
 ## Never
 
 - **Real input or screen capture in a test, or to try something out.** Tests use the fakes in `tests/fakes.py` and
   `tests/fake_compositor.py`, and fake media in `web/`. `scripts/check_pointer.py`, `check_grounding.py`, `eval.py`, `make run` and `make app`
-  act on the user's desktop: run them only when the user asks.
+  act on the user's desktop, and `probe_approval.py` and `probe_usage.py` use the API quota: run them only when the user asks.
 - **Print, log or commit the API key** (`.env`, `~/.config/skyhand/.env`), the access token, or anything from the
   user's history (`~/.local/share/skyhand/history.db`). `make doctor` checks the key without showing it.
 - Run `sudo`, or kill a running Skyhand: say what is needed instead.
@@ -74,6 +75,10 @@ cd web && npm test                            # also in desktop/ and site/
 - The language is in `~/.config/skyhand/language`, set with `POST /api/language` and never during a session. Only its own words approve
   (`language.py`), as a whole utterance with nothing else in it; "stop" and "dừng" stop in both. English words are common in talk, so: no code that
   sounds like one ("four" is transcribed as "for"), no "?" or "%", and the model may say no form of "allow" or "approve", nor read them in what we tell it.
+- A trace (`trace.py`; the kinds are in `docs/superpowers/specs/2026-12-25-platform-design.md`) holds no sound, picture, key, access token or resumption handle, only
+  sizes and durations; a new kind of record or field is held to the same, with a test in `tests/test_live_trace.py`. Nothing sends it anywhere. Tracing never delays, breaks or
+  decides anything: the bridge calls `Tracer`, which swallows its own failures, and lets nothing depend on it.
+- Only the evaluation may say "success rate", never the app or the numbers from traces: these know that input was sent, not that it worked.
 - The error strings of an action's result (`control is off`, `user did not approve`, ...) are looked up by the page: do not translate or reword them.
 - The name is "Skyhand" wherever people read it, and in what the model is told; `skyhand` only in identifiers: commands, packages, files,
   paths, the app id, `productName`, the `[skyhand]` mark of a note.

@@ -111,7 +111,7 @@ Choose **Quit** in the tray menu first. Your key, settings and history stay.
 - Source: delete the folder, and the udev rule as above. If you installed the [service](site/docs/en/configuration.md#service), first run
   `systemctl --user disable --now skyhand` and delete `~/.config/systemd/user/skyhand.service`.
 
-`~/.config/skyhand` (key and settings) and `~/.local/share/skyhand` (history, not encrypted) stay until you delete them.
+`~/.config/skyhand` (key and settings) and `~/.local/share/skyhand` (history and [traces](site/docs/en/privacy.md#trace), not encrypted) stay until you delete them.
 
 Something does not work? See [Troubleshooting](site/docs/en/troubleshooting.md). Never post your API key or the link that Skyhand prints.
 

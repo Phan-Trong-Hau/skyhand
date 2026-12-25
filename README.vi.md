@@ -111,7 +111,7 @@ Trước tiên chọn **Thoát** ở biểu tượng trên khay. Key, cài đặ
 - Mã nguồn: xóa thư mục, và luật udev như trên. Nếu đã cài [dịch vụ](site/docs/vi/configuration.md#service), trước đó hãy chạy
   `systemctl --user disable --now skyhand` và xóa `~/.config/systemd/user/skyhand.service`.
 
-`~/.config/skyhand` (key và cài đặt) và `~/.local/share/skyhand` (lịch sử, không mã hóa) còn lại tới khi bạn xóa.
+`~/.config/skyhand` (key và cài đặt) và `~/.local/share/skyhand` (lịch sử và [diễn biến](site/docs/vi/privacy.md#trace), không mã hóa) còn lại tới khi bạn xóa.
 
 Có gì không chạy? Xem [Xử lý sự cố](site/docs/vi/troubleshooting.md). Đừng bao giờ gửi API key hay link mà Skyhand in ra cho ai.
 

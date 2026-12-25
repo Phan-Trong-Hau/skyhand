@@ -11,7 +11,7 @@ page (web/), in the Electron app or a browser
 server (src/skyhand/)  <-->  Gemini Live
   |-- /dev/uinput, wl-copy   mouse, keyboard, paste
   |-- Wayland socket         capture, active window, STOP
-  `-- home folder            key, level, language, history
+  `-- home folder            key, level, language, history, traces
 ```
 
 - **Server**: Python, FastAPI, on `127.0.0.1:8765`. It holds the Gemini session, the approvals and the input devices, and serves the page. One page can be connected at a time.
@@ -51,3 +51,9 @@ The server captures through `ext-image-copy-capture-v1` where the compositor has
 ## Connection {#connection}
 
 After a lost connection the server resumes the Gemini session, waiting 1, 2, 4 and then 8 seconds between attempts. An invalid key or a used-up quota ends the session at once.
+
+## Trace and evaluation {#trace}
+
+`live.py` tells `trace.py` of each step of a session. The records go to the history file on a thread of their own, so a slow or full disk delays no action and no STOP; a failure ends the trace, not the session. `stats.py` turns them into the numbers of `GET /api/stats`. What a trace holds is under [Privacy](privacy.md#trace).
+
+A trace knows that input was sent, not that it worked. Only the evaluation, `scripts/eval.py`, can say how often tasks succeed: it runs them on a page that reports what has reached it.

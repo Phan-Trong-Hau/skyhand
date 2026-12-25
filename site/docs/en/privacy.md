@@ -26,4 +26,16 @@ On other desktops the screen may stay shared between sessions, though no picture
 
 ## What stays on your computer {#kept}
 
-The API key, the settings and the history. Other programs that run under your account can read them.
+The API key, the settings, the history and the traces. Other programs that run under your account can read them.
+
+## What a trace holds {#trace}
+
+- the instructions and tools that the model was given, and the notes that Skyhand sent it during the session;
+- each tool call: its arguments, so also the text it typed, whether you approved it, and the answer that the model got, with the **name and title of the active window**;
+- durations, sizes, the token counts that Google reports, and why a connection was lost.
+
+It holds no sound, no pictures, no API key and no access code. It never leaves your computer: no code sends it anywhere.
+
+Traces are in the same unencrypted file as the [history](sessions.md#history). They are deleted after 30 days, when the next session starts, or with their session. `SKYHAND_TRACE=0` [keeps none](configuration.md#environment) from then on.
+
+> The history on the screen during a session is on the screen that is sent to Google.

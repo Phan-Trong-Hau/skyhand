@@ -13,7 +13,7 @@ order: 7
 | `site/` | This site; the docs are in `site/docs/` |
 | `docs/design/` | `DESIGN.md`, and `tokens.css` with every colour |
 | `packaging/` | The PyInstaller spec, the check of the packages, the release script |
-| `scripts/`, `eval/` | Setup, checks and the evaluation |
+| `scripts/`, `eval/` | Setup, checks, and the evaluation: its tasks, its runs and the report |
 | `tests/` | The Python tests; the others are in `web/src/`, `desktop/test/` and `site/` |
 
 ## The server's files {#server-files}
@@ -32,4 +32,5 @@ order: 7
 | `stop_button.py` | STOP on the screen |
 | `language.py` | The two languages and the words that approve |
 | `history.py`, `config.py` | Files on disk |
+| `trace.py`, `usage.py`, `stats.py` | What happens in a session, as records; the tokens it used; the numbers made of them |
 | `logging.py` | One log line per event, without content |

@@ -1181,6 +1181,7 @@ def launched(monkeypatch, tmp_path, desktop, key=KEY):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GEMINI_API_KEY", key)
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))  # not the user's own history
     monkeypatch.setattr(entry, "open_desktop", desktop)
     monkeypatch.setattr(entry, "gemini_connect", lambda settings: "connect")
     monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))

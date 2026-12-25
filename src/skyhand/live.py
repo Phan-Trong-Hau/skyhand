@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, suppress
 from dataclasses import dataclass
 from difflib import SequenceMatcher
+from importlib.metadata import PackageNotFoundError, version
 
 from evdev import ecodes
 from google import genai
@@ -27,10 +28,21 @@ from .language import DEFAULT_LANGUAGE, VOICES, Voice, words
 from .logging import event as log_event
 from .safety import LEVELS, Guard
 from .tools import DECLARATIONS, checked, dispatch
+from .trace import Tracer
+from .usage import from_gemini
 from .windows import Elsewhere, Moved, NotSent, Unknown, UserIsThere, Window
 
 log = logging.getLogger(__name__)
 
+
+def _app_version() -> str:
+    try:
+        return version("skyhand")
+    except PackageNotFoundError:
+        return "unknown"
+
+
+APP_VERSION = _app_version()  # read once: it is on disk
 _INSTRUCTION = (
     "You are Skyhand, controlling the user's Linux desktop. You see it as a live video "
     "stream. Reply briefly in {name}, or in another language if the user speaks that. Act only "
@@ -559,8 +571,15 @@ class LiveBridge:
         idle_minutes: int = DEFAULT_IDLE,
         asleep: Callable[[], float] = time_asleep,
         find_app: Callable[[str], App] = _find_none,
+        model: str = "",
     ):
-        """After idle_minutes without the user and without an action the session ends; 0: never."""
+        """After idle_minutes without the user and without an action the session ends; 0: never.
+
+        The model is only named in the trace.
+        """
+        self.tracer = Tracer(None)  # set before run() to trace the session
+        self._model = model
+        self._language = language
         self._voice = VOICES[language]
         self._connect = connect
         self._desktop = desktop
@@ -864,9 +883,11 @@ class LiveBridge:
             if self._closed:  # closing the socket failed; nothing to retry
                 return
             log.warning("live session lost: %s", detail)
+            final = not rejected and (fatal or self._failures >= len(_BACKOFF))
+            self.tracer.lost(detail, final)
             if rejected:
                 self._handle = None
-            elif fatal or self._failures >= len(_BACKOFF):
+            elif final:
                 await self._emit(protocol.status("error", detail))
                 return
             delay = _BACKOFF[min(self._failures, len(_BACKOFF) - 1)]
@@ -877,7 +898,19 @@ class LiveBridge:
     async def _session(self) -> None:
         """Run one connection; it only ends by raising."""
         level = self._guard.level
-        async with self._connect(build_config(self._handle, level, self._voice)) as session:
+        config = build_config(self._handle, level, self._voice)
+        self.tracer.connect(
+            provider="gemini",
+            model=self._model,
+            app=APP_VERSION,
+            level=level,
+            language=self._language,
+            resumed=self._handle is not None,
+            instruction=config.system_instruction,
+            tools=DECLARATIONS,
+        )
+        async with self._connect(config) as session:
+            self.tracer.connected()
             link = _Link(session, level)
             try:
                 self._link = link
@@ -967,6 +1000,7 @@ class LiveBridge:
                 result = child.result()
             else:  # cut during the settle, the action has still happened
                 result = {"ok": True} if link.acted else link.cancelled_result()
+            self.tracer.call_result(call.id, result)
             if "ok" in result:
                 self._remember("sent", call, link.generation)
             elif child.cancelled() and link.began:
@@ -975,6 +1009,7 @@ class LiveBridge:
                 self._remember("undone", call, link.generation)
         for queued, generation, _ in waiting:
             self._remember("undone", queued, generation)
+        self.tracer.dropped()
         if running:
             await self._emit_action(call, result)
 
@@ -1000,6 +1035,9 @@ class LiveBridge:
                 else:
                     if shot:
                         link.sent.append((self._clock(), shot))
+                        self.tracer.frame(shot.jpeg)
+                    else:
+                        self.tracer.audio_in(media["audio"].data)
                     if fresh and not fresh.done():
                         fresh.set_result(shot)
 
@@ -1018,11 +1056,25 @@ class LiveBridge:
             link.in_turn = False
             asking = bool(self._confirming and not self._confirming[1].done())
             link.withdraw_calls(set(cancellation.ids or ()), spare_running=asking)
+            self.tracer.withdrawn(cancellation.ids or ())
         if tool_call := message.tool_call:
             self._queue_calls(link, tool_call.function_calls or [])
         if message.go_away:
             link.last_call = _time_for_last_call(message.go_away.time_left)
             link.going.set()
+        if message.usage_metadata:  # last, as it may belong to a turn that has just begun
+            self._trace_usage(message.usage_metadata)
+
+    def _trace_usage(self, metadata: types.UsageMetadata) -> None:
+        if not self.tracer.on:
+            return
+        try:
+            counts = from_gemini(metadata)
+        except Exception as exc:  # noqa: BLE001 - the session matters more than its trace
+            log.warning("tracing ended: %s", type(exc).__name__)
+            self.tracer = Tracer(None)
+        else:
+            self.tracer.usage(counts)
 
     async def _handle_content(self, link: _Link, content: types.LiveServerContent) -> None:
         heard = content.input_transcription
@@ -1032,7 +1084,9 @@ class LiveBridge:
             # The user starting to answer a confirmation also interrupts, so
             # that alone must not refuse it.
             answered = self._confirming and self._confirming[1].done()
-            link.cancel_calls(spare_running=link.unanswered and not answered)
+            spare = link.unanswered and not answered
+            link.cancel_calls(spare_running=spare)
+            self.tracer.interrupted(spare_running=spare)
             link.in_turn = False
             self._speech_began()
             # The page drops what it has queued, but the echo of what it already
@@ -1049,6 +1103,7 @@ class LiveBridge:
             for part in content.model_turn.parts or []:
                 if part.inline_data and part.inline_data.data:
                     self._track_playback(part.inline_data.data)
+                    self.tracer.audio_out(part.inline_data.data)
                     await self._emit(part.inline_data.data)
         if said and said.text:
             await self._watch_model_speech(said.text)
@@ -1056,6 +1111,7 @@ class LiveBridge:
         if content.turn_complete:
             self._said_all = bool(self._said)
             link.in_turn = False
+            self.tracer.turn_complete()
             self._end_utterance()
             await self._emit(protocol.turn_complete())
 
@@ -1175,6 +1231,7 @@ class LiveBridge:
 
     async def _heard(self, link: _Link, delta: str) -> None:
         self._asked_at = self._clock() - _SILENCE_MS / 1000  # it is transcribed after that
+        self.tracer.input_ended(ago=_SILENCE_MS / 1000)
         self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
         # delta and the joined utterance are matched: either may stop. Only a
@@ -1207,7 +1264,9 @@ class LiveBridge:
         link.turn_goes_on(self._clock(), self._asked_at)
         for call in calls:
             if link.adopt(call):
+                self.tracer.call_repeated(call.id, link.running[0].id)
                 continue
+            self.tracer.call_arrived(call.id, call.name, call.args)
             if len(link.calls) < _MAX_QUEUED_CALLS:
                 link.calls.append((call, self._guard.generation, link.seen))
             else:
@@ -1219,8 +1278,11 @@ class LiveBridge:
     async def _reject(self, link: _Link, calls: list[types.FunctionCall]) -> None:
         busy = {"error": "busy"}
         for call in calls:
+            self.tracer.call_result(call.id, busy)
             await self._emit_action(call, busy)
         await self._respond(link, [(call, busy) for call in calls])
+        for call in calls:
+            self.tracer.call_ended(call.id)
 
     async def _run_calls(self, link: _Link) -> None:
         while True:
@@ -1231,11 +1293,14 @@ class LiveBridge:
             link.idle.clear()
             call, generation, seen = link.calls.popleft()
             if generation != self._guard.generation:  # stopped while it waited
+                self.tracer.call_result(call.id, _STOPPED)
                 await self._emit_action(call, _STOPPED)
                 await self._respond(link, [(call, _STOPPED)])
+                self.tracer.call_ended(call.id)
                 continue
             app = self._app_for(call)
             risky = _is_risky(call.name, call.args, self._guard, bool(self._selected_in), app)
+            self.tracer.call_started(call.id, risky)
             link.unapproved = link.unanswered = risky
             link.began = link.acted = False
             link.generation = generation
@@ -1248,10 +1313,12 @@ class LiveBridge:
                 result = child.result()
             else:  # cut during the settle, the action has still happened
                 result = {"ok": True} if link.acted else link.cancelled_result()
+            self.tracer.call_result(call.id, result)
             # The model should see what the action did before it hears that it ran.
             picture = None
             if "ok" in result:
                 picture = await self._see_result(link)
+                self.tracer.seen(call.id)
             elif result is _CHANGED:
                 picture = self._newest
             elif result is _NO_FRAME:  # with it, the model's next click has something to go by
@@ -1285,6 +1352,7 @@ class LiveBridge:
                 self._still_allowed(generation)
             ):
                 await self._tell(link, call, result, risky)
+            self.tracer.call_ended(call.id)
 
     def _app_for(self, call: types.FunctionCall) -> App | dict | None:
         """What open_app is to open, or the refusal; None for anything that dispatch refuses.
@@ -1730,6 +1798,7 @@ class LiveBridge:
     def _input_sent(self, link: _Link, call: types.FunctionCall) -> None:
         """Called once all input of a call has gone out."""
         link.acted = True
+        self.tracer.input_sent(call.id)
         if call.name not in _KEY_TOOLS or self._keys_went_to is None:
             return  # a click may keep a selection, as one on a toolbar does
         if call.name == "press_keys":
@@ -1759,6 +1828,7 @@ class LiveBridge:
         timeout = asyncio.create_task(self._sleep(_CONFIRM_TIMEOUT))
         approval = None
         aimed, newest = call.name in ("click", "drag"), self._newest
+        self.tracer.asked(call.id)
         try:
             request = protocol.confirm_request(
                 call.id,
@@ -1782,6 +1852,7 @@ class LiveBridge:
             if answer.done() and self._still_allowed(generation):
                 approval = answer.result()
         finally:  # also reached when the call is cancelled
+            self.tracer.answered(call.id, approval)
             self._confirming = None
             timeout.cancel()
             # Emitted before any other await, which a cancellation could cut short.
@@ -1812,20 +1883,22 @@ class LiveBridge:
         if picture:
             blob = types.FunctionResponseBlob(data=picture.jpeg, mime_type="image/jpeg")
             parts = [types.FunctionResponsePart(inline_data=blob)]
+        told = [
+            (call, {"error": self._voice.denied} if result == _DENIED else result)
+            for call, result in answers
+        ]
         try:
             await link.session.send_tool_response(
                 function_responses=[
-                    types.FunctionResponse(
-                        id=call.id,
-                        name=call.name,
-                        response={"error": self._voice.denied} if result == _DENIED else result,
-                        parts=parts,
-                    )
-                    for call, result in answers
+                    types.FunctionResponse(id=call.id, name=call.name, response=result, parts=parts)
+                    for call, result in told
                 ]
             )
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
             log.warning("tool response not sent: %s", type(exc).__name__)
+        else:
+            for call, result in told:
+                self.tracer.told(call.id, result, picture.jpeg if picture else b"")
 
     async def _tell(
         self, link: _Link, call: types.FunctionCall, result: dict, approved: bool
@@ -1852,6 +1925,11 @@ class LiveBridge:
             await link.session.send_realtime_input(text=text)
         except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
             log.warning("text not sent: %s", type(exc).__name__)
+            return
+        if text.startswith(_NOTE):  # nothing of the user's does: text() refuses that
+            self.tracer.note(text)
+        else:
+            self.tracer.input_ended()
 
 
 def _time_for_last_call(left: str | None) -> float:

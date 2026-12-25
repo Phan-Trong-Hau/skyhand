@@ -23,12 +23,14 @@ from fastapi.staticfiles import StaticFiles
 from . import protocol
 from .config import ApiKey, Idle, Settings, read_level, save_level
 from .frames import SIZE
-from .history import History, Recorder
+from .history import TRACE_DAYS, History, Recorder
 from .language import VOICES, Language
 from .live import LiveBridge
 from .safety import LEVELS, Guard
 from .screen import Grabber, Watcher
+from .stats import summarise
 from .stop_button import StopButton
+from .trace import Tracer
 from .windows import Unknown, Windows
 
 log = logging.getLogger(__name__)
@@ -308,6 +310,7 @@ async def _serve_client(
     bridge_factory: Callable[[Emit], LiveBridge],
     record_with: Callable[[_Client], Recorder] | None,
     screen: Grabber | None,
+    trace: bool,
 ) -> None:
     bridge = runner = recorder = watching = None
     tasks: list[asyncio.Task] = []
@@ -323,6 +326,8 @@ async def _serve_client(
                 recorder.record(item)
 
         bridge = client.bridge = bridge_factory(emit)
+        if recorder and trace:
+            bridge.tracer = Tracer(recorder.trace)
         if screen:
             bridge.sends_pictures = True
             client.watcher = Watcher(screen, bridge, client.show_screen)
@@ -460,6 +465,27 @@ def _add_history_api(
 
         return await answer(request, read)
 
+    @app.get("/api/sessions/{name}/trace")
+    async def read_trace(name: str, request: Request) -> JSONResponse:
+        def read() -> dict | None:
+            found = history.trace(number(name))
+            known = found or history.entries(number(name))
+            return {"id": number(name), "trace": found} if known else None
+
+        return await answer(request, read)
+
+    @app.get("/api/stats")
+    async def read_stats(request: Request) -> JSONResponse:
+        """Numbers from the traces of the last days, all that are kept if none are given."""
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        given = request.query_params.getlist("days") or [str(TRACE_DAYS)]
+        days = number(given[0]) if len(given) == 1 else 0
+        if not 1 <= days <= TRACE_DAYS:
+            return _reply({"ok": False}, 400)
+        since = time.time() - days * 24 * 3600
+        return await answer(request, lambda: summarise(history.traces_since(since), days))
+
     # While armed the model can click, also in a second tab that the page's own
     # lock knows nothing of, so nothing is deleted.
     def armed() -> bool:
@@ -582,7 +608,9 @@ def create_app(
         try:
             served = socket.query_params.getlist("screen") == ["server"]
             screen = open_screen() if served and open_screen else None
-            await _serve_client(socket, client, guard, bridge_factory, record_with, screen)
+            await _serve_client(
+                socket, client, guard, bridge_factory, record_with, screen, settings.trace
+            )
         finally:
             if button:
                 button.cancel()

@@ -30,3 +30,9 @@ Skyhand lưu chữ của mỗi phiên: lời bạn nói và gõ, câu trả lờ
 Nút **Lịch sử** liệt kê 100 phiên mới nhất. Bạn xoá được một hoặc tất cả khi điều khiển đang tắt.
 
 > Chữ mà Skyhand đã gõ vào ứng dụng khác cũng nằm trong lịch sử, và tệp không được mã hoá: `~/.local/share/skyhand/history.db`.
+
+## Diễn biến {#trace}
+
+Cùng với mỗi phiên, Skyhand còn giữ diễn biến trong 30 ngày: model được cho biết gì, gọi công cụ nào với tham số gì, nhận lại gì, và mỗi bước mất bao lâu. Xem [trong đó có gì](privacy.md#trace).
+
+Diễn biến bị xoá cùng phiên khi bạn xoá phiên đó. Nếu không muốn giữ, đặt `SKYHAND_TRACE=0` như ở trang [Cấu hình](configuration.md#environment).

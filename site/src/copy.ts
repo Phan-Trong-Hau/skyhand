@@ -136,7 +136,7 @@ const vi = {
     },
     kept: {
       title: "Lưu trên máy bạn",
-      items: ["Chữ của các phiên cũ, gồm cả chữ Skyhand đã gõ giúp bạn", "Khoá API Gemini của bạn"],
+      items: ["Chữ của các phiên cũ, gồm cả chữ Skyhand đã gõ giúp bạn", "Trong 30 ngày: từng bước của mỗi phiên, kèm tiêu đề cửa sổ", "Khoá API Gemini của bạn"],
       note: "Không lưu tiếng và hình. Lịch sử không được mã hoá, và chương trình khác của bạn đọc được.",
     },
     alt: "Màn hình lịch sử của Skyhand với dữ liệu mẫu: danh sách phiên cũ, lời nói, thao tác và nút xoá.",
@@ -348,7 +348,7 @@ const en: Copy = {
     },
     kept: {
       title: "Saved on your computer",
-      items: ["The text of past sessions, including what Skyhand typed for you", "Your Gemini API key"],
+      items: ["The text of past sessions, including what Skyhand typed for you", "For 30 days: the steps of each session, with window titles", "Your Gemini API key"],
       note: "No sound or pictures are saved. The history is not encrypted, and your other programs can read it.",
     },
     alt: "Skyhand's history screen with sample data: a list of past sessions, what was said and done, and delete buttons.",

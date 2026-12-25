@@ -160,6 +160,7 @@ def main() -> None:
                 language=language.value,
                 idle_minutes=idle.value,
                 find_app=Apps(os.environ).find,
+                model=settings.model,
             )
 
         token = secrets.token_urlsafe(24)

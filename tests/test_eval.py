@@ -19,11 +19,13 @@ from test_live import FakeConnect, FakeSession
 
 from skyhand.config import Settings
 from skyhand.frames import SIZE
+from skyhand.history import History
 from skyhand.input import Aborted, Desktop
 from skyhand.live import _count_stops
 from skyhand.safety import Guard
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "scripts"))  # it takes the report from eval_report
 _spec = importlib.util.spec_from_file_location("skyhand_eval", ROOT / "scripts" / "eval.py")
 ev = importlib.util.module_from_spec(_spec)
 sys.modules["skyhand_eval"] = ev
@@ -118,8 +120,15 @@ class Rig:
     async def copy(self, text):
         self.copied.append(text)
 
-    def evaluation(self, connect, tasks):
-        return ev.Evaluation(connect, self.desktop, self.page, self.stop, tasks, SCENES)
+    def evaluation(self, connect, tasks, folder=None):
+        return ev.Evaluation(connect, self.desktop, self.page, self.stop, tasks, SCENES, folder)
+
+
+@pytest.fixture(autouse=True)
+def runs(tmp_path, monkeypatch):
+    """Where runs are written, which is never the real folder."""
+    monkeypatch.setattr(ev, "_RUNS", tmp_path / "runs")
+    return tmp_path / "runs"
 
 
 @pytest.fixture
@@ -244,23 +253,6 @@ def _state(**changes):
 )
 def test_matches(expect, state, passed):
     assert ev.matches(expect, state) is passed
-
-
-def test_report_gives_the_pass_rate_and_the_median_of_passed_tasks():
-    results = [
-        ev.Result("a", True, 2.0),
-        ev.Result("b", False, None, "hết giờ"),
-        ev.Result("c", True, 4.0),
-        ev.Result("d", True, 9.0),
-    ]
-    text = ev.report(results, 4, None)
-    assert "3/4 (75%)" in text and "4.0 s" in text and "hết giờ" in text
-
-
-def test_report_of_an_aborted_run_says_so_and_scores_only_finished_tasks():
-    text = ev.report([ev.Result("a", True, 2.0)], 30, "bạn đã nhấn phím")
-    assert "bạn đã nhấn phím" in text and "1/1" in text and "1 of 30" in text
-    assert "0/0" not in ev.report([], 30, "x")
 
 
 # --- staying inside the page
@@ -702,6 +694,115 @@ async def test_calibration_stops_when_the_pointer_lands_elsewhere(rig):
     assert rig.stop.reason
 
 
+# --- what is kept of a run
+
+KEY = "AIza-very-secret-key"
+
+
+@pytest.fixture
+def folder(runs):
+    folder = ev.RunFolder(Settings(api_key=KEY, model="m1"), total=2)
+    yield folder
+    folder.save([], None)
+
+
+def saved(folder):
+    return json.loads((folder.path / "result.json").read_text())
+
+
+async def test_a_run_is_kept_with_the_trace_of_each_attempt(rig, pictures, folder, runs):
+    wrong = Model(_call("click", x=500, y=250), _turn_complete())
+    right = Model(_call("click", x=200, y=250))
+    outcomes = iter((["click:open"], ["click:save"]))
+    rig.browser.on_input = lambda code: rig.browser.state(events=next(outcomes))
+    tasks = [SAVE, {**SAVE, "id": "again"}]
+    run = rig.evaluation(FakeConnect(wrong, right), tasks, folder)
+    await run.run()
+    kept = folder.save(run.results, rig.stop.reason)
+    assert kept == saved(folder)
+    assert folder.path.parent == runs and folder.path.name.endswith(f"-{kept['commit']}")
+    first, second = kept.pop("results")
+    assert first.pop("why") and second.pop("seconds") > 0
+    assert first == {"id": "save", "passed": False, "seconds": None, "session": 1, "actions": 1}
+    assert second == {"id": "again", "passed": True, "why": "", "session": 2, "actions": 1}
+    assert kept.pop("started_at") > 0 and isinstance(kept.pop("dirty"), bool)
+    assert re.fullmatch(r"[0-9a-f]{7,}", kept.pop("commit"))
+    assert re.fullmatch(r"sha256:[0-9a-f]{64}", kept.pop("tasks_hash"))
+    assert kept == {
+        "schema": 1,
+        "model": "m1",
+        "language": "vi",
+        "level": "needed",
+        "stopped": None,
+        "total": 2,
+    }
+    history = History(folder.path / "trace.db")
+    for result in (first, second):
+        session = result["session"]
+        kinds = [record["kind"] for record in history.trace(session)]
+        assert kinds[:2] == ["connect", "connected"] and "call" in kinds
+        assert history.trace(session)[0]["data"]["model"] == "m1"
+        assert history.entries(session)[0]["data"] == {"text": SAVE["command"]}
+    history.close()
+
+
+async def test_what_is_kept_is_private(rig, folder):
+    await rig.evaluation(FakeConnect(Model(_turn_complete())), [SAVE], folder).run()
+    folder.save([], "x")
+    assert folder.path.stat().st_mode & 0o777 == 0o700
+    files = {file.name: file.stat().st_mode & 0o777 for file in folder.path.iterdir()}
+    assert files == {"result.json": 0o600, "trace.db": 0o600}
+    assert not any(KEY.encode() in file.read_bytes() for file in folder.path.iterdir())
+
+
+async def test_a_run_that_was_stopped_is_kept_too(rig, folder):
+    connect = FakeConnect(Model(_call("press_keys", keys=["alt", "tab"])))
+    run = rig.evaluation(connect, [SAVE, SAVE], folder)
+    await run.run()
+    kept = folder.save(run.results, rig.stop.reason)
+    assert kept["stopped"] == rig.stop.reason and kept["results"] == [] and kept["total"] == 2
+    history = History(folder.path / "trace.db")
+    assert "call" in [record["kind"] for record in history.trace(1)]
+    history.close()
+
+
+async def test_a_trace_that_cannot_be_written_is_said_once_and_the_run_goes_on(
+    rig, folder, monkeypatch, capsys
+):
+    monkeypatch.setattr(ev, "TASK_SECONDS", 0.1)
+    (folder.path / "trace.db").mkdir()
+    run = rig.evaluation(FakeConnect(Model(), Model()), [SAVE, SAVE], folder)
+    await run.run()
+    kept = folder.save(run.results, rig.stop.reason)
+    assert len(run.results) == 2 and rig.stop.reason is None and not rig.guard.armed
+    assert capsys.readouterr().err.count("traces") == 1
+    assert [result["session"] for result in kept["results"]] == [None, None]
+
+
+def test_a_result_that_cannot_be_written_is_said_and_still_shown(folder, capsys):
+    (folder.path / "result.json").mkdir()
+    kept = folder.save([ev.Result("a-b", True, 2.0)], None)
+    assert "result.json" in capsys.readouterr().err
+    assert "1/1" in ev.show([kept])
+
+
+def test_the_hash_is_of_the_tasks_and_their_page(monkeypatch, tmp_path):
+    for name in ("tasks.json", "page.html", "page.js"):
+        (tmp_path / name).write_text("a")
+    monkeypatch.setattr(ev, "_FILES", tmp_path)
+    before = ev.tasks_hash()
+    assert before == ev.tasks_hash()
+    for name in ("tasks.json", "page.html", "page.js"):
+        (tmp_path / name).write_text("b")
+        assert ev.tasks_hash() != before
+        (tmp_path / name).write_text("a")
+
+
+def test_without_git_the_commit_is_unknown(monkeypatch):
+    monkeypatch.setenv("PATH", "")
+    assert ev.commit() == ("unknown", True)
+
+
 # --- the command line
 
 
@@ -730,8 +831,18 @@ def test_an_unknown_task_or_a_busy_port_is_refused_before_any_device(monkeypatch
     assert "8765" in str(exit.value)
 
 
+def test_no_device_is_opened_if_the_run_cannot_be_kept(monkeypatch, runs):
+    runs.write_text("a file in the way")
+    monkeypatch.setattr(ev, "open_desktop", lambda: pytest.fail("opened"))
+    monkeypatch.setattr(ev, "load_settings", lambda *a: Settings(api_key="k", port=0))
+    monkeypatch.setattr(ev, "configure_logging", lambda: None)
+    with pytest.raises(SystemExit) as exit:
+        ev.main(["--yes-control-my-mouse"])
+    assert "runs" in str(exit.value)
+
+
 @pytest.mark.parametrize("name", ["SIGINT", "SIGTERM", "SIGHUP"])
-def test_a_signal_ends_the_run_and_closes_the_devices(monkeypatch, capsys, name):
+def test_a_signal_ends_the_run_and_closes_the_devices(monkeypatch, capsys, runs, name):
     device = FakeDevice()
 
     async def held(session):
@@ -754,3 +865,7 @@ def test_a_signal_ends_the_run_and_closes_the_devices(monkeypatch, capsys, name)
     assert device.events[-1] == (ecodes.EV_KEY, ecodes.BTN_LEFT, 0)
     out = capsys.readouterr().out
     assert name in out and "Do Not Disturb" in out
+    [folder] = runs.iterdir()
+    kept = json.loads((folder / "result.json").read_text())
+    assert name in kept["stopped"] and kept["total"] == len(TASKS)
+    assert "STOPPED EARLY" in out and str(folder) in out
