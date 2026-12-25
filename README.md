@@ -138,7 +138,10 @@ không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc ph�
 - Với cú bấm bạn duyệt, nếu phần hình bạn đã xem thay đổi thì skyhand không bấm và cho model xem lại hình mới. Vì
   vậy nó khó bấm vào chỗ có video hay hoạt hình đang chạy: hãy tạm dừng video, hoặc tự bấm.
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
-- skyhand không gửi phím vào chính cửa sổ của nó (nhận ra được trên COSMIC): nó chuyển sang cửa sổ bạn dùng trước đó, không được thì báo lỗi và không gõ gì.
+- skyhand không gửi phím vào chính cửa sổ của nó (nhận ra được trên COSMIC): khi cửa sổ đó đang được chọn, nó
+  chuyển sang cửa sổ bạn dùng trước đó, chưa gõ gì mà cho model xem hình mới rồi mới gõ. Không biết chắc phím sẽ vào đâu thì nó cũng không gõ.
+- Nếu bạn tự mở cửa sổ skyhand trong lúc điều khiển đang bật (trên COSMIC), nó không tự thu nhỏ: thao tác chờ tới khi bạn sang cửa sổ khác, nhắn tin
+  hoặc bật lại điều khiển.
 - Trong lúc model thao tác và 2 giây sau đó, ô nhắn tin bị khoá, để chữ model gõ nhầm vào đó không bị gửi như lời bạn.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.
 - Sau 15 thao tác mà bạn không nói, không nhắn và không bấm **Cho phép**, skyhand bị chặn cho tới khi bạn nói hoặc nhắn tiếp. Ở mức Toàn quyền, giới hạn là 100 thao tác.
@@ -244,6 +247,9 @@ giây là từ chối. Có hai cách duyệt:
    nếu nó bị che; không bị che thì cứ để yên. Giữ im lặng trong lúc đếm ngược: nói chen vào có thể hủy thao tác.
 
 Trên COSMIC, skyhand tự hiện lên khi cần duyệt và tự thu nhỏ trước khi thao tác, nên bạn không phải làm gì thêm với cửa sổ.
+Phím và chữ bạn duyệt chỉ được gửi nếu cửa sổ đang chọn lúc hỏi lại được chọn; nếu không, skyhand không gửi gì. Vì việc hiện lên làm đóng menu hay trình
+mở ứng dụng (launcher), model không nhấn được Enter trong đó ở mức cần duyệt, trừ khi cửa sổ skyhand vốn đã hiện sẵn bên cạnh; nó phải bấm chuột thay thế.
+Nút **STOP** trên màn hình được dựng lại nếu bị mất; không hiện được thì trang báo cho bạn.
 
 Trên hệ khác, hoặc khi mở trang trong trình duyệt, hãy đặt cửa sổ skyhand cạnh chỗ làm việc, đừng để nó che. Nhiều hệ không giữ cửa sổ skyhand luôn ở trên, nên cũng đừng để nó bị che
 kín: yêu cầu duyệt chỉ hiện trong cửa sổ đó. Nếu lúc bạn duyệt bằng giọng nói mà skyhand đang che chỗ sắp bấm thì nó sẽ không bấm.
