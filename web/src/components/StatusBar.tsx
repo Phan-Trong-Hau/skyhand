@@ -29,7 +29,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
       <div className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink">
           <img src="/favicon.svg" alt="" className="size-[18px]" />
-          <span className="max-[400px]:sr-only">skyhand</span>
+          <span className="max-[560px]:sr-only">skyhand</span>
         </span>
         <span
           role="status"
@@ -76,7 +76,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
             )}
           >
             <LevelIcon className="size-3.5" aria-hidden />
-            {t.levels[state.level].name}
+            <span className="max-[500px]:hidden">{t.levels[state.level].name}</span>
           </button>
         )}
         {/* This bar is above the approval sheet, so the button waits for its answer. */}
