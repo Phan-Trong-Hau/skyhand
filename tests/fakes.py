@@ -81,6 +81,9 @@ class FakeWindows:
     async def user_is_there(self) -> bool:
         return self.taken
 
+    def acting(self, on: bool) -> None:
+        self.model_acting = on
+
     def hand_over(self) -> None:
         self.taken = False
 

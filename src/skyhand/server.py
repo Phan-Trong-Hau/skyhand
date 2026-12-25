@@ -271,6 +271,8 @@ def _handle_control(
     elif kind == "resume" and fields == {"type"}:
         if not unfit:
             guard.resume()
+            if guard.armed:
+                bridge.hand_over()
         client.show_control(was_on, "level")
     elif kind == "mic" and fields == {"type", "on"} and isinstance(message["on"], bool):
         client.push(protocol.mic_answer(message["on"], bridge.may_change_mic()))

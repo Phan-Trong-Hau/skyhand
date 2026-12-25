@@ -140,7 +140,7 @@ _ELSEWHERE = {
     "active one, or it was a menu or launcher, which closes when the user is asked. Look at the "
     "screen, and click what you need there if keys cannot reach it"
 }
-_OVERTAKEN = {"error": "not done: the user has just written to you; act on that instead"}
+_OVERTAKEN = {"error": "not done: the user has just written or spoken to you; act on that instead"}
 _LEFT = (
     f"{_NOTE} The user has left skyhand's window. Look at the screen, and go on with what they "
     "last asked for, if that is not done."
@@ -505,7 +505,8 @@ class LiveBridge:
         self._clear_from = float("-inf")
         self._goings = self._count_goings()
         self._handed_over = 0  # how often the user has, by a message or a switch
-        self._waiting_for_user: asyncio.Task | None = None  # to tell the model that they left
+        # To tell the model that they left, and in which generation it was told to wait.
+        self._waiting_for_user: tuple[asyncio.Task, int] | None = None
         self._at_start: Shot | None = None  # the latest when the last action began
         self._frames = 0  # how many the page has sent, which it counts too
         self.sends_pictures = False  # with a request, to a page that has no frames itself
@@ -943,6 +944,8 @@ class LiveBridge:
             utterance = utterance[-_MAX_UTTERANCE // 2 :]
             stops = _count_stops(utterance)
         self._utterance, self._stops_seen = utterance, stops
+        if not self._phrase_echo and re.search(r"\w", delta):
+            self.hand_over()
         await self._emit(protocol.transcript("user", delta))
         if disarmed:
             await self._emit(protocol.armed(False))
@@ -1223,6 +1226,7 @@ class LiveBridge:
             self._note_going()  # before any keys it looks once more
             if self._acting:
                 self._acting, self._acted_at = False, self._clock()
+                self._desktop.windows.acting(False)
 
     async def _wait_for_user(
         self, link: _Link, call: types.FunctionCall, generation: int
@@ -1234,22 +1238,28 @@ class LiveBridge:
         if not await there():
             return None
         handed_over = self._handed_over
-        if not self._is_waiting_for_user():
+        if not self._is_waiting_for_user(generation):
             leaving = self._unless_stopped(self._user_leaves(), generation)
             await _first_of(leaving, self._sleep(_HOLD))
         if self._handed_over != handed_over:
-            return _OVERTAKEN
+            return self._refused(_OVERTAKEN)
         if not self._still_allowed(generation) or not await there():
             return None
         return self._leave_to_user(link, generation)
 
-    def _is_waiting_for_user(self) -> bool:
-        return self._waiting_for_user is not None and not self._waiting_for_user.done()
+    def _is_waiting_for_user(self, generation: int) -> bool:
+        if not self._waiting_for_user:
+            return False
+        task, its_generation = self._waiting_for_user
+        return its_generation == generation and not task.done()
 
     def _leave_to_user(self, link: _Link, generation: int) -> dict:
-        if not self._is_waiting_for_user():
-            self._waiting_for_user = link.spawn(self._tell_when_left(link, generation))
-        return _USER_THERE
+        if not self._is_waiting_for_user(generation):
+            if self._waiting_for_user:  # it would say nothing any more
+                self._waiting_for_user[0].cancel()
+            task = link.spawn(self._tell_when_left(link, generation))
+            self._waiting_for_user = task, generation
+        return self._refused(_USER_THERE)
 
     async def _user_leaves(self) -> None:
         while await self._desktop.windows.user_is_there():
@@ -1333,6 +1343,7 @@ class LiveBridge:
     def _action_starts(self, call: types.FunctionCall) -> None:
         """Called before any input: even if cut short, text may be on the clipboard."""
         self._acting = True
+        self._desktop.windows.acting(True)
         self._at_start = self._newest
         self._note_selection(call)
         if piece := _typed_by(call.name, call.args):

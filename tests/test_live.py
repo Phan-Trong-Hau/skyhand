@@ -4229,6 +4229,56 @@ async def test_without_a_key_the_session_ends_and_says_so(rig):
     assert "API key" in b.of("status")[-1]["detail"]
 
 
+async def test_speech_releases_the_action_that_waits(bench, rig):
+    _, session = await user_arrives(bench, rig, click("a"))
+    session.say(heard("tiếp tục đi"))
+    assert "spoken" in (await answer(session)).response["error"] and not rig.log
+    session.say(calls(click("b")))
+    assert (await answer(session, 2)).response == SENT
+
+
+async def test_speech_that_may_be_an_echo_releases_nothing(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"))
+    b.bridge._may_be_echo = lambda: True
+    session.say(heard("tiếp tục đi"))
+    await until(lambda: b.of("transcript"))
+    assert b.holds and rig.windows.taken
+    b.hold.set()
+    assert "the user is using" in (await answer(session)).response["error"]
+
+
+async def test_after_a_pause_the_model_still_hears_that_they_left(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"))
+    b.hold.set()
+    await answer(session)
+    b.guard.pause()
+    b.guard.resume()
+    session.say(calls(click("b")))
+    assert "the user is using" in (await answer(session, 2)).response["error"]
+    user_leaves(rig)
+    await until(lambda: session.texts)
+    await asyncio.sleep(0.3)
+    assert len(session.texts) == 1
+
+
+async def test_actions_refused_for_the_user_count(bench, rig):
+    b, session = await user_arrives(bench, rig, click("a"), level="needed")
+    b.hold.set()
+    for n in range(b.guard.max_actions):
+        assert "the user is using" in (await answer(session, n + 1)).response["error"]
+        session.say(calls(click(f"b{n}")))
+    assert "limit" in (await answer(session, b.guard.max_actions + 1)).response["error"]
+
+
+async def test_the_windows_know_when_the_model_acts(bench, rig):
+    _, session = await watching(bench, level="full")
+    seen = []
+    rig.hook = lambda: seen.append(rig.windows.model_acting)
+    session.say(calls(click("a")))
+    assert (await answer(session)).response == SENT
+    assert seen and all(seen) and not rig.windows.model_acting
+
+
 async def test_the_user_who_comes_at_the_last_moment(bench, rig):
     _, session = await watching(bench, level="full")
 

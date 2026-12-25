@@ -216,6 +216,31 @@ async def test_the_user_who_goes_to_skyhand_is_not_disturbed(desk, windows):
     await windows.leave()
 
 
+@pytest.mark.parametrize("during", [True, False])
+async def test_the_models_action_that_brings_skyhand_up_is_not_the_user(desk, windows, during):
+    """Such as closing the window in front of a browser that shows the page."""
+    desk.browser.title = "skyhand - Brave"
+    desk.windows.remove(desk.mine)
+    desk.terminal.states = {ACTIVE}
+    await windows.open()
+    windows.acting(True)
+    if not during:
+        windows.acting(False)
+    desk.focus(desk.browser)
+    assert not await windows.user_is_there()
+    await leaves(windows)
+
+
+async def test_long_after_the_models_action_it_is_the_user(desk, windows, monkeypatch):
+    monkeypatch.setattr("skyhand.windows._AFTERMATH", 0)
+    await windows.open()
+    await windows.step_aside()
+    windows.acting(True)
+    windows.acting(False)
+    desk.focus(desk.mine)
+    assert await windows.user_is_there()
+
+
 async def test_notes_when_skyhand_stops_being_active(desk, windows):
     await windows.open()
     assert windows.left_at == float("-inf")

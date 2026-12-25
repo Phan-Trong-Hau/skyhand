@@ -30,6 +30,7 @@ _ACTIVATE, _MINIMIZE, _RESTORE = 2, 5, 6
 _ANSWER = 1.0  # seconds that the compositor has for one question
 _WRITE = 0.02  # and for taking it in: the event loop waits for that
 _LOOK = 0.02
+_AFTERMATH = 2.0  # seconds after an action in which it may still move the focus
 
 
 class NotSent(Exception):
@@ -272,6 +273,7 @@ class Windows:
         self._focused = False
         self._looked = False  # once: until then, windows are still being introduced
         self._raising = False  # by show(), so that is not the user
+        self._acting_until = float("-inf")  # the model, whose action may bring skyhand up
         self._taken = False  # the user has gone to it, and has not handed over again
 
     async def open(self) -> None:
@@ -306,6 +308,10 @@ class Windows:
         with suppress(Unknown):
             await self._look()
         return self._taken
+
+    def acting(self, on: bool) -> None:
+        """An action of the model's begins or ends. It may close the window in front, say."""
+        self._acting_until = float("inf") if on else time.monotonic() + _AFTERMATH
 
     def hand_over(self) -> None:
         """The user wants the model to go on, though they are still in skyhand's window."""
@@ -369,7 +375,8 @@ class Windows:
                 self.left_at = time.monotonic()
         elif not before:
             self.times_focused += 1
-            self._taken = self._looked and not self._raising
+            by_model = self._raising or time.monotonic() < self._acting_until
+            self._taken = self._looked and not by_model
 
     async def _look(self) -> list[_Toplevel]:
         """The windows as they are now; none on a desktop that has never told.
