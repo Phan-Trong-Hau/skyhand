@@ -4193,6 +4193,20 @@ async def test_no_click_after_it_moved_without_pictures_to_compare(bench, rig, l
     assert not rig.log
 
 
+async def test_no_click_on_a_picture_from_before_the_keys_moved_it(bench, rig):
+    """The user may bring skyhand up between its going and the keys, which move it again."""
+    _, session = await watching(bench, level="full")
+
+    async def copy(_):
+        rig.windows.in_sight = rig.windows.has_focus = True
+
+    rig.desktop.clipboard = copy
+    session.say(calls(("a", "type_text", {"text": "x"}), click("b")))
+    assert (await answer(session)).response == SENT
+    assert "no current picture" in (await answer(session, 2)).response["error"]
+    assert button_presses(rig) == 0
+
+
 async def test_no_click_on_a_picture_from_before_the_request_went(bench, rig):
     b, session = await watching(bench, auto=False)
     rig.windows.exists = True

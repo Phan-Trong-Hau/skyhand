@@ -478,6 +478,7 @@ class LiveBridge:
         self._newest: Shot | None = None  # the page's latest, sent on or not
         # From when pictures are without skyhand's window, which has been put away.
         self._clear_from = float("-inf")
+        self._times_away = desktop.windows.times_away
         self._at_start: Shot | None = None  # the latest when the last action began
         self._frames = 0  # how many the page has sent, which it counts too
         self.sends_pictures = False  # with a request, to a page that has no frames itself
@@ -1159,6 +1160,7 @@ class LiveBridge:
         try:
             return await dispatch(call.name, call.args, self._desktop, self._guard, acted, starting)
         finally:
+            self._note_going()  # before any keys it looks once more
             if self._acting:
                 self._acting, self._acted_at = False, self._clock()
 
@@ -1170,7 +1172,13 @@ class LiveBridge:
             await self._unless_stopped(self._sheet_gone(), generation)
 
     async def _put_away(self) -> bool:
-        if not await self._desktop.windows.step_aside():
+        await self._desktop.windows.step_aside()
+        return self._note_going()
+
+    def _note_going(self) -> bool:
+        """Whether skyhand's window has been put away since the last call, also by Desktop."""
+        before, self._times_away = self._times_away, self._desktop.windows.times_away
+        if self._times_away == before:
             return False
         self._clear_from = self._clock() + _SHEET_FADE
         return True

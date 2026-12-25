@@ -180,6 +180,7 @@ class Windows:
     def __init__(self, path: Path | None, patience: float = 1.0):
         self._listener = Listener(path, _Toplevels)
         self._patience = patience  # seconds, for one request to show its effect
+        self.times_away = 0  # how often step_aside has minimised skyhand
 
     async def open(self) -> None:
         if self._listener.open():
@@ -215,6 +216,7 @@ class Windows:
         for window in shown:
             self._ask(_MINIMIZE, window)
         if shown:
+            self.times_away += 1
             await self._until(lambda: all(w.is_minimized for w in shown))
         if had_focus and before and not before.is_active:
             self._ask(_ACTIVATE, before)
