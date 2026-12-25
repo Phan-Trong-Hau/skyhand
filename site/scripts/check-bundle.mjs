@@ -7,6 +7,7 @@ import { gzipSync } from "node:zlib";
 const BUDGETS = {
   start: 4, // the orb and the copy buttons
   page: 66, // with all that comes later: GSAP and ScrollTrigger (46), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
+  docs: 1, // all that the documentation loads: the copy buttons and the mark in its contents
   demo: 152, // in its own frame, when the reader comes near: the app's own window, with React and both languages
 };
 const dist = join(import.meta.dirname, "../dist");
@@ -31,7 +32,7 @@ function loaded(page, later) {
   return [...found];
 }
 
-const parts = { start: loaded("index.html", false), page: loaded("index.html", true), demo: loaded("demo/index.html", true) };
+const parts = { start: loaded("index.html", false), page: loaded("index.html", true), docs: loaded("docs/index.html", true), demo: loaded("demo/index.html", true) };
 for (const [part, names] of Object.entries(parts)) {
   const size = names.reduce((sum, name) => sum + gzipSync(scripts.get(name)).length, 0) / 1024;
   console.log(`JS, ${part}: ${size.toFixed(1)} KB gzipped of ${BUDGETS[part]} KB`);
@@ -40,7 +41,7 @@ for (const [part, names] of Object.entries(parts)) {
 const counted = new Set(Object.values(parts).flat());
 for (const name of scripts.keys()) if (!counted.has(name)) problems.push(`${name} is in no budget`);
 
-for (const page of ["index.html", "vi/index.html", "demo/index.html"]) {
+for (const page of ["index.html", "vi/index.html", "docs/index.html", "vi/docs/index.html", "demo/index.html"]) {
   if (!files.includes(page)) problems.push(`${page} is missing`);
 }
 for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {

@@ -4,7 +4,8 @@ import { describe, expect, it } from "vitest";
 import { COPY, type Lang } from "../src/copy";
 import { at, type Hand, paths } from "../src/hand";
 import { KEYS } from "../src/keys";
-import { REPO, renderPage } from "../src/page";
+import { renderPage } from "../src/page";
+import { downloads, RELEASE, REPO } from "../src/release";
 
 const repo = join(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(join(repo, path), "utf8");
@@ -94,7 +95,7 @@ describe.each(langs)("the %s page", (lang) => {
     expect(read("web/src/components/HistoryPanel.tsx")).toContain("disabled={armed || busy}");
     expect(privacy.kept.note).toMatch(lang === "vi" ? /điều khiển đang tắt/ : /control is off/);
     expect(limits.items.flat().join(" ")).toMatch(lang === "vi" ? /tai nghe/ : /headphones/);
-    expect(install.steps.flat().join(" ")).toMatch(lang === "vi" ? /toàn màn hình/ : /entire screen/);
+    expect(install.next.start.join(" ")).toMatch(lang === "vi" ? /toàn màn hình/ : /entire screen/);
     expect(read("README.md")).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
     expect(html).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
   });
@@ -123,23 +124,57 @@ describe.each(langs)("the %s page", (lang) => {
   it("gives each command box and copy button its own name", () => {
     const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
     const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);
-    expect(buttons).toHaveLength(8 + KEYS.length); // with the demo's three tasks and its STOP, and the keyboard to try with its sound
-    expect(boxes).toHaveLength(3);
-    expect(new Set(buttons).size).toBe(8 + KEYS.length);
-    expect(new Set(boxes).size).toBe(3);
+    expect(boxes).toHaveLength(11); // three for each way, and the two ways to stop
+    expect(new Set(boxes).size).toBe(boxes.length);
+    // With the demo's three tasks and its STOP, and the keyboard to try with its sound.
+    expect(buttons).toHaveLength(boxes.length + 5 + KEYS.length);
+    expect(new Set(buttons).size).toBe(buttons.length);
     expect(html).toContain('id="copied" role="status"');
   });
 
-  it("says plainly what leaves the computer and what is not released", () => {
+  it("says plainly what leaves the computer", () => {
     expect(html).toContain("Google");
-    expect(html).toContain(COPY[lang].install.soon);
-    expect(html).not.toMatch(/releases\/(download|latest)/);
+  });
+
+  it("offers downloads only once there is a release", () => {
+    const { install } = COPY[lang];
+    const before = renderPage(lang, null);
+    expect(before).toContain(install.none[0]);
+    expect(before).toContain("make package CHECK_FLAGS=--without-input");
+    expect(before).not.toMatch(/releases\/(download|latest)/);
+
+    const after = renderPage(lang, "1.2.3");
+    expect(after).not.toContain(install.none[0]);
+    expect(after).not.toContain("make package");
+    expect(after).toContain("sudo apt install ./skyhand_1.2.3_amd64.deb");
+    expect(new Set(all(after, /href="([^"]+\/download\/[^"]+)"/g))).toEqual(new Set([
+      `${REPO}/releases/download/v1.2.3/skyhand_1.2.3_amd64.deb`,
+      `${REPO}/releases/download/v1.2.3/SHA256SUMS`,
+      `${REPO}/releases/download/v1.2.3/skyhand-1.2.3.AppImage`,
+    ]));
+  });
+
+  it("shows one way to install at a time, without JavaScript", () => {
+    const ways = all(html, /<input type="radio" name="way" id="way-(\w+)"/g);
+    expect(ways).toEqual(["deb", "appImage", "source"]);
+    expect(html.match(/name="way"[^>]*checked/g)).toHaveLength(1);
+    const css = read("site/src/style.css");
+    for (const way of ways) {
+      expect(html).toContain(`class="way way-${way}"`);
+      expect(css).toContain(`.ways:has(#way-${way}:checked) .way:not(.way-${way})`);
+    }
+  });
+
+  it("leads to the documentation, in its language", () => {
+    expect(html.match(/href="\.\/docs\/"/g)!.length).toBeGreaterThanOrEqual(2); // the header and the footer
+    expect(html).toContain('href="./docs/#trouble"');
   });
 });
 
 it("is in English by default, and in Vietnamese under /vi/", () => {
   const config = read("site/vite.config.ts");
-  expect(config).toContain('["/index.html", "en"], ["/vi/index.html", "vi"]');
+  expect(config).toContain('["/index.html", () => renderPage("en")]');
+  expect(config).toContain('["/vi/index.html", () => renderPage("vi")]');
   expect(read("web/src/playground/main.tsx")).toContain('get("lang") === "vi" ? "vi" : "en"');
 });
 
@@ -159,10 +194,39 @@ it("uses the app's own words, and says where the key and the language are set", 
     expect(demo.moments.ended).toContain(`“${text.start}”`);
     expect(privacy.out.note).toContain(`“${text.start}”`);
     expect(safety.points[0]![1]).toContain(`“${text.confirm.phrase("").trim()}”`);
-    expect(install.steps[3]![1]).toContain(text.settings);
+    expect(install.next.key[1]).toContain(text.settings);
+    expect(install.next.start[1]).toContain(`“${text.start}”`);
+    expect(install.next.start[1]).toContain(`“${text.dock.allowControl}”`);
+    expect(install.next.level[1]).toContain(text.levels.needed.name);
+    expect(install.next.level[1]).toContain(text.levels.ask.name);
     expect(limits.items[1]![1]).toContain(text.settings);
     expect(JSON.stringify(copy)).not.toContain(".env");
   }
+});
+
+it("gives commands that the repository has", () => {
+  const { commands, deb, appImage } = downloads(RELEASE);
+  const makefile = read("Makefile");
+  for (const [, targets] of Object.values(commands).join("\n").matchAll(/^make ([a-z ]+)/gm)) {
+    for (const target of targets!.trim().split(" ")) expect(makefile, target).toMatch(new RegExp(`^${target}:`, "m"));
+  }
+  expect(commands.access).toContain(read("packaging/60-skyhand-uinput.rules").trim());
+  for (const line of commands.access.split("\n")) expect(read("scripts/setup.sh")).toContain(line);
+  const main = read("desktop/src/main.ts");
+  for (const option of ["--doctor", "--stop"]) expect(main).toContain(`process.argv.includes("${option}")`);
+  const readme = [read("README.md"), read("README.vi.md")];
+  for (const text of [deb, appImage, ...Object.values(commands).flatMap((command) => command.split("\n"))]) {
+    if (/^make (doctor|run|setup|app|lint)|^sudo apt install wl/.test(text)) continue; // there with a comment, or in a sentence
+    for (const file of readme) expect(file).toContain(text);
+  }
+});
+
+it("agrees with the READMEs and the packages on whether there is a release", () => {
+  const { version } = JSON.parse(read("desktop/package.json"));
+  expect(downloads(null).deb).toBe(`skyhand_${version}_amd64.deb`);
+  if (RELEASE) expect(RELEASE).toBe(version);
+  expect(read("README.md").includes("**No release yet.**")).toBe(RELEASE === null);
+  expect(read("README.vi.md").includes("**Chưa có bản phát hành.**")).toBe(RELEASE === null);
 });
 
 it("marks the Vietnamese in the English text", () => {

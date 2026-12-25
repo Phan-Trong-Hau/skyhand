@@ -1,17 +1,22 @@
 import tailwindcss from "@tailwindcss/vite";
 import { createReadStream } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
-import type { Lang } from "./src/copy.ts";
+import { renderDocs } from "./src/docs.ts";
 import { renderPage } from "./src/page.ts";
 
-const LANGS = new Map<string, Lang>([["/index.html", "en"], ["/vi/index.html", "vi"]]);
+const PAGES = new Map([
+  ["/index.html", () => renderPage("en")],
+  ["/vi/index.html", () => renderPage("vi")],
+  ["/docs/index.html", () => renderDocs("en")],
+  ["/vi/docs/index.html", () => renderDocs("vi")],
+]);
 
-/** Fills both HTML files at build time, so the page reads without JavaScript. */
+/** Fills the HTML files at build time, so the page reads without JavaScript. */
 const pages: Plugin = {
   name: "skyhand-pages",
   transformIndexHtml: {
     order: "pre", // Vite then hashes the assets that the markup names
-    handler: (html, { path }) => (LANGS.has(path) ? renderPage(LANGS.get(path)!) : html),
+    handler: (html, { path }) => PAGES.get(path)?.() ?? html,
   },
 };
 
@@ -39,7 +44,7 @@ export default defineConfig({
     assetsInlineLimit: 0, // the page's CSP allows no data: URLs
     modulePreload: { polyfill: false },
     rollupOptions: {
-      input: ["index.html", "vi/index.html", "demo/index.html"],
+      input: ["index.html", "vi/index.html", "docs/index.html", "vi/docs/index.html", "demo/index.html"],
       // "use client" in the demo's libraries is for servers that render React.
       onwarn: (warning, warn) => warning.code !== "MODULE_LEVEL_DIRECTIVE" && warn(warning),
     },

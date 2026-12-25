@@ -3,22 +3,9 @@ import { COPY, type Lang } from "./copy.ts";
 import { type Hand, paths } from "./hand.ts";
 import { icon, type IconName } from "./icons.ts";
 import { KEYS } from "./keys.ts";
-
-export const REPO = "https://github.com/Phan-Trong-Hau/skyhand";
-const KEY_PAGE = "https://aistudio.google.com/apikey";
-
-const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; " +
-  "frame-src 'self'; base-uri 'none'; form-action 'none'"; // the frame holds the demo
-
-const COMMANDS = [
-  `git clone ${REPO}.git\ncd skyhand\nmake setup`,
-  null,
-  "make doctor\nmake run",
-  null,
-  null,
-  "curl -X POST http://127.0.0.1:8765/api/stop",
-];
+import { installSection } from "./install.ts";
+import { each, layout } from "./layout.ts";
+import { RELEASE, REPO } from "./release.ts";
 
 /** The current that runs behind two of the scenes. */
 const RISING: Hand = {
@@ -63,8 +50,6 @@ const ART = ["see", "touch", "type"] as const;
 /** JSON for a double-quoted attribute. */
 const attribute = (value: object) => JSON.stringify(value).replaceAll("&", "&amp;").replaceAll('"', "&quot;");
 
-const each = <T>(items: readonly T[], render: (item: T, i: number) => string) =>
-  items.map(render).join("");
 const pick = <T>(items: readonly T[], i: number): T => items[i % items.length]!;
 
 /**
@@ -89,16 +74,10 @@ const heading = (title: string, text: string, className = "") => `
     <p class="mt-4 text-pretty text-[17px] text-ink-2">${text}</p>
   </div>`;
 
-export function renderPage(lang: Lang): string {
+/** `release` is for the tests: the page before and after the first one. */
+export function renderPage(lang: Lang, release = RELEASE): string {
   const t = COPY[lang];
   const root = lang === "en" ? "." : ".."; // English is the default, at the top
-  const logo = `${root}/../assets/logo/skyhand.svg`;
-  const language = (code: Lang, label: string, name: string) => {
-    const current = code === lang;
-    const href = code === lang ? "./" : code === "vi" ? "./vi/" : "../";
-    return `<a href="${href}" lang="${code}" hreflang="${code}" aria-label="${label}, ${name}" ${current ? 'aria-current="page"' : ""}
-      class="grid h-9 min-w-9 place-items-center rounded-full px-2 text-[13px] font-semibold text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control">${label}</a>`;
-  };
 
   // The objects on the three cards, as pictures; src/gl/cards.ts brings them to life.
   const names = new Map(Object.entries(t.what.keys.names));
@@ -124,41 +103,7 @@ export function renderPage(lang: Lang): string {
       (item, i) => `<li class="flex gap-3">${icon(name(i), `mt-[3px] size-[18px] shrink-0 ${color}`)}<span>${item}</span></li>`,
     )}</ul>`;
 
-  return `<!doctype html>
-<html lang="${lang}">
-<head>
-  <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="${CSP}" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="color-scheme" content="light dark" />
-  <meta name="referrer" content="no-referrer" />
-  <title>${t.title}</title>
-  <meta name="description" content="${t.description}" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="${t.title}" />
-  <meta property="og:description" content="${t.description}" />
-  <link rel="icon" type="image/svg+xml" href="${logo}" />
-  <link rel="stylesheet" href="/src/style.css" />
-  <script type="module" src="/src/main.ts"></script>
-</head>
-<body>
-  <a href="#main" class="skip">${t.skip}</a>
-
-  <header class="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-between gap-2 p-3 sm:p-4 lg:justify-center">
-    <nav aria-label="${t.nav.label}" class="glass pointer-events-auto flex h-13 items-center gap-1 rounded-full p-1.5 pl-4">
-      <a href="./" class="mr-2 flex items-center gap-2 rounded-full text-[16px] font-semibold tracking-[-.02em]">
-        <img src="${logo}" alt="" width="24" height="24" />skyhand
-      </a>
-      ${each(t.nav.items, ([id, label]) => `<a href="#${id}" class="flex h-10 items-center rounded-full px-3 text-[14px] font-medium text-ink-2 hover:text-ink max-md:hidden">${label}</a>`)}
-      <a href="${REPO}" class="press ml-1 flex h-10 items-center rounded-full bg-ink px-4 text-[14px] font-semibold text-canvas">GitHub</a>
-    </nav>
-    <nav aria-label="${t.nav.language}" class="glass pointer-events-auto flex h-13 items-center rounded-full p-2 lg:absolute lg:right-4">
-      ${language("en", "EN", "English")}${language("vi", "VI", "Tiếng Việt")}
-    </nav>
-  </header>
-
-  <main id="main" tabindex="-1">
-    <section class="hero">
+  return layout({ lang, title: t.title, description: t.description, script: "main.ts" }, `    <section class="hero">
       ${heroStill()}
       <canvas id="hero" aria-hidden="true"></canvas>
       <div class="hero-copy">
@@ -292,33 +237,7 @@ export function renderPage(lang: Lang): string {
       </div>
     </section>
 
-    <section id="install" class="section">
-      ${heading(t.install.title, t.install.text, "mx-auto max-w-[620px] text-center")}
-      <div class="mt-12 grid items-start gap-4 lg:grid-cols-[1fr_1.9fr]">
-        <div class="reveal panel p-6 sm:p-8">
-          <p class="inline-flex h-7 items-center rounded-full bg-amber-soft px-3 text-[13px] font-semibold text-amber-ink">${t.install.soon}</p>
-          <ul class="mt-5 space-y-2 text-[20px] font-semibold tracking-[-.016em]">
-            ${each(t.install.packages, (name) => `<li>${name}</li>`)}
-          </ul>
-          <a href="${REPO}/releases" class="link mt-6">${t.install.follow}${icon("ArrowUpRight", "size-4 shrink-0")}</a>
-        </div>
-        <div class="reveal panel min-w-0 p-6 sm:p-8">
-          <h3 class="text-[20px] font-semibold tracking-[-.016em]">${t.install.source}</h3>
-          <p class="mt-1 text-[15px] text-ink-2">${t.install.needs}</p>
-          <ol class="mt-7 space-y-7">
-            ${each(t.install.steps, ([title, text], i) => `<li class="grid grid-cols-[2rem_minmax(0,1fr)] gap-x-3">
-              <span class="grid size-8 place-items-center rounded-full bg-primary text-[14px] font-semibold text-primary-on" aria-hidden="true">${i + 1}</span>
-              <div class="pt-1">
-                <h4 class="font-semibold">${title}</h4>
-                <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
-                ${i === 3 ? `<a href="${KEY_PAGE}" class="link mt-2">${t.install.key}${icon("ArrowUpRight", "size-4 shrink-0")}</a>` : ""}
-                ${COMMANDS[i] ? `<div class="code"><pre tabindex="0" role="group" aria-label="${t.install.command} ${i + 1}"><code>${COMMANDS[i]}</code></pre><button type="button" hidden data-copied="${t.install.copied}"><span>${t.install.copy}</span><span class="sr-only"> ${t.install.command} ${i + 1}</span></button></div>` : ""}
-              </div>
-            </li>`)}
-          </ol>
-        </div>
-      </div>
-    </section>
+    ${installSection(lang, release)}
 
     <section id="limits" class="section">
       ${heading(t.limits.title, t.limits.text, "max-w-[620px]")}
@@ -326,21 +245,6 @@ export function renderPage(lang: Lang): string {
         ${each(t.limits.items, ([title, text]) => `<div class="border-t border-hairline py-5"><dt class="font-semibold">${title}</dt><dd class="mt-1 text-pretty text-[15px] text-ink-2">${text}</dd></div>`)}
       </dl>
     </section>
-    <p id="copied" role="status" class="sr-only"></p>
-  </main>
-
-  <footer class="mx-auto flex max-w-[1144px] flex-wrap items-start justify-between gap-x-10 gap-y-6 px-5 pb-12 pt-8 text-[14px] text-ink-2 sm:px-8">
-    <div>
-      <p class="flex items-center gap-2 text-[16px] font-semibold tracking-[-.02em] text-ink"><img src="${logo}" alt="" width="24" height="24" />skyhand</p>
-      <p class="mt-2">${t.footer.line}</p>
-      <p>${t.footer.apart}</p>
-    </div>
-    <ul class="flex flex-wrap gap-x-6">
-      ${each([[REPO, t.footer.source], [`${REPO}/issues`, t.footer.issues], ["#limits", t.footer.limits]], ([href, label]) => `<li><a href="${href}" class="flex min-h-9 items-center hover:text-ink">${label}</a></li>`)}
-    </ul>
-  </footer>
-  <p class="wordmark" aria-hidden="true"><span data-wordmark>skyhand</span></p>
-</body>
-</html>
-`;
+`, `
+  <p class="wordmark" aria-hidden="true"><span data-wordmark>skyhand</span></p>`);
 }

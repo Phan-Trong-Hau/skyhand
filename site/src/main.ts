@@ -2,6 +2,7 @@
  * What works at once: the orb, the copy buttons, and fetching the rest when the page has been
  * painted. The page reads the same without any of this.
  */
+import { copyButtons } from "./copy-buttons";
 import { type OrbMode, OrbPainter } from "../../web/src/lib/orb";
 import { glow } from "./glow";
 
@@ -80,24 +81,7 @@ states?.addEventListener("change", ({ target }) => {
 
 glow(document.querySelector<HTMLElement>(".wordmark")!, reduced);
 
-const announcement = document.querySelector("#copied")!;
-for (const button of document.querySelectorAll<HTMLButtonElement>(".code button")) {
-  const visible = button.querySelector("span")!; // the rest is the step, for screen readers
-  const label = visible.textContent;
-  button.hidden = !navigator.clipboard;
-  button.addEventListener("click", async () => {
-    try {
-      await navigator.clipboard.writeText(button.parentElement?.querySelector("code")?.textContent ?? "");
-    } catch {
-      return; // refused: the text can still be selected
-    }
-    visible.textContent = announcement.textContent = button.dataset.copied ?? label;
-    setTimeout(() => {
-      visible.textContent = label;
-      announcement.textContent = "";
-    }, 2000);
-  });
-}
+copyButtons();
 
 /** After the first paint, and when the browser has a moment. */
 const later = (act: () => void) => {
