@@ -863,6 +863,7 @@ test("the choice goes with Esc, which stops, with a request and with the session
   view.update({ armed: true, confirm: request });
   expect(levels()).toBeNull();
   expect(levelButton().disabled).toBe(true);
+  expect(session.resume).toHaveBeenCalledOnce(); // or control would stay off
   view.update({});
   expect(levels()).toBeNull();
 

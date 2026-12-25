@@ -42,7 +42,6 @@ export function Window({ session }: { session: Session }) {
   const [browsing, setBrowsing] = useState(false);
   // The choice of a level: in which phase it was opened, and whether that paused control.
   const [choosing, setChoosing] = useState<{ phase: Phase; paused: boolean } | null>(null);
-  if (choosing && (state.phase !== choosing.phase || state.confirm)) setChoosing(null);
   const openLevels = () => {
     // The server lets the level rise only while control is off, and some time after an
     // action. It also keeps the model from choosing: paused, it can press nothing.
@@ -54,6 +53,10 @@ export function Window({ session }: { session: Session }) {
     if (choosing?.paused) resume();
     setChoosing(null);
   };
+  const overtaken = choosing && (state.phase !== choosing.phase || state.confirm !== null);
+  useEffect(() => {
+    if (overtaken) closeLevels();
+  }, [overtaken]);
   // A new session is to be watched, not covered by the old ones.
   useEffect(() => {
     if (state.phase === "starting") setBrowsing(false);
@@ -144,7 +147,7 @@ export function Window({ session }: { session: Session }) {
           <ConfirmSheet confirm={state.confirm} mic={state.mic} answer={confirm} />
           {state.level && (
             <LevelSheet
-              open={choosing !== null}
+              open={choosing !== null && !overtaken}
               level={state.level}
               paused={choosing?.paused ?? false}
               close={closeLevels}
