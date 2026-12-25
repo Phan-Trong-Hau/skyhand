@@ -34,6 +34,9 @@ const en = {
   setupRule:
     "To control the mouse and keyboard, install the udev rule. After that every program in your " +
     "login session can simulate a mouse and keyboard:",
+  notWayland: "This is not a Wayland desktop session, and skyhand needs one.",
+  noKey: "There is no API key yet. Open skyhand and paste one in Settings.",
+  running: "skyhand is running",
 };
 
 export type Text = typeof en;
@@ -69,6 +72,9 @@ const vi: Text = {
   setupRule:
     "Để điều khiển chuột và bàn phím, hãy cài luật udev. Sau đó mọi chương trình trong phiên " +
     "đăng nhập của bạn đều giả lập được chuột và bàn phím:",
+  notWayland: "Đây không phải phiên Wayland, mà skyhand cần Wayland.",
+  noKey: "Chưa có khoá API. Hãy mở skyhand rồi dán khoá vào Cài đặt.",
+  running: "skyhand đang chạy",
 };
 
 export const TEXT: Record<Language, Text> = { en, vi };

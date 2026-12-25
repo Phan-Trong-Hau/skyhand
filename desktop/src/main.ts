@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { app, BrowserWindow, desktopCapturer, dialog, Menu, nativeTheme, session, type Tray } from "electron";
+import { doctor } from "./doctor";
 import { missingSetup } from "./requirements";
 import { hardenContents, hardenSession } from "./security";
 import { configDir, knownKeys, onLanguageChange, readLanguage, sidecarEnv } from "./settings";
@@ -271,6 +272,12 @@ if (process.argv.includes("--stop")) {
   // For a keyboard shortcut. Before the instance lock: it needs only the server.
   void postStop(PORT).then((ok) => {
     if (!ok) console.error(text().nothingToStop);
+    app.exit(ok ? 0 : 1);
+  });
+} else if (process.argv.includes("--doctor")) {
+  const sandboxed = !(app.isPackaged && app.commandLine.hasSwitch("no-sandbox"));
+  void doctor({ env: process.env, config: CONFIG, language: readLanguage(CONFIG), sandboxed }).then(({ lines, ok }) => {
+    console.log([`skyhand ${app.getVersion()}`, ...lines].join("\n"));
     app.exit(ok ? 0 : 1);
   });
 } else if (app.isPackaged && debugging.some((name) => app.commandLine.hasSwitch(name))) {

@@ -59,13 +59,16 @@ function call(method: string, port: number, path: string, headers = {}): Promise
 /** Take control away from the model. False if no server confirmed it. */
 export const postStop = (port = PORT): Promise<boolean> => call("POST", port, "/api/stop");
 
+/** Whether a skyhand answers there. */
+export const isServing = (port = PORT): Promise<boolean> => call("GET", port, "/healthz");
+
 /** Have the server bring the window up: only the compositor can, once it has been minimised. */
 export function postShow(url: string): Promise<boolean> {
   const { hash, port } = new URL(url);
   return call("POST", Number(port), "/api/show", { "x-skyhand-token": hash.slice(1) });
 }
 
-function portBusy(port: number): Promise<boolean> {
+export function portBusy(port: number): Promise<boolean> {
   return new Promise((resolve) => {
     const probe = createServer();
     probe.once("error", (error: NodeJS.ErrnoException) => resolve(error.code === "EADDRINUSE"));

@@ -48,6 +48,7 @@ const languageFile = () => join(process.env.XDG_CONFIG_HOME!, "skyhand", "langua
 let dialog: any;
 let sidecar: { startSidecar: any; postShow: any; postStop: any; PORT: number };
 let stop: any;
+let doctor: any;
 let missing: string[]; // one for each look
 let nativeTheme: any;
 let trayImages: string[];
@@ -69,6 +70,7 @@ async function boot({ key = true, language = "", packaged = false, lock = true, 
     enableSandbox: vi.fn(),
     setPath: vi.fn(),
     getAppPath: () => "/app",
+    getVersion: () => "1.2.3",
     requestSingleInstanceLock: vi.fn(() => lock),
     whenReady: () => Promise.resolve(),
     commandLine: { hasSwitch: (name: string) => switches.includes(name) },
@@ -104,6 +106,7 @@ async function boot({ key = true, language = "", packaged = false, lock = true, 
     },
   }));
   vi.doMock("../src/sidecar", () => sidecar);
+  vi.doMock("../src/doctor", () => ({ doctor }));
   vi.doMock("../src/requirements", () => ({ missingSetup: () => missing.shift() ?? null }));
   await import("../src/main");
   await tick();
@@ -113,6 +116,7 @@ const item = (label: RegExp) => menu.find((entry) => label.test(entry.label ?? "
 
 beforeEach(() => {
   missing = [];
+  doctor = vi.fn(async () => ({ lines: ["ok    port"], ok: true }));
   stop = vi.fn(async () => {});
   sidecar = { startSidecar: vi.fn(async () => ({ url: URL_, stop })), postShow: vi.fn(async () => true), postStop: vi.fn(async () => true), PORT: 8765 };
 });
@@ -201,6 +205,17 @@ test("--stop fails loudly", async () => {
   await boot({ args: ["--stop"] });
   expect(app.exit).toHaveBeenCalledWith(1);
   expect(console.error).toHaveBeenCalled();
+});
+
+test.each([[true, 0], [false, 1]])("--doctor prints its checks and starts nothing (all well: %s)", async (ok, code) => {
+  const print = vi.spyOn(console, "log").mockImplementation(() => {});
+  doctor.mockResolvedValue({ lines: ["ok    wayland", "ok    port"], ok });
+  await boot({ args: ["--doctor"], packaged: true, switches: ["no-sandbox"] });
+  expect(print).toHaveBeenCalledExactlyOnceWith("skyhand 1.2.3\nok    wayland\nok    port");
+  expect(doctor).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ language: "en", sandboxed: false }));
+  expect(app.exit).toHaveBeenCalledExactlyOnceWith(code);
+  expect(app.requestSingleInstanceLock).not.toHaveBeenCalled();
+  expect(sidecar.startSidecar).not.toHaveBeenCalled();
 });
 
 test("a second instance ends, and the first shows its window", async () => {
