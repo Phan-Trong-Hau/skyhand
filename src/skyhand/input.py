@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import string
 import time
 from collections.abc import Awaitable, Callable
@@ -15,6 +16,9 @@ _DRAG_STEPS = 20
 _PAUSE = 0.05
 _STEP_PAUSE = 0.01
 _ABS_MAX = 65535
+# Seconds on the way to a target, so that the user can follow the pointer: a little more
+# for a longer way, up to the most, which is for the screen's whole width.
+_GLIDE, _GLIDE_MOST = 0.25, 0.35
 _WL_COPY = ("wl-copy", "--type", "text/plain;charset=utf-8")
 _BUTTONS = {"left": ecodes.BTN_LEFT, "right": ecodes.BTN_RIGHT, "middle": ecodes.BTN_MIDDLE}
 
@@ -112,20 +116,23 @@ class Desktop:
         self.clipboard = clipboard
         self.sleep = sleep
         self._held: list[tuple[object, int]] = []
-        self._position: tuple[int, int] | None = None
+        self._position: tuple[int, int] | None = None  # the pointer's axes
+        # Where the next glide starts: not always where the pointer is, as Wayland does not
+        # tell and the user has a mouse too. None: go straight to the target.
+        self._start: tuple[int, int] | None = None
         # Overlapping calls could otherwise build a blocked key combination.
         self._lock = asyncio.Lock()
 
     async def move(self, x: int, y: int, abort=_never) -> None:
         async with self._action(abort):
-            await self._move(x, y, abort)
+            await self._glide(x, y, abort)
 
     async def click(
         self, x: int, y: int, button: str = "left", count: int = 1, abort=_never
     ) -> None:
         code = _BUTTONS[button]
         async with self._action(abort):
-            await self._move(x, y, abort)
+            await self._glide(x, y, abort)
             for _ in range(count):
                 self._down(self.pointer, code)
                 await self._pause(abort)
@@ -134,7 +141,7 @@ class Desktop:
 
     async def drag(self, x1: int, y1: int, x2: int, y2: int, abort=_never) -> None:
         async with self._action(abort):
-            await self._move(x1, y1, abort)
+            await self._glide(x1, y1, abort)
             self._down(self.pointer, ecodes.BTN_LEFT)
             await self._pause(abort)
             for step in range(1, _DRAG_STEPS + 1):
@@ -146,7 +153,7 @@ class Desktop:
     async def scroll(self, x: int, y: int, dy: int, abort=_never) -> None:
         """Scroll at a point; dy > 0 scrolls down."""
         async with self._action(abort):
-            await self._move(x, y, abort)
+            await self._glide(x, y, abort)
             for _ in range(abs(dy)):
                 # REL_WHEEL is positive when scrolling up.
                 self.wheel.write(ecodes.EV_REL, ecodes.REL_WHEEL, -1 if dy > 0 else 1)
@@ -195,8 +202,24 @@ class Desktop:
         if abort():
             raise Aborted
 
+    async def _glide(self, x: int, y: int, abort) -> None:
+        """Travel to the point, starting and ending slowly."""
+        end = to_abs(x), to_abs(y)
+        start = self._start or end
+        way = min(1, math.dist(start, end) / _ABS_MAX)
+        seconds = _GLIDE + (_GLIDE_MOST - _GLIDE) * way if way else 0
+        steps = round(seconds / _STEP_PAUSE)
+        for step in range(1, steps):
+            t = step / steps
+            eased = t * t * (3 - 2 * t)
+            point = tuple(round(a + (b - a) * eased) for a, b in zip(start, end, strict=True))
+            await self._place(point, abort, _STEP_PAUSE)
+        await self._place(end, abort)
+
     async def _move(self, x: int, y: int, abort, seconds: float = _PAUSE) -> None:
-        target = to_abs(x), to_abs(y)
+        await self._place((to_abs(x), to_abs(y)), abort, seconds)
+
+    async def _place(self, target: tuple[int, int], abort, seconds: float = _PAUSE) -> None:
         if target == self._position:
             # The kernel drops unchanged ABS values, which would leave the
             # cursor wherever the real mouse put it; nudge it off first.
@@ -206,7 +229,7 @@ class Desktop:
         self.pointer.write(ecodes.EV_ABS, ecodes.ABS_X, target[0])
         self.pointer.write(ecodes.EV_ABS, ecodes.ABS_Y, target[1])
         self.pointer.syn()
-        self._position = target
+        self._position = self._start = target
         await self._pause(abort, seconds)
 
     async def _chord(self, codes: list[int], abort) -> None:
@@ -294,4 +317,5 @@ def open_desktop() -> Desktop:
     pointer, keyboard, wheel = devices
     desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel)
     desktop._position = (0, 0)  # a new device's axes start at zero
+    desktop._start = (to_abs(500), to_abs(500))  # nowhere is far from there
     return desktop

@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import logging
 
 import evdev
@@ -125,6 +126,85 @@ async def test_repeated_position_still_moves(rig, x):
     values = [v for _, code, v in rig.ptr.events if code == ecodes.ABS_X]
     assert len(values) == 2 and values[0] != to_abs(x) and values[1] == to_abs(x)
     assert 0 <= values[0] <= 65535
+
+
+def path(events):
+    """Where the pointer has been, with a point for each axis event."""
+    x = y = None
+    points = []
+    for etype, code, value in events:
+        if etype == ecodes.EV_ABS:
+            x, y = (value, y) if code == ecodes.ABS_X else (x, value)
+            points.append((x, y))
+    return points
+
+
+GLIDES = {
+    "move": lambda d, abort: d.move(900, 700, abort=abort),
+    "click": lambda d, abort: d.click(900, 700, abort=abort),
+    "scroll": lambda d, abort: d.scroll(900, 700, 1, abort=abort),
+    "drag": lambda d, abort: d.drag(900, 700, 910, 710, abort=abort),
+}
+
+
+async def placed(rig, x=100, y=200):
+    await rig.desktop.move(x, y)
+    rig.log.clear()
+    rig.ptr.events.clear()
+    rig.sleeps.clear()
+
+
+@pytest.mark.parametrize("action", GLIDES)
+async def test_the_pointer_travels_to_its_target(rig, action):
+    await placed(rig)
+    await GLIDES[action](rig.desktop, lambda: False)
+    before = []
+    for event in rig.log:
+        if event[0] != ecodes.EV_ABS:
+            break
+        before.append(event)
+    points = path(before)[1::2]
+    assert len(points) > 20
+    assert points[-1] == (to_abs(900), to_abs(700))
+    for axis in (0, 1):
+        assert [p[axis] for p in points] == sorted(p[axis] for p in points)
+    steps = [b[0] - a[0] for a, b in itertools.pairwise(points)]
+    assert max(steps) < 65535 * 0.8 / 10  # no jump
+    middle = steps[len(steps) // 2]
+    assert steps[0] < middle / 2 and steps[-1] < middle / 2  # it speeds up and slows down
+
+
+async def test_a_longer_way_takes_a_little_longer(rig):
+    seconds = []
+    for x in (110, 500, 1000):
+        await placed(rig, 100, 100)
+        await rig.desktop.move(x, 100 if x < 1000 else 1000)
+        seconds.append(sum(rig.sleeps[:-1]))
+    assert seconds == sorted(seconds)
+    assert 0.24 <= seconds[0] < seconds[-1] <= 0.35
+
+
+@pytest.mark.parametrize("action", GLIDES)
+async def test_stop_ends_the_glide_where_it_is(rig, action):
+    await placed(rig)
+    with pytest.raises(Aborted):
+        await GLIDES[action](rig.desktop, lambda: len(rig.sleeps) >= 10)
+    assert len(rig.sleeps) == 10
+    assert {etype for etype, _, _ in rig.log} == {ecodes.EV_ABS}
+    stopped = path(rig.ptr.events)[-1]
+    assert stopped[0] < to_abs(900)
+    rig.ptr.events.clear()
+    await rig.desktop.move(900, 700)  # goes on from there
+    assert 0 <= path(rig.ptr.events)[1][0] - stopped[0] < 2000
+
+
+async def test_stop_just_before_the_click(rig):
+    await placed(rig)
+    target = to_abs(900), to_abs(700)
+    with pytest.raises(Aborted):
+        await rig.desktop.click(900, 700, abort=lambda: rig.desktop._position == target)
+    assert path(rig.ptr.events)[-1] == target
+    assert {etype for etype, _, _ in rig.log} == {ecodes.EV_ABS}
 
 
 async def test_click_order(rig):
@@ -474,4 +554,26 @@ async def test_fresh_device_can_move_to_the_origin(monkeypatch):
     desktop = open_desktop()
     desktop.sleep = no_sleep
     await desktop.move(0, 0)
-    assert [v for _, code, v in desktop.pointer.events if code == ecodes.ABS_X] == [1, 0]
+    # The kernel takes its axes to be at zero, and drops what does not change them.
+    xs = [v for _, code, v in desktop.pointer.events if code == ecodes.ABS_X]
+    assert xs[-1] == 0 and xs[-2] != 0
+
+
+async def test_the_first_glide_starts_from_the_middle(monkeypatch):
+    """Not from the corner, where a new device's axes are but the pointer hardly is."""
+
+    class FakeUInput(FakeDevice):
+        def __init__(self, capabilities, name):
+            super().__init__()
+
+    async def no_sleep(_):
+        pass
+
+    monkeypatch.setattr(skyinput, "_VirtualDevice", FakeUInput)
+    monkeypatch.setattr(skyinput.time, "sleep", lambda _: None)
+    desktop = open_desktop()
+    desktop.sleep = no_sleep
+    await desktop.move(1000, 500)
+    points = path(desktop.pointer.events)
+    assert abs(points[0][0] - 32768) < 1000
+    assert points[-1] == (65535, 32768)
