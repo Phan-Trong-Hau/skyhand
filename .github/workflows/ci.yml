@@ -88,8 +88,12 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache-dependency-path: |
+            site/package-lock.json
+            web/package-lock.json
       - run: npm ci
+      - run: npm ci # the demo is made of the app's components
+        working-directory: web
       - run: npm test
       - run: npm run build # type check, build and budget
       - run: npm audit --audit-level=high

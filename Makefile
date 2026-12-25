@@ -11,7 +11,7 @@ dev: web
 web:
 	cd web && npm run build
 
-build: web desktop/node_modules site/node_modules
+build: web web/node_modules desktop/node_modules site/node_modules
 	cd desktop && npm run build
 	cd site && npm run build
 
@@ -19,13 +19,14 @@ build: web desktop/node_modules site/node_modules
 	cd $* && npm ci
 	touch $@
 
-test: desktop/node_modules site/node_modules
+# The site's demo is made of web/'s components.
+test: web/node_modules desktop/node_modules site/node_modules
 	uv run pytest -q
 	cd web && npm test
 	cd desktop && npm test
 	cd site && npm test
 
-lint: desktop/node_modules site/node_modules
+lint: web/node_modules desktop/node_modules site/node_modules
 	uv run ruff check
 	uv run ruff format --check
 	cd web && npx --no-install tsc --noEmit
