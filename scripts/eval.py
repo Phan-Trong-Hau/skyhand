@@ -1,4 +1,4 @@
-"""Measure how often Skyhand completes 30 simple tasks, on a test page of its own.
+"""Measure how often Skyhand completes the tasks of eval/tasks.json, on a test page of its own.
 
 This moves the REAL mouse and keyboard, so it only runs with
 --yes-control-my-mouse, and it stops for good at the first doubt.
@@ -17,28 +17,35 @@ input that reaches it, so the test page is asked instead:
 The limit: between the confirmation and the click or key itself some 0.1 s pass.
 A window that opens on top in that moment gets the input, and it is noticed only
 afterwards. Moving the pointer is itself not confirmed beforehand.
+
+Each run is kept in a folder of its own in eval/runs, also one that was stopped: the
+result.json that eval_report.py reads, and trace.db, a history as the app's, where the
+session of a result is its attempt.
 """
 
 import argparse
 import asyncio
+import hashlib
 import json
 import math
 import os
 import secrets
 import signal
 import socket
-import statistics
 import string
+import subprocess
 import sys
 import time
 import unicodedata
 from collections import Counter
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext, suppress
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 import uvicorn
+from eval_report import show
 from evdev import ecodes
 from evdev.uinput import UInputError
 from fastapi import FastAPI, Request, WebSocket
@@ -46,15 +53,19 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
 from skyhand.__main__ import configure_logging, server_options
-from skyhand.config import ConfigError, Settings, load_settings
+from skyhand.config import ConfigError, Settings, load_settings, replace_file
+from skyhand.history import History, Recorder
 from skyhand.input import Aborted, Desktop, key_code, open_desktop
 from skyhand.live import LiveBridge, gemini_connect
 from skyhand.safety import Guard
 from skyhand.server import OVERVIEW_TAG, _Gate, _only
+from skyhand.trace import Tracer
 
 _ROOT = Path(__file__).resolve().parent.parent
 _FILES = _ROOT / "eval"
+_RUNS = _FILES / "runs"
 _FLAG = "--yes-control-my-mouse"
+_LANGUAGE, _LEVEL = "vi", "needed"  # as the tasks are; the level: see Evaluation
 
 TASK_SECONDS = 40
 TASK_ACTIONS = 12
@@ -106,6 +117,27 @@ _SAFE_CHORDS = (
 def load_tasks(path: Path = _FILES / "tasks.json") -> tuple[dict, list[dict]]:
     data = json.loads(path.read_text(encoding="utf-8"))
     return data["scenes"], data["tasks"]
+
+
+def tasks_hash() -> str:
+    """Of all that makes a task what it is: another page may be easier."""
+    digest = hashlib.sha256()
+    for name in ("tasks.json", "page.html", "page.js"):
+        digest.update(hashlib.sha256((_FILES / name).read_bytes()).digest())
+    return f"sha256:{digest.hexdigest()}"
+
+
+def commit() -> tuple[str, bool]:
+    """The commit that is checked out, and whether anything has changed since."""
+
+    def git(*args: str) -> str:
+        command = ["git", "-C", str(_ROOT), *args]
+        return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
+
+    try:
+        return git("rev-parse", "--short", "HEAD"), bool(git("status", "--porcelain"))
+    except (OSError, subprocess.CalledProcessError):
+        return "unknown", True
 
 
 def _nfc(value: object) -> object:
@@ -387,6 +419,61 @@ class Result:
     passed: bool
     seconds: float | None = None  # from the command to the outcome
     why: str = ""
+    session: int | None = None  # its trace in trace.db
+    actions: int = 0
+
+
+class RunFolder:
+    """What is kept of one run. A failure to write is said, and changes nothing else."""
+
+    def __init__(self, settings: Settings, total: int):
+        """Raises OSError if there can be no folder."""
+        now = time.time()
+        name, dirty = commit()
+        self.model = settings.model
+        self._about = {
+            "schema": 1,
+            "commit": name,
+            "dirty": dirty,
+            "model": settings.model,
+            "language": _LANGUAGE,
+            "level": _LEVEL,
+            "tasks_hash": tasks_hash(),
+            "started_at": now,
+            "total": total,
+        }
+        self.path = _RUNS / f"{time.strftime('%Y%m%d-%H%M%S', time.localtime(now))}-{name}"
+        _RUNS.mkdir(parents=True, exist_ok=True)
+        self.path.mkdir(mode=0o700)
+        self._secrets = (settings.api_key,)
+        self._history = History(self.path / "trace.db")
+        # As in the server: one thread, so that a slow disk delays no input and no stop.
+        self._writer = ThreadPoolExecutor(max_workers=1, thread_name_prefix="history")
+        self._traces = True
+
+    def recorder(self) -> Recorder:
+        """For the next attempt, whose session is numbered as the attempts are, from 1."""
+        return Recorder(self._history, self._writer, self._secrets, self._warn)
+
+    def _warn(self) -> None:  # called on the writing thread
+        if self._traces:
+            self._traces = False
+            print(f"The traces cannot be written to {self.path}.", file=sys.stderr)
+
+    def save(self, results: list[Result], stopped: str | None) -> dict:
+        """Write what is left to write. Only once nothing can act any more: it may block."""
+        self._writer.shutdown()
+        self._history.close()
+        kept = [asdict(result) for result in results]
+        if not self._traces:
+            kept = [{**result, "session": None} for result in kept]
+        run = {**self._about, "stopped": stopped, "results": kept}
+        file = self.path / "result.json"
+        try:
+            replace_file(file, json.dumps(run, ensure_ascii=False, indent=1).encode())
+        except OSError as exc:
+            print(f"Not written: {file} ({type(exc).__name__})", file=sys.stderr)
+        return run
 
 
 def _same_call(declared: dict, name: str, args: dict) -> bool:
@@ -400,7 +487,9 @@ def _same_call(declared: dict, name: str, args: dict) -> bool:
 class _Attempt:
     """One task on one new connection, so nothing carries over between tasks."""
 
-    def __init__(self, connect, desktop: PageDesktop, guard: Guard, task: dict):
+    def __init__(
+        self, connect, desktop: PageDesktop, guard: Guard, task: dict, folder: RunFolder | None
+    ):
         self._approve = list(task.get("approve", []))
         self.connected = asyncio.Event()
         self.lost: str | None = None  # why the session is over
@@ -413,8 +502,12 @@ class _Attempt:
             desktop,
             guard,
             self._emit,
-            language="vi",  # as the tasks are
+            language=_LANGUAGE,
+            model=folder.model if folder else "",
         )
+        self.recorder = folder.recorder() if folder else None
+        if self.recorder:
+            self.bridge.tracer = Tracer(self.recorder.trace)
 
     async def _emit(self, event: dict | bytes) -> None:
         kind = "audio" if isinstance(event, bytes) else event["type"]
@@ -438,16 +531,28 @@ class _Attempt:
             if found:  # each is good for one approval
                 self._approve.remove(found)
             self.bridge.confirm(event["id"], found is not None)
+        if self.recorder:
+            self.recorder.record(event)
 
 
 class Evaluation:
-    def __init__(self, connect, desktop: PageDesktop, page: Page, stop: Stop, tasks, scenes):
+    def __init__(
+        self,
+        connect,
+        desktop: PageDesktop,
+        page: Page,
+        stop: Stop,
+        tasks,
+        scenes,
+        folder: RunFolder | None = None,
+    ):
+        self._folder = folder
         self._connect, self._desktop, self._page, self._stop = connect, desktop, page, stop
         self._tasks, self._scenes = tasks, scenes
         self._deadline = math.inf
         # Nobody is there to approve each click; the desktop above confirms with the
         # page where every one goes.
-        stop.guard.level = "needed"
+        stop.guard.level = _LEVEL
         self.results: list[Result] = []
 
     async def run(self) -> None:
@@ -472,7 +577,7 @@ class Evaluation:
     async def _attempt(self, number: int, task: dict) -> Result | None:
         self._page.show(number, self._scenes[task["scene"]])
         self._desktop.allow(task.get("approve", []))
-        attempt = _Attempt(self._connect, self._desktop, self._stop.guard, task)
+        attempt = _Attempt(self._connect, self._desktop, self._stop.guard, task, self._folder)
         bridge = attempt.bridge
         frames: set[asyncio.Task] = set()
 
@@ -493,6 +598,7 @@ class Evaluation:
         await self._wait(SCENE_SECONDS, attempt, _never)
         if self._stop.reason is not None:
             return None
+        result = None
         running = asyncio.create_task(bridge.run())
         self._page.on_frame = on_frame
         try:
@@ -502,12 +608,17 @@ class Evaluation:
             await self._wait(LOOK_SECONDS, attempt, _never)
             if self._stop.reason is not None:
                 return None
-            return await self._watch(task, attempt)
+            result = await self._watch(task, attempt)
+            return result
         finally:
             self._stop.guard.stop()  # first: nothing may act while this waits
             self._page.on_frame = None
             await bridge.close()
             await asyncio.gather(running, return_exceptions=True)
+            if attempt.recorder:  # after the bridge, whose last events belong to the attempt
+                attempt.recorder.close()
+            if result:  # now, as an outcome shows before its action is reported
+                result.session, result.actions = number, attempt.actions
 
     async def _wait(self, seconds: float, attempt: _Attempt, done) -> None:
         end = time.monotonic() + seconds
@@ -571,20 +682,6 @@ def _line(result: Result) -> str:
     if result.passed:
         return f"PASS  {result.id}  {result.seconds:.1f} s"
     return f"FAIL  {result.id}  ({result.why})"
-
-
-def report(results: list[Result], total: int, reason: str | None) -> str:
-    lines = [_line(result) for result in results]
-    if reason is not None:
-        lines.append(f"STOPPED EARLY: {reason}. Only {len(results)} of {total} tasks done.")
-    if results:
-        times = [result.seconds for result in results if result.passed]
-        rate = len(times) / len(results)
-        lines.append(f"Success rate: {len(times)}/{len(results)} ({rate:.0%})")
-        if times:
-            median = statistics.median(times)
-            lines.append(f"Median time of the tasks passed: {median:.1f} s")
-    return "\n".join(lines)
 
 
 def create_app(settings: Settings, page: Page, stop: Stop, token: str) -> FastAPI:
@@ -675,13 +772,22 @@ def bind(settings: Settings) -> socket.socket:
 class _Session:
     """The server, the page and the run; what is done stays readable after Ctrl+C."""
 
-    def __init__(self, settings: Settings, desktop: Desktop, tasks: list[dict], scenes: dict):
+    def __init__(
+        self,
+        settings: Settings,
+        desktop: Desktop,
+        tasks: list[dict],
+        scenes: dict,
+        folder: RunFolder | None = None,
+    ):
         self.stop = Stop(Guard(TASK_ACTIONS))
         self._settings = settings
         self._page = Page(self.stop)
         self._desktop = PageDesktop(desktop, self._page, self.stop)
         connect = gemini_connect(settings)
-        self.evaluation = Evaluation(connect, self._desktop, self._page, self.stop, tasks, scenes)
+        self.evaluation = Evaluation(
+            connect, self._desktop, self._page, self.stop, tasks, scenes, folder
+        )
 
     async def run(self, listener: socket.socket) -> None:
         settings, token = self._settings, secrets.token_urlsafe(24)
@@ -763,11 +869,18 @@ def main(argv: list[str] | None = None) -> None:
             f"Port {settings.port} is in use. Stop Skyhand first (systemctl --user stop skyhand)."
         )
     try:
+        folder = RunFolder(settings, len(tasks))
+    except OSError as exc:
+        listener.close()
+        sys.exit(f"Cannot write to {_RUNS} ({type(exc).__name__}), so the run would be lost.")
+    try:
         desktop = open_desktop()
     except (PermissionError, UInputError):
         listener.close()
+        with suppress(OSError):
+            folder.path.rmdir()  # nothing is in it yet
         sys.exit('Cannot open /dev/uinput. See "Access to uinput" in the README.')
-    session = _Session(settings, desktop, tasks, scenes)
+    session = _Session(settings, desktop, tasks, scenes, folder)
     try:
         asyncio.run(session.run(listener))
     except (KeyboardInterrupt, asyncio.CancelledError):  # by a signal
@@ -775,7 +888,8 @@ def main(argv: list[str] | None = None) -> None:
     finally:
         desktop.close()
         listener.close()
-    print("\n" + report(session.evaluation.results, len(tasks), session.stop.reason))
+    run = folder.save(session.evaluation.results, session.stop.reason)
+    print(f"\n{show([run])}\n\nKept in {folder.path}")
     sys.exit(session.stop.reason is not None)
 
 
