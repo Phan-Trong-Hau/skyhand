@@ -1,5 +1,5 @@
 /**
- * The objects on the three cards: an eye among screens, a mouse with its pointer, and a keyboard.
+ * The objects on the three cards: a monitor with a viewfinder over it, a mouse with its pointer, and a keyboard.
  * One WebGL canvas, never shown, draws them all; each card gets a copy of its picture.
  */
 import { drawn, held, KEYS, laid, MIDDLE, ROW, SCALE, settle, spring } from "../keys";
@@ -69,46 +69,62 @@ void main() {
   gl_FragColor = vec4(c * cover, cover);
 }`;
 
+/**
+ * A monitor whose desktop has two windows. A viewfinder wanders over it, or goes where the pointer is, and a light reads
+ * what it frames. The screen `shines`: nothing throws a shadow on it. (Comments in the shader itself would be shipped.)
+ */
 const SEE = `
-vec3 pane(int i) {
-  float a = float(i) * 2.0944 + .55 + uTurn * .8;
-  return vec3(cos(a) * 1.22, sin(a) * .95, -.85 + .3 * sin(a + 1.) + .05 * sin(uTime + a));
+const vec2 GLASS = vec2(1.2, .74);
+bool shines = false;
+float plate(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
+float solid(float flat2, float z, float r) { vec2 h = vec2(flat2, z) + r; return min(max(h.x, h.y), 0.) + length(max(h, 0.)) - r; }
+vec3 inScreen(vec3 p) {
+  return rotX(-.16 + uPointer.y * .16) * rotY(.34 - uPointer.x * .3 + .05 * sin(uTime * .7) + uTurn * .6) * (p * 1.04 - vec3(0., .2 + .03 * sin(uTime * .9), 0.));
 }
-vec3 inPane(vec3 p, int i) { return rotY(.3 - uPointer.x * .25) * rotX(-.12 + uPointer.y * .2) * (p - pane(i)); }
-mat3 gaze() {
-  return rotX(clamp(-uPointer.y * .5 - .12 * cos(uTime * .6), -.6, .6)) * rotY(clamp(-uPointer.x * .7 + .22 * sin(uTime * .8), -.8, .8) - uTurn * .5);
-}
+vec2 aim() { return clamp(vec2(.4 * sin(uTime * .8), .17 * sin(uTime * 1.3 + .6)) + uPointer * vec2(.8, .5), vec2(-.6, -.3), vec2(.6, .3)); }
 vec2 map(vec3 p) {
-  vec3 e = gaze() * p;
-  vec2 d = vec2(length(e * vec3(1., 1., 1.12)) - .7, 1.);
-  vec2 rim = vec2(length(e.xy) - .74, e.z - .12);
-  d = nearer(d, vec2(length(max(abs(rim) - vec2(.05, .16), 0.)) - .07, 1.7)); // the mount
-  for (int i = 0; i < 3; i++) d = nearer(d, vec2(box(inPane(p, i), vec3(.56, .36, .035), .035), 2. + float(i)));
-  return d;
+  if (shines) return vec2(1.);
+  vec3 q = inScreen(p);
+  float body = solid(plate(q.xy, GLASS + .1, .17), abs(q.z) - .08, .04);
+  vec2 d = vec2(body, 1.);
+  d = nearer(d, vec2(box(q - vec3(0., -1.02, -.1), vec3(.15, .28, .05), .04), 1.));
+  d = nearer(d, vec2(solid(plate(q.xz - vec2(0., .02), vec2(.52, .34), .16), abs(q.y + 1.3) - .045, .03), 1.));
+  vec3 f = vec3(abs(q.xy - aim()) - vec2(.5, .36), q.z - .26);
+  float corner = min(length(f - vec3(clamp(f.x, -.2, 0.), 0., 0.)), length(f - vec3(0., clamp(f.y, -.2, 0.), 0.))) - .045;
+  return nearer(d, vec2(corner, 2.));
+}
+float ink(float d) { return smoothstep(.012, 0., d); }
+vec3 window(vec3 c, vec2 w, vec2 b) {
+  float edge = plate(w, b, .06);
+  c *= mix(.82, 1., smoothstep(0., .07, edge));
+  return mix(c, mix(uPaper, uPale, step(b.y - .12, w.y)), ink(edge));
+}
+vec3 desktop(vec2 s) {
+  vec3 c = mix(uSea, uPale, .5 + .25 * s.y);
+  c = mix(c, uPaper, ink(plate(s - vec2(0., -.63), vec2(.34, .055), .05)));
+  vec2 w = s - vec2(-.36, .08);
+  c = window(c, w, vec2(.66, .47));
+  c = mix(c, mix(uDark, uPale, .62), ink(plate(vec2(w.x + .2, abs(w.y - .09) - .07), vec2(.36 - .5 * w.y, .024), .02)));
+  c = mix(c, uSea, ink(plate(w - vec2(-.36, -.29), vec2(.2, .075), .07)));
+  c = mix(c, uSea, ink(length(w - vec2(-.56, .41)) - .024));
+  w = s - vec2(.66, -.08);
+  c = window(c, w, vec2(.4, .36));
+  vec3 view = mix(uSea, mix(uSea, uPaper, .72), smoothstep(0., .012, w.y + .08 - .07 * sin(w.x * 9.)));
+  return mix(c, view, ink(plate(w - vec2(0., -.05), vec2(.32, .23), .04)));
 }
 vec4 paint(vec3 p, float m, vec3 n) {
-  if (m > 1.6 && m < 1.8) return vec4(uPaper, .9);
-  if (m < 1.5) {
-    vec3 e = normalize(gaze() * p);
-    float a = acos(clamp(e.z, -1., 1.)), w = atan(e.y, e.x);
-    float wide = .22 + .03 * sin(uTime * 1.1);
-    vec3 iris = mix(uSea, uPale, smoothstep(.62, .3, a) * (.6 + .25 * sin(w * 24.) * sin(w * 11. + 1.)));
-    vec3 c = mix(iris, uDeep, smoothstep(.6, .66, a));
-    c += uSea * .5 * smoothstep(.02, 0., abs(a - .8)); // rings of glass further in
-    return vec4(mix(uDark, c, smoothstep(wide, wide + .025, a)), 1.6);
-  }
-  vec3 q = m < 2.5 ? inPane(p, 0) : m < 3.5 ? inPane(p, 1) : inPane(p, 2);
-  vec3 c = uPaper;
-  if (q.z > 0.) {
-    vec2 s = q.xy;
-    c = mix(c, uPale, step(.24, s.y));
-    float dots = min(min(length(s - vec2(-.48, .3)), length(s - vec2(-.4, .3))), length(s - vec2(-.32, .3)));
-    c = mix(uSea, c, smoothstep(.018, .026, dots));
-    float row = fract((s.y + .3) * 8.), line = floor((s.y + .3) * 8.);
-    float ink = step(.3, row) * step(row, .68) * step(s.y, .2) * step(-.28, s.y) * step(-.48, s.x) * step(s.x, .1 + .3 * sin(line * 2.4 + m));
-    c = mix(c, mix(uSea, uPale, .45), ink * .8);
-  }
-  return vec4(c, .5);
+  if (m > 1.5) return vec4(uSea, 1.);
+  vec3 q = inScreen(p);
+  float bezel = plate(q.xy, GLASS, .09);
+  if (q.z < .03 || bezel > .006) return vec4(uPaper, .8);
+  shines = true;
+  vec2 f = q.xy - aim();
+  float inside = smoothstep(.01, -.01, plate(f, vec2(.5, .36), .03));
+  vec3 c = desktop(q.xy);
+  c = mix(mix(c, uSea, .14) * 1.05, c * 1.3, inside);
+  float sweep = f.y - .5 * cos(uTime * 1.6);
+  c = mix(c, mix(uSea, uPaper, .55), inside * .5 * smoothstep(.12, 0., abs(sweep)));
+  return vec4(mix(c, uPaper, smoothstep(-.006, .006, bezel)), .35);
 }`;
 
 const TOUCH = `
