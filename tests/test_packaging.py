@@ -23,7 +23,9 @@ check = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(check)
 
 
-@pytest.mark.parametrize("path", ["README.md", "scripts/setup.sh", "src/skyhand/__main__.py"])
+@pytest.mark.parametrize(
+    "path", ["README.md", "README.vi.md", "scripts/setup.sh", "src/skyhand/__main__.py"]
+)
 def test_every_copy_of_the_udev_rule_is_the_packaged_one(path):
     assert RULE in (ROOT / path).read_text()
 

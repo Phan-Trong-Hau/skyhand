@@ -1,16 +1,16 @@
 # Working on skyhand
 
 A desktop agent for Linux (Pop!_OS COSMIC, Wayland, one monitor): Gemini Live hears the user, sees the
-screen and drives the **real** mouse and keyboard through uinput. The interface and README are in
-Vietnamese; code, comments and commits are in English.
+screen and drives the **real** mouse and keyboard through uinput. Everything the user sees is in
+English by default and in Vietnamese if they choose it; code, comments and commits are in English.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `history.py`, `config.py` files on disk |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
-| `desktop/` | the Electron shell: a window, a tray icon and the server as a child process |
+| `desktop/` | the Electron shell: a window, a tray icon and the server as a child process; `text.ts` has its words |
 | `site/` | the landing page, in Vietnamese and English |
 | `docs/design/` | `DESIGN.md`, and `tokens.css`, which `web/` and `site/` import |
 | `assets/logo/` | two SVGs and `render.py`, which draws every PNG |
@@ -61,11 +61,16 @@ cd web && npm test                            # also in desktop/ and site/
 - The page hears of an action (`acting`) before its input, and its message box takes nothing until 2 s after it.
 - The screen is captured in one of two ways. In the app the server does it (`GET /api/screen` says whether it can), without any
   dialog: only while a session runs, only when the page asks for a picture (so a hung page blinds the model), and the page says
-  "Đang xem màn hình". Then the page must never call `getDisplayMedia`, not even when the server fails. In a browser, or without
+  "Watching the screen". Then the page must never call `getDisplayMedia`, not even when the server fails. In a browser, or without
   `ext-image-copy-capture-v1`, the page captures.
 - No frames leave the page without a session, also while the app keeps the screen shared.
 - More than one output: no control. The page checks, and so does the server when it captures.
-- Claims in `README.md` and `site/src/copy.ts` must match the code; `site/test/` checks some of them.
+- The language is in `~/.config/skyhand/language`, set with `POST /api/language` and never during a session. Only its own words approve
+  (`language.py`), as a whole utterance with nothing else in it; "stop" and "dừng" stop in both. English words are common in talk, so: no code that
+  sounds like one ("four" is transcribed as "for"), no "?" or "%", and the model may say no form of "allow" or "approve", nor read them in what we tell it.
+- The error strings of an action's result (`control is off`, `user did not approve`, ...) are looked up by the page: do not translate or reword them.
+- A new text for the user needs both languages. `README.md` and `README.vi.md` say the same.
+- Claims in both READMEs and `site/src/copy.ts` must match the code; `site/test/` checks some of them.
 
 ## Style
 
