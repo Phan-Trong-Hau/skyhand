@@ -75,8 +75,8 @@ def save_level(path: Path, level: str) -> None:
         key = _read_key(key_file)
     except (FileNotFoundError, ValueError):
         key = secrets.token_bytes(_KEY_SIZE)
-        _replace(key_file, key)
-    _replace(path, json.dumps({"level": level, "signature": _sign(key, level)}).encode())
+        replace_file(key_file, key)
+    replace_file(path, json.dumps({"level": level, "signature": _sign(key, level)}).encode())
 
 
 def _read_key(path: Path) -> bytes:
@@ -90,7 +90,7 @@ def _sign(key: bytes, level: str) -> str:
     return hmac.new(key, f"skyhand level {level}".encode(), "sha256").hexdigest()
 
 
-def _replace(path: Path, content: bytes) -> None:
+def replace_file(path: Path, content: bytes) -> None:
     """Replace the file as a whole, so that it is never half written."""
     draft = path.with_name(f"{path.name}.{os.getpid()}")
     draft.unlink(missing_ok=True)
@@ -125,7 +125,7 @@ class ApiKey:
         old = self._path.read_bytes().splitlines() if self._path.exists() else []
         name = _API_KEY.encode()
         kept = [line for line in old if line.strip() and line.split(b"=")[0].strip() != name]
-        _replace(self._path, b"\n".join([*kept, name + b"=" + value.encode(), b""]))
+        replace_file(self._path, b"\n".join([*kept, name + b"=" + value.encode(), b""]))
 
 
 def load_settings(

@@ -1650,6 +1650,6 @@ def test_a_key_that_cannot_be_saved_is_not_used(key_rig, key_client, monkeypatch
     def fail(*_):
         raise PermissionError(NEW_KEY)
 
-    monkeypatch.setattr("skyhand.config._replace", fail)
+    monkeypatch.setattr("skyhand.config.replace_file", fail)
     assert put_key(key_client).status_code == 503
     assert key_rig.key.value == ""
