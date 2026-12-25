@@ -77,6 +77,7 @@ MODES = {
     ),
 }
 
+_PRESSING_TOOLS = ("click", "drag", "press_keys")
 _KEY_TOOLS = ("type_text", "press_keys")
 _TOOL_NAMES = {tool["name"] for tool in DECLARATIONS}
 _MAX_AUDIO_CHUNKS = 25
@@ -1358,7 +1359,7 @@ class LiveBridge:
     def _action_starts(self, call: types.FunctionCall) -> None:
         """Called before any input: even if cut short, text may be on the clipboard."""
         self._acting = True
-        self._desktop.windows.acting(True)
+        self._desktop.windows.acting(True, presses=call.name in _PRESSING_TOOLS)
         self._at_start = self._newest
         self._note_selection(call)
         if piece := _typed_by(call.name, call.args):

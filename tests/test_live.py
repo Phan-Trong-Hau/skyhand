@@ -4277,6 +4277,11 @@ async def test_the_windows_know_when_the_model_acts(bench, rig):
     session.say(calls(click("a")))
     assert (await answer(session)).response == SENT
     assert seen and all(seen) and not rig.windows.model_acting
+    rig.hook = lambda: seen.append(rig.windows.model_presses)
+    seen.clear()
+    session.say(calls(move("b")))
+    assert (await answer(session, 2)).response == SENT
+    assert seen and not any(seen)
 
 
 async def test_the_user_who_comes_at_the_last_moment(bench, rig):
