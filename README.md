@@ -6,12 +6,13 @@ skyhand gửi tiếng micro và hình màn hình (tối đa 1 khung/giây, thêm
 chuột và bàn phím được điều khiển qua thiết bị ảo uinput.
 
 > **Dữ liệu rời khỏi máy.** Giọng nói, tin nhắn bạn gõ và toàn bộ hình màn hình được gửi tới Google. Với gói
-> miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi chia sẻ màn hình, hãy
+> miễn phí, Google dùng dữ liệu đó để cải thiện sản phẩm. Trước khi bắt đầu một phiên, hãy
 > đóng trình quản lý mật khẩu, file `.env` và các cuộc trò chuyện riêng tư.
 
 > **Chỉ hỗ trợ một màn hình.** Con trỏ ảo không gắn với màn hình nào, nên khi có nhiều màn hình nó có thể bấm ở màn hình khác với
 > hình bạn duyệt. Vì vậy trang không cho bật điều khiển, và tắt điều khiển nếu bạn cắm thêm màn hình; nghe, nhìn và trả lời vẫn dùng
-> được. Việc kiểm tra này dựa vào Chromium (ứng dụng desktop dùng sẵn); trình duyệt không báo số màn hình thì không được bảo vệ.
+> được, nhưng trong ứng dụng trên COSMIC thì skyhand chỉ xem một màn hình và bạn không chọn được cái nào. Việc kiểm tra này dựa vào Chromium
+> (ứng dụng desktop dùng sẵn) và, trong ứng dụng trên COSMIC, cả máy chủ skyhand; trình duyệt không báo số màn hình thì không được bảo vệ.
 
 > **Chỉ hỗ trợ Wayland.** Trên X11 không có hộp thoại chọn màn hình: ứng dụng có thể chia sẻ màn
 > hình mà không hỏi bạn. Đừng dùng skyhand trong phiên X11; hiện chương trình chưa tự chặn việc này.
@@ -54,7 +55,9 @@ AppImage không cài file `.desktop`; việc này chưa được thử.
 - Lần đầu mở, ứng dụng hỏi [API key](#api-key) và lưu vào `~/.config/skyhand/.env` (chỉ bạn đọc
   được). Đổi key bằng mục **Đổi khoá API…** ở biểu tượng trên khay.
 - Đóng cửa sổ là kết thúc phiên và tắt điều khiển, nhưng ứng dụng còn ở khay. Chọn **Thoát** để tắt hẳn.
-- Mỗi lần mở ứng dụng, bạn chỉ phải chọn màn hình một lần. Màn hình **vẫn được chia sẻ giữa các phiên**, kể cả khi cửa sổ đã đóng;
+- Trên COSMIC, ứng dụng **tự xem toàn màn hình mà không hỏi**, kể cả lần đầu: bấm **Bắt đầu** là skyhand bắt đầu xem, kết thúc phiên là
+  ngừng hẳn. Trong lúc đó cửa sổ hiện **Đang xem màn hình**; COSMIC thì không báo gì. Con trỏ chuột không có trong hình.
+- Trên hệ khác (compositor không có `ext-image-copy-capture-v1`), mỗi lần mở ứng dụng bạn phải chọn màn hình một lần. Khi đó màn hình **vẫn được chia sẻ giữa các phiên**, kể cả khi cửa sổ đã đóng;
   khi không có phiên thì không hình nào được gửi đi. Muốn ngừng thì bấm **Ngừng chia sẻ** trong cửa sổ hoặc
   **Ngừng chia sẻ màn hình** ở biểu tượng trên khay. Đổi khoá API hoặc mở lại ứng dụng thì phải chọn lại.
 - Nếu đang chạy skyhand như dịch vụ, hãy tắt dịch vụ trước vì cả hai dùng chung cổng 8765:
@@ -115,7 +118,7 @@ Mở đúng link được in ra (có mã truy cập sau dấu `#`; đừng gửi
 
 ## Bắt đầu một phiên
 
-Bấm **Bắt đầu**, cho phép micro và chia sẻ **toàn màn hình** (không chọn cửa sổ hay tab, vì
+Bấm **Bắt đầu**. Trong ứng dụng trên COSMIC chỉ cần vậy. Trong trình duyệt, hãy cho phép micro và chia sẻ **toàn màn hình** (không chọn cửa sổ hay tab, vì
 tọa độ bấm sẽ sai; nếu trình duyệt không cho biết bạn chọn gì, trang sẽ cảnh báo và bạn tự
 kiểm tra). Khi công tắc **Cho phép điều khiển** tắt, skyhand chỉ xem và trả lời. Khi bật, nó hỏi bạn
 nhiều hay ít là tùy [mức quyền](#mức-quyền).
@@ -211,7 +214,7 @@ uv run python -c "import os; from skyhand.config import save_level, settings_pat
 
 Với bấm chuột và kéo thả, trang cắt từ hình màn hình ra chỗ sắp bấm và đánh dấu đúng điểm đó (kéo thả thì cả hai đầu); không có
 hình thì không duyệt được. Trước khi bấm, skyhand ẩn bảng hỏi rồi so đúng phần hình bạn đã xem với màn hình lúc đó: nếu có gì khác, nó không bấm.
-Vì vậy đồng hồ, hoạt hình, con trỏ chuột hay chính cửa sổ skyhand nằm trong phần hình đó cũng có thể làm nó không bấm và phải hỏi lại.
+Vì vậy đồng hồ, hoạt hình, con trỏ chuột (nếu có trong hình) hay chính cửa sổ skyhand nằm trong phần hình đó cũng có thể làm nó không bấm và phải hỏi lại.
 
 Trang skyhand hiện đúng phím hoặc đoạn chữ sẽ gửi, kèm một mã số. Trang hiện cả chữ mà skyhand đã gõ từ lần
 Enter trước, và riêng phần gõ trước lần đó (tối đa 2.000 ký tự cuối, vì Enter có thể đã vào một cửa sổ khác), để bạn biết thao tác sẽ gửi gì (chữ nhấn từng phím được ghi theo bàn phím kiểu Mỹ, và trang báo khi các phím sửa chữ có thể đã làm nó khác đi; skyhand không biết bạn tự gõ thêm gì hay con trỏ đang ở cửa sổ nào). Không trả lời trong 30
@@ -308,6 +311,8 @@ skyhand giảm rủi ro chứ không loại bỏ. Hãy ngồi trước máy khi 
   đeo tai nghe.
 - **Prompt injection chỉ được giảm bớt, không bị loại trừ.** Chữ trên màn hình (trang web,
   email, tài liệu) có thể xúi model làm việc bạn không yêu cầu.
+- **Không có hộp thoại nào chặn việc xem màn hình.** Trong ứng dụng trên COSMIC, bấm **Bắt đầu** là đủ để hình màn hình được gửi đi.
+  Chỉ trang skyhand có mã truy cập mới mở được phiên.
 - **Chương trình khác trên máy** chạy dưới tài khoản của bạn đã nằm ngoài phạm vi bảo vệ.
 
 ## Phát triển

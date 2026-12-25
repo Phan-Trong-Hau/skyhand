@@ -76,8 +76,8 @@ function openMain(url: string): void {
     window.destroy();
     void report(message);
   };
-  // The user's close ends the session and the microphone, but keeps the page and its
-  // screen share: a new share would ask again. A page that does not answer goes.
+  // The user's close ends the session and the microphone, but keeps the page and any
+  // screen share of its own: a new share would ask again. A page that does not answer goes.
   window.on("close", (event) => {
     event.preventDefault();
     window.hide();

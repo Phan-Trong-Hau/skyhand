@@ -42,6 +42,8 @@ token checks stay as they are.
 - **Global shortcut:** this COSMIC has no GlobalShortcuts portal. The app installs
   `skyhand --stop`, to be bound in COSMIC's keyboard settings. Tray menu and window STOP
   remain.
+- **Screen**: the server captures it through ext-image-copy-capture-v1, as the portal's dialog came back on every launch and the
+  owner wants none. The page only asks for each picture. Without the protocol the page uses `getDisplayMedia` as before.
 - **Window** asks to stay on top; if the compositor ignores it, that is a documented limit.
 - **Electron hardening:** contextIsolation, sandbox, no nodeIntegration, navigation and
   new windows blocked, permissions (media) granted only to the server's origin.

@@ -8,7 +8,7 @@ Vietnamese; code, comments and commits are in English.
 
 | Path | What it is |
 | --- | --- |
-| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `server.py` HTTP and WebSocket; `history.py`, `config.py` files on disk |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the capture client, `screen.py` its pictures for the bridge; `server.py` HTTP and WebSocket; `history.py`, `config.py` files on disk |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process |
 | `site/` | the landing page, in Vietnamese and English |
@@ -29,8 +29,8 @@ cd web && npm test                            # also in desktop/ and site/
 
 ## Never
 
-- **Real input or screen capture in a test, or to try something out.** Tests use the fakes in `tests/fakes.py`
-  and fake media in `web/`. `scripts/check_pointer.py`, `check_grounding.py`, `eval.py`, `make run` and `make app`
+- **Real input or screen capture in a test, or to try something out.** Tests use the fakes in `tests/fakes.py` and
+  `tests/fake_compositor.py`, and fake media in `web/`. `scripts/check_pointer.py`, `check_grounding.py`, `eval.py`, `make run` and `make app`
   act on the user's desktop: run them only when the user asks.
 - **Print, log or commit the API key** (`.env`, `~/.config/skyhand/.env`), the access token, or anything from the
   user's history (`~/.local/share/skyhand/history.db`). `make doctor` checks the key without showing it.
@@ -50,7 +50,12 @@ cd web && npm test                            # also in desktop/ and site/
   own window, so every new control there needs the same thought. Typed text never approves anything.
 - What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in
   `frames.py`, `SHARE` in `TargetPicture.tsx`).
+- The screen is captured in one of two ways. In the app the server does it (`GET /api/screen` says whether it can), without any
+  dialog: only while a session runs, only when the page asks for a picture (so a hung page blinds the model), and the page says
+  "Đang xem màn hình". Then the page must never call `getDisplayMedia`, not even when the server fails. In a browser, or without
+  `ext-image-copy-capture-v1`, the page captures.
 - No frames leave the page without a session, also while the app keeps the screen shared.
+- More than one output: no control. The page checks, and so does the server when it captures.
 - Claims in `README.md` and `site/src/copy.ts` must match the code; `site/test/` checks some of them.
 
 ## Style

@@ -108,6 +108,12 @@ describe.each(langs)("the %s page", (lang) => {
     expect(read("src/skyhand/live.py")).toContain("_PRESSING_KEYS = {ecodes.KEY_SPACE, ecodes.KEY_COMPOSE}");
   });
 
+  it("says that the app captures the screen without a dialog, as it does", () => {
+    expect(COPY[lang].privacy.out.note).toMatch(lang === "vi" ? /không có hộp thoại/ : /no dialog/);
+    expect(read("web/src/lib/session.ts")).toContain("const shared = served ? null : await this.share(run);");
+    expect(read("src/skyhand/__main__.py")).toContain("lambda: Screen(socket_path(os.environ))");
+  });
+
   it("gives each command box and copy button its own name", () => {
     const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
     const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);

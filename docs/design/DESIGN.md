@@ -104,6 +104,8 @@ the server compares the screen after that (`_SHEET_FADE` in `live.py`).
 
 - **STOP**: `stop` with `stop-on` while a session runs, `stop-soft` with `stop-ink` at rest. Reachable above every sheet.
 - **Control on**: an amber frame around the whole window, the pill "Đang cho phép điều khiển" and the amber switch. In every level.
+- **Watching**: the neutral pill "Đang xem màn hình" with an eye, while the server captures the screen. Never hidden: the desktop
+  itself shows nothing.
 - **Level button**: neutral for "Hỏi tất cả" and "Cần thiết", `amber-soft` for "Toàn quyền", each with its own icon. The sheet
   warns only when "Toàn quyền" is being chosen.
 - **Approval sheet**: amber icon, then exactly what will be done (the picture shows only what is compared before the click),

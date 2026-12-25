@@ -101,7 +101,7 @@ const vi = {
     out: {
       title: "Rời khỏi máy",
       items: ["Giọng nói khi micro bật", "Hình toàn màn hình, trong lúc có phiên", "Tin nhắn bạn gõ"],
-      note: "Trước khi bắt đầu, hãy đóng trình quản lý mật khẩu, tệp bí mật và các cuộc trò chuyện riêng.",
+      note: "Trước khi bắt đầu, hãy đóng trình quản lý mật khẩu, tệp bí mật và các cuộc trò chuyện riêng. Trong ứng dụng trên COSMIC, bấm “Bắt đầu” là skyhand xem màn hình ngay, không có hộp thoại hỏi lại, và ngừng khi phiên kết thúc.",
     },
     kept: {
       title: "Lưu trên máy bạn",
@@ -254,7 +254,7 @@ const en: Copy = {
     out: {
       title: "Leaves your computer",
       items: ["Your voice, while the microphone is on", "Pictures of the whole screen, during a session", "Messages you type"],
-      note: "Before you start, close your password manager, secret files and private conversations.",
+      note: "Before you start, close your password manager, secret files and private conversations. In the app on COSMIC, skyhand sees the screen as soon as you press “<span lang='vi'>Bắt đầu</span>” (Start), with no dialog, and stops when the session ends.",
     },
     kept: {
       title: "Saved on your computer",
