@@ -48,7 +48,7 @@ let menu: any[];
 let trayClick: () => void;
 let save: (event: any, key: string) => Promise<string | null>;
 let dialog: any;
-let sidecar: { startSidecar: any; postStop: any; PORT: number };
+let sidecar: { startSidecar: any; postShow: any; postStop: any; PORT: number };
 let stop: any;
 let missing: string[]; // one for each look
 let nativeTheme: any;
@@ -116,7 +116,7 @@ const item = (label: RegExp) => menu.find((entry) => label.test(entry.label ?? "
 beforeEach(() => {
   missing = [];
   stop = vi.fn(async () => {});
-  sidecar = { startSidecar: vi.fn(async () => ({ url: URL_, stop })), postStop: vi.fn(async () => true), PORT: 8765 };
+  sidecar = { startSidecar: vi.fn(async () => ({ url: URL_, stop })), postShow: vi.fn(async () => true), postStop: vi.fn(async () => true), PORT: 8765 };
 });
 afterEach(() => {
   process.argv = argv;
@@ -214,6 +214,7 @@ test("a second instance ends, and the first shows its window", async () => {
   expect(window!.restore).toHaveBeenCalled();
   expect(window!.show).toHaveBeenCalled();
   expect(window!.focus).toHaveBeenCalled();
+  expect(sidecar.postShow).toHaveBeenCalledWith(URL_); // the server may have minimised it
   expect(FakeWindow.all).toHaveLength(1);
 });
 

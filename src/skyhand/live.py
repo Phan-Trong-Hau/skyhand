@@ -286,6 +286,13 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
     return len(others) != 1 or not others <= _PLAIN_CTRL_KEYS
 
 
+def _ends(call: types.FunctionCall) -> list[tuple[int, int]]:
+    """Where a button goes down or up; nothing if dispatch would refuse the call."""
+    args = checked(call.name, call.args) if call.name in ("click", "drag") else None
+    pairs = ("x", "y"), ("x1", "y1"), ("x2", "y2")
+    return [(args[x], args[y]) for x, y in pairs if x in args] if args else []
+
+
 def _is_same(again: types.FunctionCall, call: types.FunctionCall) -> bool:
     """Whether it is the call repeated. The model aims afresh, some points off."""
     if again.name != call.name:
@@ -1014,10 +1021,7 @@ class LiveBridge:
         warned, self._warned = self._warned, None
         if self._guard.level == "full" or call.name not in ("click", "drag"):
             return None
-        args = checked(call.name, call.args) or {}
-        points = [
-            (args[x], args[y]) for x, y in (("x", "y"), ("x1", "y1"), ("x2", "y2")) if x in args
-        ]
+        points = _ends(call)
 
         def look() -> dict | None:
             now = self._newest
@@ -1050,10 +1054,13 @@ class LiveBridge:
         self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
     ) -> dict:
         shown, asked = None, link.unapproved
+        # A risky call never reaches dispatch unasked, even if armed just now.
+        if asked and not self._guard.armed:
+            return {"error": "control is off"}
+        behind = await self._step_aside(call, generation)
         if asked:
-            # A risky call never reaches dispatch unasked, even if armed just now.
-            if not self._guard.armed:
-                return {"error": "control is off"}
+            if not self._still_allowed(generation):
+                return _DENIED
             # First, so that the user is shown what the model aimed at.
             if refusal := self._refuse_blind_click(call, asked, seen):
                 return refusal
@@ -1070,6 +1077,7 @@ class LiveBridge:
                 if approval == "button":
                     await _first_of(self._sleep(_BUTTON_DELAY), refused.wait(), ended())
                     await self._emit(protocol.confirm_done(call.id))
+                await self._desktop.windows.step_aside()
                 if call.name in ("click", "drag"):
                     await _first_of(self._sheet_gone(), refused.wait(), ended())
             finally:
@@ -1081,6 +1089,8 @@ class LiveBridge:
                 return _DENIED
             link.unapproved = False
         if not asked:
+            if behind and (refusal := self._refuse_click_behind(call, seen)):
+                return refusal
             if refusal := await self._refuse_covered_click(call, generation, seen):
                 return refusal
             if self._guard.generation != generation:  # STOP, perhaps since undone
@@ -1095,8 +1105,27 @@ class LiveBridge:
             if self._acting:
                 self._acting, self._acted_at = False, self._clock()
 
+    async def _step_aside(self, call: types.FunctionCall, generation: int) -> bool:
+        """Get skyhand's window off the screen; True if it was on it, which changes the picture."""
+        if not self._still_allowed(generation) or checked(call.name, call.args) is None:
+            return False
+        if not await self._desktop.windows.step_aside():
+            return False
+        if call.name in ("click", "drag"):
+            await self._unless_stopped(self._sheet_gone(), generation)
+        return True
+
+    def _refuse_click_behind(self, call: types.FunctionCall, seen: Shot | None) -> dict | None:
+        """In every level: the model has not seen what was behind skyhand's window."""
+        now = self._newest
+        if not (seen and seen.overview and now and now.overview):
+            return None
+        if any(changed_at(seen.overview, now.overview, *point) for point in _ends(call)):
+            return self._refused(_CHANGED)
+        return None
+
     async def _sheet_gone(self) -> None:
-        """Wait for a picture without the page's approval sheet, which may cover the target."""
+        """Wait for a picture without skyhand's window or sheet, which may cover the target."""
         gone = self._clock() + _SHEET_FADE
         await self._sleep(_SHEET_FADE)
         await _first_of(self._frame_after(gone), self._sleep(_FRAME_WAIT))
@@ -1155,20 +1184,20 @@ class LiveBridge:
         approval = None
         aimed, newest = call.name in ("click", "drag"), self._newest
         try:
-            await self._emit(
-                protocol.confirm_request(
-                    call.id,
-                    call.name,
-                    dict(call.args or {}),
-                    self._code,
-                    voice,
-                    typed=list(self._unsent),
-                    typed_before=list(self._before),
-                    typed_edited=self._edited,
-                    frame=self._frames if aimed and not self.sends_pictures else None,
-                    jpeg=newest.jpeg if aimed and self.sends_pictures and newest else None,
-                )
+            request = protocol.confirm_request(
+                call.id,
+                call.name,
+                dict(call.args or {}),
+                self._code,
+                voice,
+                typed=list(self._unsent),
+                typed_before=list(self._before),
+                typed_edited=self._edited,
+                frame=self._frames if aimed and not self.sends_pictures else None,
+                jpeg=newest.jpeg if aimed and self.sends_pictures and newest else None,
             )
+            await self._desktop.windows.show()  # after the picture: it may cover the target
+            await self._emit(request)
             await self._unless_stopped(
                 asyncio.wait([answer, timeout], return_when=asyncio.FIRST_COMPLETED), generation
             )

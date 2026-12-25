@@ -75,6 +75,7 @@ const CONTROL_BY = new Map([
   ["monitor", "có thêm màn hình"],
   ["level", "đổi mức quyền"],
   ["word", "nói hoặc gõ “dừng”"],
+  ["overlay", "nút STOP trên màn hình"],
   ["shortcut", "phím tắt hoặc biểu tượng trên khay"],
 ]);
 

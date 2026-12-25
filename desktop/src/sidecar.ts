@@ -42,10 +42,10 @@ export function launchArgs(command: string, args: string[]): [string, string[]] 
   return [SETPRIV, ["--pdeathsig", "TERM", "--", command, ...args]];
 }
 
-function call(method: string, port: number, path: string): Promise<boolean> {
+function call(method: string, port: number, path: string, headers = {}): Promise<boolean> {
   return new Promise((resolve) => {
     const signal = AbortSignal.timeout(2000);
-    const sent = request({ host: HOST, port, path, method, signal, agent: false }, (response) => {
+    const sent = request({ host: HOST, port, path, method, headers, signal, agent: false }, (response) => {
       response.on("error", () => {}).resume();
       resolve(response.statusCode === 200);
     });
@@ -55,6 +55,12 @@ function call(method: string, port: number, path: string): Promise<boolean> {
 
 /** Take control away from the model. False if no server confirmed it. */
 export const postStop = (port = PORT): Promise<boolean> => call("POST", port, "/api/stop");
+
+/** Have the server bring the window up: only the compositor can, once it has been minimised. */
+export function postShow(url: string): Promise<boolean> {
+  const { hash, port } = new URL(url);
+  return call("POST", Number(port), "/api/show", { "x-skyhand-token": hash.slice(1) });
+}
 
 function portBusy(port: number): Promise<boolean> {
   return new Promise((resolve) => {

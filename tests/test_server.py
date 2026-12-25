@@ -1141,6 +1141,52 @@ def test_watches_the_windows_from_start_to_end():
     assert windows.asked == ["open", "close"]
 
 
+def test_the_button_on_the_screen_stops(tmp_path, rig):
+    presses, over = [], []
+
+    class Button:
+        def __init__(self, pressed):
+            presses.append(pressed)
+
+        async def run(self):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                over.append(True)
+
+    guard = Guard()
+    app = server.create_app(
+        Settings(api_key=KEY),
+        guard,
+        lambda emit: LiveBridge(FakeConnect(FakeSession()), rig.desktop, guard, emit),
+        TOKEN,
+        None,
+        make_stop_button=Button,
+    )
+    with TestClient(app, base_url=BASE) as client:
+        with ws(client) as sock:
+            sock.send_json({"type": "arm"})
+            while sock.receive_json() != protocol.armed(True):
+                pass
+            client.portal.call(presses[0])
+            assert sock.receive_json() == protocol.armed(False)
+            assert not guard.armed and guard.stops and not over
+        while not over:
+            time.sleep(0.01)
+
+
+def test_the_app_can_have_its_window_shown():
+    windows = FakeWindows()
+    app = server.create_app(
+        Settings(api_key=KEY), Guard(), pytest.fail, TOKEN, None, windows=windows
+    )
+    with TestClient(app, base_url=BASE) as client:
+        assert client.post("/api/show").status_code == 401
+        assert "show" not in windows.asked
+        assert client.post("/api/show", headers={"x-skyhand-token": TOKEN}).status_code == 200
+    assert windows.asked == ["open", "show", "close"]
+
+
 async def test_a_dropped_client_cannot_rearm():
     guard = Guard()
     queue = server._Client(guard)

@@ -21,6 +21,7 @@ from .live import LiveBridge, gemini_connect
 from .logging import show_events
 from .safety import Guard
 from .server import MAX_MESSAGE, create_app
+from .stop_button import StopButton
 from .wayland import Screen, socket_path
 from .windows import Windows
 
@@ -146,6 +147,7 @@ def main() -> None:
             settings_path(os.environ),
             lambda: Screen(socket_path(os.environ)),
             windows,
+            lambda pressed: StopButton(socket_path(os.environ), guard, pressed),
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

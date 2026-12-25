@@ -1,0 +1,105 @@
+"""The STOP button on the screen, against a compositor that exists only in the test."""
+
+import asyncio
+import re
+import time
+from pathlib import Path
+
+import pytest
+from fake_compositor import LAYERS, FakeCompositor
+
+from skyhand import stop_button
+from skyhand.safety import Guard
+from skyhand.stop_button import StopButton
+
+
+@pytest.fixture
+def desk(tmp_path):
+    compositor = FakeCompositor(tmp_path / "wayland")
+    yield compositor
+    compositor.close()
+
+
+async def until(true):
+    deadline = time.monotonic() + 5
+    while not true():
+        assert time.monotonic() < deadline
+        await asyncio.sleep(0.005)
+
+
+@pytest.fixture
+async def guard(tmp_path, desk):
+    """Of a session with the button."""
+    guard = Guard()
+    guard.pressed = 0
+
+    def stop():
+        guard.pressed += 1
+        guard.stop()
+
+    task = asyncio.create_task(StopButton(tmp_path / "wayland", guard, stop).run())
+    yield guard
+    task.cancel()
+    await asyncio.wait([task])
+
+
+async def test_is_there_while_control_is_on(desk, guard):
+    await asyncio.sleep(0.05)
+    assert desk.connections == 0
+    guard.arm()
+    await until(lambda: desk.layer.get("shown"))
+    guard.stop()
+    desk.gone.clear()
+    await until(desk.gone.is_set)
+    guard.arm()
+    await until(lambda: desk.connections == 2)
+
+
+async def test_never_takes_the_keyboard(desk, guard):
+    guard.arm()
+    await until(lambda: desk.layer.get("shown"))
+    assert desk.layer["keyboard"] == (0,)
+    assert desk.layer["layer"] == 3  # above everything, full screen too
+
+
+async def test_a_press_stops(desk, guard):
+    guard.arm()
+    await until(lambda: desk.layer.get("shown"))
+    desk.press_button(state=0)
+    await asyncio.sleep(0.05)
+    assert guard.armed
+    desk.press_button()
+    await until(lambda: not guard.armed)
+    assert guard.pressed == 1
+
+
+@pytest.mark.parametrize("missing", [LAYERS, "wl_seat"])
+async def test_a_desktop_that_cannot_show_it(desk, guard, missing):
+    desk.globals = {k: v for k, v in desk.globals.items() if v != missing}
+    guard.arm()
+    await until(lambda: desk.connections)
+    await asyncio.sleep(0.3)
+    assert desk.connections == 1 and guard.armed  # it is not asked again and again
+
+
+async def test_is_gone_with_the_session(tmp_path, desk):
+    guard = Guard()
+    guard.arm()
+    task = asyncio.create_task(StopButton(tmp_path / "wayland", guard, guard.stop).run())
+    await until(lambda: desk.layer.get("shown"))
+    desk.gone.clear()
+    task.cancel()
+    await until(desk.gone.is_set)
+
+
+def test_has_the_colours_of_the_design():
+    tokens = (Path(__file__).parents[1] / "docs/design/tokens.css").read_text()
+    for name, colour in (("stop", stop_button.RED), ("stop-on", stop_button.WHITE)):
+        assert colour in re.search(rf"--{name}: (.*);", tokens)[1]
+
+
+def test_is_drawn():
+    image = stop_button.draw()
+    assert image.size == (stop_button.WIDTH * 2, stop_button.HEIGHT * 2)
+    assert image.getpixel((0, 0))[3] == 0  # round
+    assert len(set(image.convert("RGB").tobytes())) > 5

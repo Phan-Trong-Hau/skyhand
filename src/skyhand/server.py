@@ -27,6 +27,7 @@ from .history import History, Recorder
 from .live import LiveBridge
 from .safety import LEVELS, Guard
 from .screen import Grabber, Watcher
+from .stop_button import StopButton
 from .windows import Windows
 
 log = logging.getLogger(__name__)
@@ -474,11 +475,13 @@ def create_app(
     settings_file: Path | None = None,
     open_screen: Callable[[], Grabber] | None = None,
     windows: Windows | None = None,
+    make_stop_button: Callable[[Callable[[], None]], StopButton] | None = None,
 ) -> FastAPI:
     """With a settings_file, the permission level is taken from it and kept there.
 
     With open_screen the server can capture the screen, for a page that asks it to.
     The windows are watched from the start, to know which one was used before skyhand's.
+    make_stop_button is given what a press does; the button lives as long as a session.
     """
     if not token:
         raise ValueError("the token must not be empty")
@@ -543,11 +546,20 @@ def create_app(
             await socket.close(_TRY_LATER)
             return
         current = client = _Client(guard)  # no await since the check
+
+        def pressed() -> None:
+            was_on = guard.armed
+            guard.stop()
+            client.show_control(was_on, "overlay")
+
+        button = make_stop_button and asyncio.create_task(make_stop_button(pressed).run())
         try:
             served = socket.query_params.getlist("screen") == ["server"]
             screen = open_screen() if served and open_screen else None
             await _serve_client(socket, client, guard, bridge_factory, record_with, screen)
         finally:
+            if button:
+                button.cancel()
             current = None
             quiet_from = time.monotonic() + _QUIET
 
@@ -598,6 +610,15 @@ def create_app(
             return stranger
         works = bool(open_screen) and await asyncio.to_thread(open_screen().available)
         return _reply({"server": works})
+
+    @app.post("/api/show")
+    async def show(request: Request) -> JSONResponse:
+        """Bring skyhand's window up: one that we minimised cannot do so itself."""
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        if windows:
+            await windows.show()
+        return _reply({"ok": True})
 
     @app.get("/healthz")
     async def health() -> dict:

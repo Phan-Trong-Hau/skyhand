@@ -6,7 +6,7 @@ import { app, BrowserWindow, desktopCapturer, dialog, ipcMain, Menu, nativeTheme
 import { missingSetup } from "./requirements";
 import { hardenContents, hardenSession } from "./security";
 import { configDir, readKey, saveKey, sidecarEnv } from "./settings";
-import { PORT, postStop, type Sidecar, startSidecar } from "./sidecar";
+import { PORT, postShow, postStop, type Sidecar, startSidecar } from "./sidecar";
 import { createTray } from "./tray";
 
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -54,8 +54,10 @@ function reveal(window: BrowserWindow): void {
 function show(): void {
   if (changingKey) return; // the form is about to open
   const window = setupWindow ?? mainWindow;
-  if (window) reveal(window);
-  else if (server?.url) openMain(server.url);
+  if (window) {
+    reveal(window);
+    if (window === mainWindow && server?.url) void postShow(server.url);
+  } else if (server?.url) openMain(server.url);
   else void launch();
 }
 

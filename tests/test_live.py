@@ -3913,6 +3913,113 @@ async def test_never_types_into_skyhand(bench, rig, level):
     assert not rig.log and not rig.clip
 
 
+@pytest.mark.parametrize("level", ["needed", "full"])
+@pytest.mark.parametrize("name", ["move", "click", "scroll", "press_keys"])
+async def test_gets_out_of_the_way_before_an_action(bench, rig, level, name):
+    args = {"press_keys": {"keys": ["a"]}, "scroll": {"x": 1, "y": 2, "dy": 1}}
+    session = FakeSession([calls(("1", name, args.get(name, {"x": 1, "y": 2})))])
+    b = bench(session, level=level)
+    rig.windows.in_sight = True
+    seen = []
+    rig.hook = lambda: seen.append(rig.windows.in_sight)
+    await b.start()
+    assert (await answer(session)).response == {"ok": True}
+    assert rig.windows.asked == ["open", "aside"] and not any(seen)
+
+
+async def test_stays_where_it_is_while_control_is_off(bench, rig):
+    session = FakeSession([calls(move("1"))])
+    b = bench(session)
+    b.guard.stop()
+    rig.windows.in_sight = True
+    await b.start()
+    assert "error" in (await answer(session)).response
+    assert rig.windows.asked == ["open"]
+
+
+async def test_a_call_that_is_refused_anyway_does_not_move_it(bench, rig):
+    session = FakeSession([calls(("1", "click", {"x": 1}))])
+    rig.windows.in_sight = True
+    await bench(session).start()
+    assert "error" in (await answer(session)).response
+    assert rig.windows.asked == ["open"]
+
+
+@pytest.mark.parametrize("level", ["needed", "full"])
+async def test_a_click_on_what_was_behind_it_is_refused_once(bench, rig, level):
+    """The model saw skyhand there, not what the click would now hit."""
+    b, session = await watching(bench, level=level)
+    rig.windows.in_sight = True
+    b.sheet_wait.clear()
+    session.say(calls(click("a")))
+    await until(lambda: b.sheet_waits)
+    b.now += 0.4
+    await show_screen(b, b"fading", screen(12))
+    b.now += 0.1
+    await show_screen(b, b"behind", screen(12))  # as dark, so not much of a change
+    b.sheet_wait.set()
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert pictures(session) == [[("image/jpeg", b"behind")]] and not rig.log
+    b.now += 1
+    await show_screen(b, b"behind", screen(12))
+    session.say(calls(click("b")))
+    assert (await answer(session, 2)).response == {"ok": True}
+    assert button_presses(rig) == 1
+
+
+@pytest.mark.parametrize("answered", ["voice", "button"])
+async def test_comes_up_to_ask_and_goes_before_acting(bench, rig, answered):
+    session = FakeSession([calls(("1", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session, level="ask")
+    rig.windows.in_sight = True
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    assert rig.windows.asked == ["open", "aside", "show"] and not rig.log
+    if answered == "voice":
+        b.bridge._confirming[1].set_result("voice")
+    else:
+        b.bridge.confirm("1", True)
+    assert (await answer(session)).response == {"ok": True}
+    assert rig.windows.asked == ["open", "aside", "show", "aside"]
+
+
+async def test_the_request_shows_the_target_and_not_skyhand(bench, rig):
+    b, session = await watching(bench, auto=False)
+    b.bridge.sends_pictures = True
+
+    async def show():
+        await show_screen(b, b"skyhand on top", screen(255))
+
+    rig.windows.show = show
+    session.say(calls(click("a")))
+    await until(lambda: b.of("confirm_request"))
+    assert base64.b64decode(b.of("confirm_request")[0]["jpeg"]) == b"old"
+
+
+async def test_refused_it_stays_up(bench, rig):
+    session = FakeSession([calls(("1", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session, level="ask")
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    b.bridge.confirm("1", False)
+    await answer(session)
+    assert rig.windows.asked == ["open", "show"]
+
+
+async def test_stop_while_getting_out_of_the_way(bench, rig):
+    session = FakeSession([calls(("1", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session, level="ask")
+
+    async def step_aside():
+        b.guard.stop()
+        return True
+
+    rig.windows.step_aside = step_aside
+    await b.start()
+    assert "error" in (await answer(session)).response
+    assert not b.of("confirm_request") and not rig.log and "show" not in rig.windows.asked
+
+
 async def test_echo_of_text_typed_with_named_keys_is_refused(bench):
     keys = [key(*k) for k in (["g", "o"], ["minus"], ["shift", "equal"], ["t", "o"], ["i", "t"])]
     b, _ = await after_actions(bench, *keys)

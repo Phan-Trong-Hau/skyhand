@@ -5,7 +5,7 @@ import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { postStop, type Sidecar, type SidecarOptions, startSidecar } from "../src/sidecar";
+import { postShow, postStop, type Sidecar, type SidecarOptions, startSidecar } from "../src/sidecar";
 
 const TOKEN = "s3cret-token_value";
 const FAKE = join(import.meta.dirname, "fake-server.mjs");
@@ -171,4 +171,16 @@ test("postStop says whether the server took it", async () => {
 test("postStop is false when the server refuses", async () => {
   await start("nostop");
   expect(await postStop(port)).toBe(false);
+});
+
+test("postShow gives the token in a header, not in the address", async () => {
+  const seen: unknown[] = [];
+  const server = createHttpServer((request, response) => {
+    seen.push([request.method, request.url, request.headers["x-skyhand-token"]]);
+    response.end();
+  });
+  await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
+  expect(await postShow(`http://127.0.0.1:${port}/#${TOKEN}`)).toBe(true);
+  server.close();
+  expect(seen).toEqual([["POST", "/api/show", TOKEN]]);
 });
