@@ -175,7 +175,7 @@ it("has no colours of its own", () => {
   const css = read("site/src/style.css");
   expect(css).toContain('@import "../../docs/design/tokens.css";');
   expect(css.replace(/mask-image:.*/g, "")).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-  for (const file of ["main.ts", "motion.ts", "demo.ts", "gl/painter.ts", "gl/hero.ts", "gl/cards.ts", "keys.ts"]) {
+  for (const file of ["main.ts", "motion.ts", "demo.ts", "gl/painter.ts", "gl/hero.ts", "gl/cards.ts", "keys.ts", "glow.ts"]) {
     expect(read(`site/src/${file}`), file).not.toMatch(/#[0-9a-f]{6}\b|rgba?\(\d/i);
   }
 });

@@ -3,6 +3,7 @@
  * painted. The page reads the same without any of this.
  */
 import { type OrbMode, OrbPainter } from "../../web/src/lib/orb";
+import { glow } from "./glow";
 
 const MOVE_MS = 4500; // then the art rests, so nothing on the page moves for ever
 
@@ -76,6 +77,8 @@ states?.addEventListener("change", ({ target }) => {
   states.querySelector("output")!.textContent = text;
   states.querySelector(".word")!.textContent = word;
 });
+
+glow(document.querySelector<HTMLElement>(".wordmark")!, reduced);
 
 const announcement = document.querySelector("#copied")!;
 for (const button of document.querySelectorAll<HTMLButtonElement>(".code button")) {

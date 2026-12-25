@@ -889,16 +889,27 @@
   }
 }
 
-/* The name, setting like a sun behind the page's lower edge. */
+/* The name, setting like a sun behind the page's lower edge. Light follows the pointer inside its letters (src/glow.ts). */
 .wordmark {
   overflow: hidden;
   height: 17vw;
   text-align: center;
+  touch-action: pan-y; /* a finger drags the light sideways, and still scrolls */
   user-select: none;
   & span {
+    --x: 50%;
+    --y: 50%;
+    --glow: 0;
     display: inline-block;
     padding-inline: 0.06em;
-    background: linear-gradient(var(--ink) 30%, var(--ink-3) 80%);
+    background:
+      radial-gradient(
+        circle 17vw at var(--x) var(--y),
+        color-mix(in srgb, var(--accent) calc(var(--glow) * 100%), transparent) 12%,
+        color-mix(in srgb, var(--primary) calc(var(--glow) * 70%), transparent) 50%,
+        transparent
+      ),
+      linear-gradient(var(--ink) 30%, var(--ink-3) 80%);
     background-clip: text;
     color: transparent;
     font-size: 23vw;
