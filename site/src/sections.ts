@@ -1,7 +1,7 @@
 /** What the landing pages show, as HTML. Runs at build time only: see page.ts. */
 import { type Copy, COPY, type Lang } from "./copy.ts";
 import { type Hand, paths } from "./hand.ts";
-import { icon, type IconName } from "./icons.ts";
+import { icon, type IconName, tile } from "./icons.ts";
 import { KEYS } from "./keys.ts";
 import { laptop } from "./laptop.ts";
 import { each, link } from "./layout.ts";
@@ -81,7 +81,7 @@ export const pageHead = (title: string, text = "") => `<div class="page-head">
 const list = (items: string[], name: (i: number) => IconName, color: string) =>
   `<ul class="mt-4 space-y-3">${each(
     items,
-    (item, i) => `<li class="flex gap-3">${icon(name(i), `mt-[3px] size-[18px] shrink-0 ${color}`)}<span>${item}</span></li>`,
+    (item, i) => `<li class="flex gap-3">${icon(name(i), `mt-px size-[22px] shrink-0 ${color}`)}<span>${item}</span></li>`,
   )}</ul>`;
 
 /** The first page. `root` is the way up to the site's top. */
@@ -164,7 +164,7 @@ function keyboard({ what }: Copy): string {
 
 function features(lang: Lang): string {
   const t = COPY[lang];
-  const small: IconName[] = ["MessageCircleMore", "Mic", "Eye", "History"];
+  const small: IconName[] = ["type", "interrupt", "watch", "history"];
   return `<section id="what" class="pt-[clamp(64px,9vw,120px)]">
       ${sectionHead(t.what.title)}
       <ul id="cards" class="section grid gap-4 pt-0! md:grid-cols-2 lg:grid-cols-3">
@@ -200,7 +200,7 @@ function features(lang: Lang): string {
       <h2 class="display-2 reveal">${t.what.moreTitle}</h2>
       <ul class="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         ${each(t.what.more, ([title, text], i) => `<li class="reveal">
-          ${icon(pick(small, i), "size-6 text-accent-ink")}
+          ${tile(pick(small, i))}
           <h3 class="mt-3 font-semibold">${title}</h3>
           <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
         </li>`)}
@@ -210,14 +210,14 @@ function features(lang: Lang): string {
 
 function safety(lang: Lang): string {
   const t = COPY[lang].safety;
-  const guards: IconName[] = ["Hand", "Eye", "OctagonX", "Hourglass"];
+  const guards: IconName[] = ["approve", "target", "stop", "limit"];
   return `<section id="safety" class="pt-[clamp(32px,5vw,64px)]">
       ${sectionHead(t.title, t.text)}
       <div class="section grid items-center gap-12 pt-0! lg:grid-cols-2 lg:gap-16">
         <div class="tilt mx-auto w-full max-w-[480px]"><span class="halo" aria-hidden="true"></span><div class="sheet-shot">${shot(lang, "approve", t.alt, [460, 362])}</div></div>
         <ul class="space-y-6">
           ${each(t.points, ([title, text], i) => `<li class="reveal flex gap-4">
-            <span class="grid size-11 shrink-0 place-items-center rounded-[13px] bg-amber text-amber-on">${icon(pick(guards, i), "size-[22px]")}</span>
+            ${tile(pick(guards, i))}
             <div><h3 class="font-semibold">${title}</h3><p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p></div>
           </li>`)}
         </ul>
@@ -233,7 +233,7 @@ function safety(lang: Lang): string {
       ${link("./docs/permissions/#asked", t.levels.link, "mt-2")}
       <div class="reveal panel mt-10 p-6 sm:p-8">
         <h4 class="text-[20px] font-semibold tracking-[-.016em]">${t.open.title}</h4>
-        ${list(t.open.items, () => "ShieldAlert", "text-amber-ink")}
+        ${list(t.open.items, () => "unlocked", "text-accent-ink")}
         <p class="mt-5 text-pretty rounded-2xl bg-amber-soft px-4 py-3 text-[15px] text-amber-ink">${t.open.note}</p>
       </div>
     </section>`;
@@ -241,8 +241,8 @@ function safety(lang: Lang): string {
 
 function privacy(lang: Lang): string {
   const t = COPY[lang].privacy;
-  const leaving: IconName[] = ["Mic", "Monitor", "MessageCircleMore", "Eye"];
-  const staying: IconName[] = ["History", "FileKey"];
+  const leaving: IconName[] = ["microphone", "screen", "message", "window"];
+  const staying: IconName[] = ["page", "key"];
   return `<section id="privacy">
       <div class="scene scene-night">
         ${handArt(RISING, 1400, 900, 9)}

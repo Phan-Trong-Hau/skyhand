@@ -146,6 +146,18 @@
       0 10px 30px rgb(0 0 0 / 0.12),
       0 40px 90px rgb(0 0 0 / 0.24);
   }
+  /* An icon at the head of a point. */
+  .tile {
+    display: grid;
+    flex-shrink: 0;
+    width: 46px;
+    height: 46px;
+    place-items: center;
+    border-radius: 14px;
+    background: linear-gradient(color-mix(in oklab, var(--sea) 7%, var(--control)), color-mix(in oklab, var(--sea) 20%, var(--control)));
+    box-shadow: var(--shadow-control);
+    color: var(--accent-ink);
+  }
   .panel {
     border-radius: 28px;
     background: var(--glass);

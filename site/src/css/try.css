@@ -206,9 +206,9 @@
     font-size: 15px;
     font-weight: 700;
     @media (width < 40rem) {
-      height: 30px;
-      width: 66px;
-      font-size: 13px;
+      height: 28px;
+      width: 54px;
+      font-size: 12px;
     }
   }
   .sim-says {

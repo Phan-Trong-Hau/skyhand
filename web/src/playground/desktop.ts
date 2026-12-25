@@ -30,8 +30,8 @@ export const EMPTY: Desktop = {
 
 /** What the model aims at. */
 export const PLACES = {
-  notes: [455, 938],
-  browser: [545, 938],
+  notes: [402, 934],
+  browser: [467, 934],
   page: [620, 380],
   oldNote: [250, 372],
   search: [500, 345],
@@ -125,6 +125,98 @@ function drawWallpaper(ctx: CanvasRenderingContext2D, { paper, graphite, sea, na
   }
 }
 
+const DOCK = ["files", "notes", "browser", "terminal", "photos", "settings"] as const;
+type AppIcon = (typeof DOCK)[number];
+
+/** An app's icon, `size` wide, about its middle. Drawn on a grid of 64. */
+function drawAppIcon(ctx: CanvasRenderingContext2D, app: AppIcon, x: number, y: number, size: number, { paper, graphite, sea, navy }: Paints) {
+  ctx.save();
+  ctx.translate(x - size / 2, y - size / 2);
+  ctx.scale(size / 64, size / 64);
+  ctx.globalAlpha = 1;
+  ctx.lineCap = ctx.lineJoin = "round";
+  const down = (top: string, bottom: string, from = 0, to = 64) => {
+    const gradient = ctx.createLinearGradient(0, from, 0, to);
+    gradient.addColorStop(0, top);
+    gradient.addColorStop(1, bottom);
+    return gradient;
+  };
+  const shape = (path: string, color: string | CanvasGradient) => {
+    ctx.fillStyle = color;
+    ctx.fill(new Path2D(path));
+  };
+  const line = (path: string, color: string, width: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.stroke(new Path2D(path));
+  };
+  const pale = mix(sea, paper, 22);
+  const grounds: Record<AppIcon, CanvasGradient> = {
+    files: down(mix(sea, paper, 62), sea),
+    notes: down(paper, mix(graphite, paper, 9)),
+    browser: down(mix(sea, paper, 88), mix(navy, sea, 62)),
+    terminal: down(mix(paper, graphite, 22), graphite),
+    photos: down(mix(sea, paper, 30), paper),
+    settings: down(mix(graphite, paper, 24), mix(graphite, paper, 48)),
+  };
+  const ground = new Path2D();
+  ground.roundRect(0, 0, 64, 64, 15);
+  ctx.save();
+  ctx.shadowColor = mix(graphite, "transparent", 45);
+  ctx.shadowBlur = size / 7;
+  ctx.shadowOffsetY = size / 22;
+  ctx.fillStyle = grounds[app];
+  ctx.fill(ground);
+  ctx.restore();
+  ctx.save();
+  ctx.clip(ground);
+  if (app === "files") {
+    shape("M12 21a4 4 0 0 1 4-4h10l5 5h17a4 4 0 0 1 4 4v18H12z", mix(navy, sea, 55));
+    shape("M17 24h30v12H17z", paper);
+    shape("M10 30h44l-2.6 15a4 4 0 0 1-4 3.4H16.6a4 4 0 0 1-4-3.4z", down(paper, pale, 30, 49));
+  } else if (app === "notes") {
+    shape("M0 0h64v16H0z", down(mix(sea, paper, 78), sea, 0, 16));
+    line("M13 28h30M13 38h22M13 48h13", mix(graphite, paper, 42), 3.6);
+    shape("M32 51l2-8 17-17 6 6-17 17z", down(sea, mix(navy, sea, 50), 26, 51));
+    shape("M32 51l2-8 6 6z", graphite);
+  } else if (app === "browser") {
+    ctx.beginPath();
+    ctx.arc(32, 32, 20, 0, 7);
+    ctx.fillStyle = down(mix(sea, paper, 12), mix(sea, paper, 46), 12, 52);
+    ctx.fill();
+    line("M12 32h40M14.5 22.5h35M14.5 41.5h35M32 12c-14 10-14 30 0 40M32 12c14 10 14 30 0 40", mix(navy, sea, 35), 2.4);
+  } else if (app === "terminal") {
+    line("M15 22l10 9-10 9", mix(sea, paper, 50), 5);
+    line("M31 42h17", paper, 5);
+  } else if (app === "photos") {
+    ctx.beginPath();
+    ctx.arc(44, 20, 7.5, 0, 7);
+    ctx.fillStyle = down(mix(sea, paper, 45), sea, 12, 28);
+    ctx.fill();
+    shape("M-2 52 19 26q3-3 6 0l24 28v12H-2z", down(mix(sea, paper, 85), mix(navy, sea, 50), 24, 64));
+    shape("M22 64 41 40q3-3 6 0l20 24z", down(mix(navy, sea, 45), navy, 38, 64));
+  } else {
+    line("M14 20h36M14 32h36M14 44h36", mix(paper, graphite, 60), 4);
+    for (const [cx, cy] of [[40, 20], [23, 32], [35, 44]] as const) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, 6, 0, 7);
+      ctx.fillStyle = paper;
+      ctx.fill();
+      ctx.strokeStyle = mix(navy, sea, 40);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+  // Light on the upper edge.
+  ctx.beginPath();
+  ctx.roundRect(1, 1, 62, 62, 14);
+  ctx.strokeStyle = down(mix(paper, "transparent", 55), mix(paper, "transparent", 1), 0, 30);
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.restore();
+}
+
 /** Draws it in a context scaled so that the desktop is WIDTH by HEIGHT. `press` is 1 as a button goes down. */
 export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lang: Lang, paint: Paints, press = 0) {
   const words = WORDS[lang];
@@ -154,9 +246,15 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
   fill(paint.graphite, 0.5);
   ctx.fillRect(0, 0, WIDTH, 34);
   fill(paint.paper);
-  write("09:41", WIDTH / 2, 23, 15, 600, "center");
+  write("09:41", WIDTH / 2, 23, 16, 600, "center");
+  // Network, sound, battery.
+  ctx.strokeStyle = paint.paper;
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = ctx.lineJoin = "round";
+  ctx.stroke(new Path2D("M1144 15q9-8 18 0M1148 19.5q5-4.5 10 0M1153 24h.01M1182 14.5h4l5-4v13l-5-4h-4zM1196 13.5q3 3.5 0 7M1218 11.5h24a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-24a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2zM1248 15.5v3"));
+  box(1219, 14.5, 17, 5, 1);
 
-  const frame = (title: string) => {
+  const frame = (title: string, app: AppIcon) => {
     ctx.save();
     ctx.shadowColor = mix(paint.graphite, "transparent", paint.dark ? 80 : 40);
     ctx.shadowBlur = 50;
@@ -166,14 +264,18 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
     ctx.restore();
     fill(graphite, 0.07);
     box(170, 90, 940, 46, [16, 16, 0, 0]);
+    drawAppIcon(ctx, app, 200, 113, 28, paint);
     fill(graphite);
-    write(title, 640, 119, 16, 600, "center");
-    fill(graphite, 0.25);
-    for (const x of [1030, 1056, 1082]) box(x, 107, 12, 12, 6);
+    write(title, 224, 119, 17, 600);
+    // Minimise, maximise, close.
+    ctx.strokeStyle = graphite;
+    ctx.globalAlpha = 0.65;
+    ctx.lineWidth = 2;
+    ctx.stroke(new Path2D("M994 118h12M1034 107h12v12h-12zM1074 107l12 12m0-12-12 12"));
   };
 
   if (desktop.app === "notes") {
-    frame(words.notes);
+    frame(words.notes, "notes");
     fill(graphite, 0.045);
     box(170, 136, 280, 544, [0, 0, 0, 16]);
     const notes = desktop.old === "deleted" ? [words.fresh] : [words.fresh, words.old];
@@ -205,7 +307,7 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
   }
 
   if (desktop.app === "browser") {
-    frame(words.browser);
+    frame(words.browser, "browser");
     if (!desktop.results) {
       fill(graphite);
       write(words.ask, 640, 226, 34, 600, "center");
@@ -225,33 +327,30 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
     }
   }
 
-  // The dock.
-  fill(paper, 0.55);
-  box(520, 706, 240, 80, 24);
-  for (const [name, app] of [["notes", "notes"], ["browser", "browser"]] as const) {
-    const [x, y] = at(PLACES[name]);
-    fill(app === "notes" ? paint.paper : sea);
-    box(x - 28, y - 28, 56, 56, 15);
-    if (app === "notes") {
-      fill(sea);
-      for (const [i, w] of [30, 30, 18].entries()) box(x - 15, y - 13 + i * 11, w, 4, 2);
-    } else {
-      ctx.globalAlpha = 1;
-      ctx.strokeStyle = paint.paper;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(x, y, 15, 0, 7);
-      ctx.moveTo(x - 15, y);
-      ctx.lineTo(x + 15, y);
-      ctx.moveTo(x + 7, y);
-      ctx.ellipse(x, y, 7, 15, 0, 0, 7);
-      ctx.stroke();
+  // The dock, with the name of the app that the pointer is on.
+  fill(paint.dark ? paint.graphite : paint.paper, 0.6);
+  box(388, 704, 504, 86, 26);
+  ctx.strokeStyle = paint.paper;
+  ctx.globalAlpha = paint.dark ? 0.16 : 0.6;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  DOCK.forEach((app, i) => {
+    const [x, y] = [430 + i * 84, at(PLACES.notes)[1]];
+    drawAppIcon(ctx, app, x, y, 64, paint);
+    if (app === desktop.app) {
+      fill(paint.dark ? paint.paper : paint.graphite);
+      box(x - 9, y + 36, 18, 4, 2);
     }
-    if (desktop.app === app) {
-      fill(graphite);
-      box(x - 3, y + 34, 6, 6, 3);
+    const [left, top] = at(desktop.cursor);
+    if ((app === "notes" || app === "browser") && Math.hypot(left - x, top - y) < 34) {
+      ctx.font = '600 20px "Inter Variable", sans-serif';
+      const width = ctx.measureText(words[app]).width + 32;
+      fill(paint.graphite, 0.88);
+      box(x - width / 2, y - 88, width, 38, 12);
+      fill(paint.paper);
+      write(words[app], x, y - 62, 20, 600, "center");
     }
-  }
+  });
 
   const [x, y] = at(desktop.cursor);
   if (press > 0) {
