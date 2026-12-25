@@ -13,9 +13,10 @@ order: 5
 | `GEMINI_MODEL` | The Gemini model; `gemini-4-live` by default |
 | `XDG_CONFIG_HOME` | Where the settings are; `~/.config` by default |
 | `XDG_DATA_HOME` | Where the history is; `~/.local/share` by default |
+| `SKYHAND_TRACE` | `0` keeps no trace of the sessions |
 | `SKYHAND_SERVICE` | `1` writes the link to `$XDG_RUNTIME_DIR/skyhand/url` instead of printing it |
 
-`GEMINI_API_KEY` and `GEMINI_MODEL` can also be in a `.env` file in the folder where the server starts: the source folder with `make run`, `~/.config/skyhand` in the app. The environment wins over that file.
+`GEMINI_API_KEY`, `GEMINI_MODEL` and `SKYHAND_TRACE` can also be in a `.env` file in the folder where the server starts: the source folder with `make run`, `~/.config/skyhand` in the app. The environment wins over that file.
 
 The address (`127.0.0.1`), the port (8765) and the action limits are fixed in the code.
 
@@ -29,7 +30,7 @@ The address (`127.0.0.1`), the port (8765) and the action limits are fixed in th
 | `~/.config/skyhand/idle.json`, `idle.key` | After how many minutes a forgotten session ends, signed in the same way; anything else means 5 |
 | `~/.config/skyhand/language` | `en` or `vi`; anything else means `en` |
 | `~/.config/skyhand/electron/` | The data of the app's window |
-| `~/.local/share/skyhand/history.db` | The history: SQLite, not encrypted |
+| `~/.local/share/skyhand/history.db` | The history and the traces: SQLite, not encrypted |
 
 With neither `settings.json` nor `settings.key`, the level is When needed. To set it from the source folder, run this and restart Skyhand:
 

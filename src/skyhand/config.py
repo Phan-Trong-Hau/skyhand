@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 
 _API_KEY = "GEMINI_API_KEY"
 _VALID_KEY = re.compile(r"[\w.~+/=-]{20,512}", re.ASCII)  # no quotes, spaces or new lines
+_OFF = {"0", "false", "no", "off"}
 _KEY_SIZE = 32  # of the random key that signs a setting, in the .key beside it
 
 
@@ -26,6 +27,7 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8765
     max_actions: int = 15
+    trace: bool = True  # keep a trace of each session in the history
 
 
 def history_path(env: Mapping[str, str]) -> Path:
@@ -174,7 +176,8 @@ def load_settings(
     if need_key and not api_key:
         raise ConfigError("GEMINI_API_KEY is not set (export it or put it in .env)")
     model = values.get("GEMINI_MODEL", "").strip() or Settings.model
-    return Settings(api_key=api_key, model=model)
+    trace = values.get("SKYHAND_TRACE", "").strip().casefold() not in _OFF
+    return Settings(api_key=api_key, model=model, trace=trace)
 
 
 def _read_env_file(path: Path | None) -> dict[str, str]:
