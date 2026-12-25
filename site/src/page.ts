@@ -150,7 +150,7 @@ export function renderPage(lang: Lang): string {
         </div>
         <p class="mt-4 text-[14px] text-ink-2">${t.hero.note}</p>
       </div>
-      <div class="horizon"><canvas data-orb="listening" aria-hidden="true"></canvas></div>
+      <div class="horizon"><canvas data-orb="idle" aria-hidden="true"></canvas></div>
       <canvas data-hand aria-hidden="true" class="pointer-events-none absolute inset-0 size-full"></canvas>
       <p class="heard">${icon("Mic", "size-5 shrink-0 text-accent-ink")}<q>${t.hero.heard}</q></p>
     </section>
