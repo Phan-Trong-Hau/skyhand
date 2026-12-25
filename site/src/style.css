@@ -49,7 +49,6 @@
   --color-amber-on: var(--amber-on);
   --color-amber-ink: var(--amber-ink);
   --color-amber-soft: var(--amber-soft);
-  --color-clay-ink: var(--clay-ink);
   --color-stop: var(--stop);
   --color-stop-on: var(--stop-on);
   --color-stop-ink: var(--stop-ink);
@@ -676,28 +675,18 @@
     overflow: hidden;
     min-height: 490px;
     border-radius: 32px;
-    background: linear-gradient(var(--sand), color-mix(in oklab, var(--sand) 88%, var(--clay)));
+    background: linear-gradient(var(--control), var(--panel));
     box-shadow: 0 0 0 0.5px var(--outline);
     padding: 28px;
     &[data-art="touch"] {
-      background: linear-gradient(color-mix(in oklab, var(--clay-soft) 60%, var(--sand)), var(--clay-soft));
       cursor: pointer;
       user-select: none;
     }
     &[data-art="type"] {
-      --ink: var(--cream);
-      --ink-2: var(--umber-ink);
-      --accent-ink: var(--honey);
-      background: radial-gradient(90% 60% at 50% 30%, color-mix(in oklab, var(--clay) 26%, var(--umber)), transparent), var(--umber);
-      color: var(--ink);
       @media (48rem <= width < 64rem) {
         grid-column: span 2;
       }
     }
-  }
-  /* Warm light behind the whole section, which fades into the neutral page. */
-  .warm {
-    background: linear-gradient(transparent, color-mix(in srgb, var(--sand) 55%, transparent) 30% 65%, transparent);
   }
 
   /* The keyboard to try. The buttons are not seen: src/keys.ts lays them on the drawn caps. */
@@ -730,14 +719,14 @@
         grid-column: span 14;
       }
       &:focus-visible {
-        outline: 3px solid var(--umber);
+        outline: 3px solid var(--graphite);
         outline-offset: -3px;
-        box-shadow: 0 0 0 4px var(--honey);
+        box-shadow: 0 0 0 4px var(--paper), 0 0 0 7px var(--accent-ink);
       }
     }
   }
   .card:not(.live) .keys .down {
-    background: color-mix(in srgb, var(--honey) 55%, transparent);
+    background: color-mix(in srgb, var(--sea) 55%, transparent);
   }
   .readout {
     position: absolute;
@@ -747,10 +736,9 @@
     height: 44px;
     align-items: center;
     border-radius: 14px;
-    background: color-mix(in srgb, var(--umber) 60%, black);
-    box-shadow: inset 0 1px 3px rgb(0 0 0 / 0.4);
+    background: var(--well);
     padding-inline: 16px;
-    color: var(--honey);
+    color: var(--ink);
     font: 500 16px/1 var(--font-mono);
     white-space: pre;
     /* The caret. */
@@ -761,7 +749,7 @@
       margin-left: 2px;
       vertical-align: middle;
       border-radius: 2px;
-      background: currentColor;
+      background: var(--accent);
       content: "";
     }
     & .hint {
@@ -779,9 +767,9 @@
     left: 28px;
     z-index: 1;
     border-radius: 999px;
-    background: var(--honey);
+    background: var(--primary);
     padding: 6px 14px;
-    color: var(--umber);
+    color: var(--primary-on);
     font-size: 14px;
     font-weight: 600;
     &:not(:focus) {

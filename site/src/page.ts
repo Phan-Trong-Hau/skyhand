@@ -228,8 +228,7 @@ export function renderPage(lang: Lang): string {
       </div>
     </section>
 
-    <section id="what" class="warm">
-      <div class="section">
+    <section id="what" class="section">
       ${heading(t.what.title, t.what.text, "max-w-[620px]")}
       <ul id="cards" class="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         ${each(t.what.cards, ([title, text], i) => `<li class="reveal card" data-art="${ART[i]}">
@@ -241,12 +240,11 @@ export function renderPage(lang: Lang): string {
       </ul>
       <ul id="more" class="mt-14 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         ${each(t.what.more, ([title, text], i) => `<li class="reveal">
-          ${icon(pick(small, i), "size-6 text-clay-ink")}
+          ${icon(pick(small, i), "size-6 text-accent-ink")}
           <h3 class="mt-3 font-semibold">${title}</h3>
           <p class="mt-1 text-pretty text-[15px] text-ink-2">${text}</p>
         </li>`)}
       </ul>
-      </div>
     </section>
 
     <section id="safety" class="section">

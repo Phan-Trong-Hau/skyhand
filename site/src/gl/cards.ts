@@ -11,7 +11,7 @@ const COMMON = `
 precision highp float;
 uniform vec2 uSize, uPointer;
 uniform float uTime, uTurn;
-uniform vec3 uDark, uClay, uHoney, uPaper, uDeep, uPale;
+uniform vec3 uDark, uSea, uPaper, uDeep, uPale;
 
 mat3 rotX(float a) { float c = cos(a), s = sin(a); return mat3(1.,0.,0., 0.,c,-s, 0.,s,c); }
 mat3 rotY(float a) { float c = cos(a), s = sin(a); return mat3(c,0.,s, 0.,1.,0., -s,0.,c); }
@@ -92,9 +92,9 @@ vec4 paint(vec3 p, float m, vec3 n) {
     vec3 e = normalize(gaze() * p);
     float a = acos(clamp(e.z, -1., 1.)), w = atan(e.y, e.x);
     float wide = .22 + .03 * sin(uTime * 1.1);
-    vec3 iris = mix(uClay, uHoney, smoothstep(.62, .3, a) * (.6 + .25 * sin(w * 24.) * sin(w * 11. + 1.)));
+    vec3 iris = mix(uSea, uPale, smoothstep(.62, .3, a) * (.6 + .25 * sin(w * 24.) * sin(w * 11. + 1.)));
     vec3 c = mix(iris, uDeep, smoothstep(.6, .66, a));
-    c += uHoney * .4 * smoothstep(.02, 0., abs(a - .8)); // rings of glass further in
+    c += uSea * .5 * smoothstep(.02, 0., abs(a - .8)); // rings of glass further in
     return vec4(mix(uDark, c, smoothstep(wide, wide + .025, a)), 1.6);
   }
   vec3 q = m < 2.5 ? inPane(p, 0) : m < 3.5 ? inPane(p, 1) : inPane(p, 2);
@@ -103,10 +103,10 @@ vec4 paint(vec3 p, float m, vec3 n) {
     vec2 s = q.xy;
     c = mix(c, uPale, step(.24, s.y));
     float dots = min(min(length(s - vec2(-.48, .3)), length(s - vec2(-.4, .3))), length(s - vec2(-.32, .3)));
-    c = mix(uClay, c, smoothstep(.018, .026, dots));
+    c = mix(uSea, c, smoothstep(.018, .026, dots));
     float row = fract((s.y + .3) * 8.), line = floor((s.y + .3) * 8.);
     float ink = step(.3, row) * step(row, .68) * step(s.y, .2) * step(-.28, s.y) * step(-.48, s.x) * step(s.x, .1 + .3 * sin(line * 2.4 + m));
-    c = mix(c, mix(uClay, uPale, .4), ink * .8);
+    c = mix(c, mix(uSea, uPale, .45), ink * .8);
   }
   return vec4(c, .5);
 }`;
@@ -162,10 +162,10 @@ vec4 paint(vec3 p, float m, vec3 n) {
   if (m < 1.5) {
     vec3 q = inMouse(p);
     float left = step(q.x, 0.) * step(.16, q.y);
-    return vec4(mix(uPaper, uHoney, left * clamp(uPress, 0., 1.) * .8), .8);
+    return vec4(mix(uPaper, uSea, left * clamp(uPress, 0., 1.) * .75), .8);
   }
-  if (m < 2.5) return vec4(uClay * (.85 + .15 * sin(atan(inMouse(p).z - .38, inMouse(p).y - .52) * 26. + uTime)), 1.);
-  return vec4(abs(inPointer(p).z) > .125 ? uClay : mix(uClay, uPaper, .6), 1.);
+  if (m < 2.5) return vec4(uSea * (.85 + .15 * sin(atan(inMouse(p).z - .38, inMouse(p).y - .52) * 26. + uTime)), 1.);
+  return vec4(abs(inPointer(p).z) > .125 ? uSea : mix(uSea, uPaper, .75), 1.);
 }`;
 
 const glsl = (value: number) => value.toFixed(3);
@@ -209,11 +209,11 @@ vec2 map(vec3 p) {
   return vec2(d.x / ${glsl(SCALE)}, d.y);
 }
 vec4 paint(vec3 p, float m, vec3 n) {
-  if (m > 35.) return vec4(uClay, .7);
+  if (m > 35.) return vec4(mix(uDark, uPale, .16), .7);
   vec3 q = inBoard(p);
   bool space = m > 28.5 && m < 29.5, other = m > 18.5 && m < 19.5 || m > 26.5 && !space;
-  vec3 c = space ? uHoney : other ? mix(uPaper, uClay, .45) : uPaper;
-  c = mix(c, uHoney, clamp(downAt(m), 0., 1.) * .7);
+  vec3 c = space ? uSea : other ? uPale : uPaper;
+  c = mix(c, space ? uPale : mix(uSea, uPaper, .3), clamp(downAt(m), 0., 1.) * (space ? .3 : .85));
   float ink = texture2D(uWords, vec2(q.x / 10. + .5, q.y / (4. * ROW) + .5)).a * smoothstep(.6, .9, onBoard(n).z);
   return vec4(mix(c, uDark, ink), .6);
 }`;
@@ -265,15 +265,14 @@ export async function cards(all: readonly Card[]): Promise<false | (() => void)[
   await document.fonts.load('600 92px "Inter Variable"', "esc").catch(() => {});
   const push = words(gl);
   const shaders = { see: SEE, touch: TOUCH, type: TYPE };
-  const palette = colors(document.body, ["umber", "clay", "honey", "cream"]);
+  const palette = colors(document.body, ["graphite", "sea", "paper"]);
   const between = (a: readonly number[], b: readonly number[], t: number) => a.map((v, i) => v + (b[i]! - v) * t);
   const shared = {
-    uDark: palette.umber,
-    uClay: palette.clay,
-    uHoney: palette.honey,
-    uPaper: palette.cream,
-    uDeep: between(palette.umber, palette.cream, 0.12),
-    uPale: between(palette.umber, palette.cream, 0.76),
+    uDark: palette.graphite,
+    uSea: palette.sea,
+    uPaper: palette.paper,
+    uDeep: between(palette.graphite, palette.paper, 0.12),
+    uPale: between(palette.graphite, palette.paper, 0.76),
   };
   const wakers: (() => void)[] = [];
   for (const { root, canvas, art, state } of all) {
