@@ -15,14 +15,19 @@ const pages: Plugin = {
   },
 };
 
-/** The logo lives outside site/. A build follows the path there; the dev server cannot. */
+/**
+ * The logo lives outside site/. A build follows the path there; the dev server cannot.
+ * /favicon.svg is what the demo's app window asks for in development, where its base is "/".
+ */
 const logo: Plugin = {
   name: "skyhand-logo",
   configureServer(server) {
-    server.middlewares.use("/assets/logo/skyhand.svg", (_request, response) => {
-      response.setHeader("content-type", "image/svg+xml");
-      createReadStream(new URL("../assets/logo/skyhand.svg", import.meta.url)).pipe(response);
-    });
+    for (const path of ["/assets/logo/skyhand.svg", "/favicon.svg"]) {
+      server.middlewares.use(path, (_request, response) => {
+        response.setHeader("content-type", "image/svg+xml");
+        createReadStream(new URL("../assets/logo/skyhand.svg", import.meta.url)).pipe(response);
+      });
+    }
   },
 };
 
