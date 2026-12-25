@@ -2,8 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type Level, LEVELS } from "../../web/src/lib/level";
+import { type Desktop, EMPTY } from "../../web/src/playground/desktop";
 import { asksFirst, JOBS } from "../../web/src/playground/script";
 import { COPY } from "../src/copy";
+import { chord } from "../src/chord";
+import { laptop } from "../src/laptop";
 import { renderPage } from "../src/page";
 
 const read = (path: string) => readFileSync(join(import.meta.dirname, "../..", path), "utf8");
@@ -16,6 +19,20 @@ it("asks for the same calls as the server", () => {
   const asked = (level: Level) =>
     Object.values(JOBS).map(({ steps }) => steps.filter((s) => asksFirst(level, s.name, s.args("vi"))).length);
   expect(LEVELS.map((id) => asked(id))).toEqual([[3, 3, 3], [1, 1, 1], [0, 0, 0]]);
+});
+
+it("lights the keys that skyhand presses, and pastes text as it does", () => {
+  const drawn = JSON.parse(/data-keys="([^"]+)"/.exec(laptop(""))![1]!.replaceAll("&quot;", '"')) as Record<string, string>;
+  for (const [name, job] of Object.entries(JOBS)) {
+    let desktop: Desktop = EMPTY;
+    for (const step of job.steps) {
+      const next = step.change(desktop, "en");
+      const expected = { click: [], type_text: ["ctrl", "v"], press_keys: step.args("en").keys }[step.name];
+      expect(chord(desktop, next), `${name}: ${step.name}`).toEqual(expected);
+      for (const key of chord(desktop, next)) expect(drawn[key]).toMatch(/^M[^NaN]+z$/);
+      desktop = next;
+    }
+  }
 });
 
 it("reaches nothing outside the page", () => {

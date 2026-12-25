@@ -50,11 +50,7 @@
   }
   body {
     overflow-x: clip;
-    background:
-      radial-gradient(60% 55% at 50% 38%, var(--canvas-glow), transparent),
-      radial-gradient(70% 60% at 8% 100%, var(--canvas-tint), transparent),
-      radial-gradient(60% 60% at 100% 0%, var(--canvas-tint), transparent), var(--canvas);
-    background-attachment: fixed;
+    background: var(--canvas); /* one tone, so that no part of the page has an edge; the scenes bring the light */
     color: var(--ink);
     font-size: 16px;
     line-height: 1.5;
@@ -178,9 +174,6 @@
     mix-blend-mode: overlay;
     pointer-events: none;
     content: "";
-  }
-  .scene-dawn {
-    background: var(--panel);
   }
   .scene-night {
     color-scheme: dark;

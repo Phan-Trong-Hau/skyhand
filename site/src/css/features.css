@@ -15,9 +15,11 @@
 @layer components {
   /* Registered colours (see @property), so the sky fades between states. */
   .scene-state {
-    --low: var(--panel);
-    --high: var(--panel);
-    background: linear-gradient(var(--high), var(--low));
+    --low: color-mix(in oklab, var(--sea) 17%, var(--canvas));
+    --high: color-mix(in oklab, var(--sea) 4%, var(--canvas));
+    background:
+      radial-gradient(48% 55% at 74% 40%, var(--canvas-glow), transparent),
+      linear-gradient(var(--high), var(--low));
     padding-bottom: calc(16cqw + 24px);
     transition:
       --low 0.7s ease-out,

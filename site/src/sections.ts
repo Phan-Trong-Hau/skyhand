@@ -3,10 +3,11 @@ import { type Copy, COPY, type Lang } from "./copy.ts";
 import { type Hand, paths } from "./hand.ts";
 import { icon, type IconName } from "./icons.ts";
 import { KEYS } from "./keys.ts";
+import { laptop } from "./laptop.ts";
 import { each, link } from "./layout.ts";
 import { REPO } from "./release.ts";
 
-/** The current that runs behind two of the scenes. */
+/** The current that runs behind the night scene. */
 const RISING: Hand = {
   spread: 0.06,
   fingers: [
@@ -128,8 +129,8 @@ function tryIt(lang: Lang, root: string): string {
   const t = COPY[lang].demo;
   return `<section id="demo" class="pt-10">
       ${sectionHead(t.title, t.text)}
-      <div class="scene scene-dawn">
-        ${handArt(RISING, 1400, 900, 12)}
+      <div class="scene scene-studio">
+        <div class="daylight" aria-hidden="true"></div>
         <p class="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-[14px] text-ink-2"><span class="rounded-full bg-primary px-3 py-1 text-[13px] font-semibold text-primary-on">${t.badge}</span><span class="text-pretty">${t.note}</span></p>
         <div class="play">
           <div class="play-still window mx-auto w-full max-w-[360px] sm:max-w-[1040px]">
@@ -140,7 +141,7 @@ function tryIt(lang: Lang, root: string): string {
               <div role="group" aria-label="${t.pick}" class="flex flex-wrap gap-2">
                 ${each(Object.entries(t.jobs), ([job, label]) => `<button type="button" data-job="${job}" class="press sim-job">${label}</button>`)}
               </div>
-              <div class="sim-screen window"><canvas role="img" aria-label="${t.screen.none}"></canvas><button type="button" class="sim-stop press" hidden><span aria-hidden="true">STOP</span><span class="sr-only">${t.stop}</span></button></div>
+              ${laptop(`<canvas role="img" aria-label="${t.screen.none}"></canvas><button type="button" class="sim-stop press" hidden><span aria-hidden="true">STOP</span><span class="sr-only">${t.stop}</span></button>`)}
               <p class="sim-says" role="status">${t.moments.ready}</p>
             </div>
             <div class="sim-app window"><iframe title="${t.frame}" allow="microphone 'none'; display-capture 'none'; camera 'none'"></iframe></div>

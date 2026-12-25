@@ -73,19 +73,66 @@ export const WORDS = {
 export const WIDTH = 1280;
 export const HEIGHT = 800;
 
-export type Paints = Record<"paper" | "graphite" | "sea", string>;
+export type Paints = Record<"paper" | "graphite" | "sea" | "navy", string> & { dark: boolean };
 
 /** The logo's colours, from the design's tokens. */
-export function paints(from: Element = document.documentElement): Paints {
+export function paints(from: Element = document.documentElement, dark = matchMedia("(prefers-color-scheme: dark)").matches): Paints {
   const style = getComputedStyle(from);
   const read = (name: string) => style.getPropertyValue(`--${name}`).trim();
-  return { paper: read("paper"), graphite: read("graphite"), sea: read("sea") };
+  return { paper: read("paper"), graphite: read("graphite"), sea: read("sea"), navy: read("navy"), dark };
+}
+
+const mix = (a: string, b: string, percent: number) => `color-mix(in oklab, ${a} ${percent}%, ${b})`;
+
+/** Hills of water under a rising ball, in the logo's colours; by night in the dark theme. */
+function drawWallpaper(ctx: CanvasRenderingContext2D, { paper, graphite, sea, navy, dark }: Paints) {
+  const night = mix(navy, graphite, 70);
+  const down = (from: number, to: number, ...colors: string[]) => {
+    const gradient = ctx.createLinearGradient(0, from, 0, to);
+    colors.forEach((color, i) => gradient.addColorStop(i / (colors.length - 1), color));
+    return gradient;
+  };
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = dark ? down(0, 560, graphite, night, mix(sea, navy, 45)) : down(0, 560, mix(sea, paper, 34), mix(sea, paper, 12), paper);
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+
+  const [x, y, r] = [880, 330, 128];
+  const glow = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 3.4);
+  glow.addColorStop(0, mix(dark ? sea : paper, "transparent", dark ? 55 : 90));
+  glow.addColorStop(1, mix(dark ? sea : paper, "transparent", 1)); // not "transparent", which is black
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  const ball = ctx.createRadialGradient(x - 44, y - 52, 8, x, y, r);
+  const [light, middle, deep] = dark ? [mix(paper, sea, 72), mix(sea, paper, 82), mix(sea, navy, 52)] : [paper, mix(sea, paper, 52), sea];
+  for (const [stop, color] of [[0, light], [0.5, middle], [1, deep]] as const) ball.addColorStop(stop, color!);
+  ctx.fillStyle = ball;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, 7);
+  ctx.fill();
+
+  // Each hill: its height at the left, twice between, and at the right; then the colours of its crest and foot.
+  const hills = dark
+    ? [[470, 330, 560, 420, mix(sea, navy, 62), mix(sea, navy, 20)], [500, 640, 390, 520, mix(sea, navy, 42), navy], [640, 500, 700, 560, mix(sea, navy, 26), night], [690, 780, 590, 730, mix(sea, navy, 12), graphite]] as const
+    : [[470, 330, 560, 420, mix(sea, paper, 22), mix(sea, paper, 46)], [500, 640, 390, 520, mix(sea, paper, 40), mix(sea, paper, 78)], [640, 500, 700, 560, mix(sea, paper, 74), mix(navy, sea, 28)], [690, 780, 590, 730, mix(navy, sea, 22), mix(navy, sea, 72)]] as const;
+  for (const [a, b, c, d, crest, foot] of hills) {
+    ctx.beginPath();
+    ctx.moveTo(0, a);
+    ctx.bezierCurveTo(WIDTH * 0.32, b, WIDTH * 0.62, c, WIDTH, d);
+    ctx.lineTo(WIDTH, HEIGHT);
+    ctx.lineTo(0, HEIGHT);
+    ctx.fillStyle = down(Math.min(a, d) - 40, HEIGHT, crest, foot);
+    ctx.fill();
+  }
 }
 
 /** Draws it in a context scaled so that the desktop is WIDTH by HEIGHT. `press` is 1 as a button goes down. */
 export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lang: Lang, paint: Paints, press = 0) {
   const words = WORDS[lang];
-  const { paper, graphite, sea } = paint;
+  const { sea } = paint;
+  // Of the windows: in the dark theme the two change places, and what is on them is a little lighter.
+  const paper = paint.dark ? mix(paint.paper, paint.graphite, 9) : paint.paper;
+  const graphite = paint.dark ? paint.paper : paint.graphite;
+  const link = paint.dark ? mix(sea, paint.paper, 62) : sea;
   const fill = (color: string, alpha = 1) => {
     ctx.globalAlpha = alpha;
     ctx.fillStyle = color;
@@ -102,29 +149,16 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
   };
   const at = ([x, y]: Point): Point => [(x / 1000) * WIDTH, (y / 1000) * HEIGHT];
 
-  // The wallpaper: paper, and the logo large on it.
-  fill(paper);
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  fill(graphite, 0.07);
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
-  ctx.strokeStyle = graphite;
-  ctx.lineCap = "round";
-  ctx.globalAlpha = 0.12;
-  ctx.lineWidth = 58;
-  ctx.beginPath();
-  ctx.arc(WIDTH / 2, HEIGHT * 0.45, 190, -0.4, 5.05);
-  ctx.stroke();
-  fill(sea, 0.85);
-  box(WIDTH / 2 - 44, HEIGHT * 0.45 - 44, 88, 88, 44);
+  drawWallpaper(ctx, paint);
 
-  fill(graphite, 0.9);
+  fill(paint.graphite, 0.5);
   ctx.fillRect(0, 0, WIDTH, 34);
-  fill(paper);
+  fill(paint.paper);
   write("09:41", WIDTH / 2, 23, 15, 600, "center");
 
   const frame = (title: string) => {
     ctx.save();
-    ctx.shadowColor = `color-mix(in srgb, ${graphite} 28%, transparent)`;
+    ctx.shadowColor = mix(paint.graphite, "transparent", paint.dark ? 80 : 40);
     ctx.shadowBlur = 50;
     ctx.shadowOffsetY = 18;
     fill(paper);
@@ -149,7 +183,7 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
         fill(sea);
         box(184, 178 + i * 84, 252, 72, 12);
       }
-      fill(i === chosen ? paper : graphite);
+      fill(i === chosen ? paint.paper : graphite);
       write(name, 204, 208 + i * 84, 18, 600);
       ctx.globalAlpha = 0.75;
       write(i ? words.list[1] : (desktop.note ?? words.empty), 204, 234 + i * 84, 15);
@@ -164,7 +198,7 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
       fill(graphite, desktop.note === null ? 0.5 : 1);
       write(desktop.note ?? words.empty, 490, 262, 20);
       if (desktop.saved) {
-        fill(sea);
+        fill(link);
         write(`✓ ${words.saved}`, 1076, 208, 16, 600, "right");
       }
     }
@@ -183,7 +217,7 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
     write(desktop.query || words.ask, 370, y + 37, 20);
     if (desktop.results) {
       words.results.forEach(([title, text], i) => {
-        fill(sea);
+        fill(link);
         write(title, 340, 278 + i * 104, 22, 600);
         fill(graphite, 0.8);
         write(text, 340, 308 + i * 104, 17);
@@ -192,18 +226,18 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
   }
 
   // The dock.
-  fill(graphite, 0.12);
+  fill(paper, 0.55);
   box(520, 706, 240, 80, 24);
   for (const [name, app] of [["notes", "notes"], ["browser", "browser"]] as const) {
     const [x, y] = at(PLACES[name]);
-    fill(app === "notes" ? paper : sea);
+    fill(app === "notes" ? paint.paper : sea);
     box(x - 28, y - 28, 56, 56, 15);
     if (app === "notes") {
       fill(sea);
       for (const [i, w] of [30, 30, 18].entries()) box(x - 15, y - 13 + i * 11, w, 4, 2);
     } else {
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = paper;
+      ctx.strokeStyle = paint.paper;
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(x, y, 15, 0, 7);
@@ -237,9 +271,9 @@ export function drawDesktop(ctx: CanvasRenderingContext2D, desktop: Desktop, lan
   ctx.globalAlpha = 1;
   ctx.lineJoin = "round";
   ctx.lineWidth = 3;
-  ctx.strokeStyle = paper;
+  ctx.strokeStyle = paint.paper;
   ctx.stroke();
-  ctx.fillStyle = graphite;
+  ctx.fillStyle = paint.graphite;
   ctx.fill();
   ctx.restore();
 }

@@ -1,13 +1,15 @@
 /** The demo: the app's own window in a frame, and the pretend desktop that it controls, drawn here. */
 import { type Desktop, drawDesktop, EMPTY, HEIGHT, type Lang, paints, type Point, WIDTH } from "../../web/src/playground/desktop";
+import { chord } from "./chord";
 
 const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 const PRESS_MS = 420;
+const dark = matchMedia("(prefers-color-scheme: dark)");
 
 /** Draws the desktop, with the pointer gliding to where it goes. */
 function screen(canvas: HTMLCanvasElement, lang: Lang) {
   const ctx = canvas.getContext("2d")!;
-  const paint = paints(canvas);
+  let paint = paints(canvas, dark.matches);
   let desktop = EMPTY;
   let from: Point = EMPTY.cursor;
   let start = 0;
@@ -31,6 +33,10 @@ function screen(canvas: HTMLCanvasElement, lang: Lang) {
     canvas.height = Math.round((canvas.width * HEIGHT) / WIDTH);
     draw();
   }).observe(canvas);
+  dark.addEventListener("change", () => {
+    paint = paints(canvas, dark.matches);
+    draw();
+  });
   void document.fonts.load('600 16px "Inter Variable"').then(() => draw());
 
   return {
@@ -59,6 +65,25 @@ function screen(canvas: HTMLCanvasElement, lang: Lang) {
   };
 }
 
+/** The laptop's keys and trackpad light up as skyhand uses them. */
+function deck(svg: SVGSVGElement) {
+  const keys = JSON.parse(svg.dataset.keys!) as Record<string, string>;
+  const pressed = svg.querySelector(".pressed")!;
+  const pad = svg.querySelector(".pad")!;
+  const flash = (element: Element) => {
+    element.classList.add("lit");
+    setTimeout(() => element.classList.remove("lit"), 260);
+  };
+  return {
+    press(names: string[]) {
+      if (!names.length) return;
+      pressed.setAttribute("d", names.map((name) => keys[name]).join(""));
+      flash(pressed);
+    },
+    tap: (after: number) => window.setTimeout(flash, after, pad),
+  };
+}
+
 export function open(sim: HTMLElement) {
   const lang = sim.dataset.lang as Lang;
   const copy = JSON.parse(sim.dataset.copy!) as {
@@ -70,6 +95,9 @@ export function open(sim: HTMLElement) {
   const says = sim.querySelector(".sim-says")!;
   const stop = sim.querySelector<HTMLButtonElement>(".sim-stop")!;
   const show = screen(canvas, lang);
+  const { press, tap } = deck(sim.querySelector<SVGSVGElement>(".base")!);
+  let last = EMPTY;
+  let tapping = 0;
   const tell = (message: object) =>
     frame.contentWindow?.postMessage({ skyhand: true, ...message }, location.origin === "null" ? "*" : location.origin);
 
@@ -77,13 +105,19 @@ export function open(sim: HTMLElement) {
     if (source !== frame.contentWindow || !data?.skyhand) return;
     if (data.ready) sim.parentElement!.classList.add("ready");
     if (data.moment in copy.moments) says.innerHTML = copy.moments[data.moment]!; // our own words, see copy.ts
-    if (data.moment === "stopped") show.freeze();
+    if (data.moment === "stopped") {
+      show.freeze();
+      clearTimeout(tapping);
+    }
     if (typeof data.armed === "boolean") {
       stop.hidden = !data.armed;
       sim.classList.toggle("armed", data.armed);
     }
     if (data.desktop) {
       show.show(data.desktop, data.glide, data.click);
+      if (data.click) tapping = tap(data.glide * 0.86);
+      press(chord(last, data.desktop));
+      last = data.desktop;
       canvas.setAttribute("aria-label", copy.screen[data.desktop.app as Desktop["app"]]);
     }
   });
