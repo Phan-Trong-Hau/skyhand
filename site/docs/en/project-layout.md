@@ -24,6 +24,7 @@ order: 7
 | `tools.py` | The tools, their arguments, and the gate that every call goes through |
 | `safety.py` | STOP, levels, blocked keys, action limit |
 | `input.py` | The virtual mouse and keyboard |
+| `apps.py` | Finds and starts installed applications |
 | `server.py`, `protocol.py` | HTTP and WebSocket |
 | `frames.py` | Compares pictures |
 | `wayland.py`, `screen.py` | Screen capture |

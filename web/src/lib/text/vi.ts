@@ -105,6 +105,7 @@ export const vi: Text = {
     empty: "Chưa có thao tác nào. Mỗi lần dùng chuột hay phím sẽ được ghi ở đây.",
     failed: "Thất bại",
     done: "Thành công",
+    noWindow: "Chưa thấy cửa sổ của nó ở phía trước",
   },
 
   transcript: {
@@ -189,11 +190,11 @@ export const vi: Text = {
     title: "skyhand hỏi bạn khi nào?",
     ask: {
       name: "Hỏi tất cả",
-      text: "Hỏi trước mỗi cú bấm chuột, kéo thả và các phím có tác dụng như vậy.",
+      text: "Hỏi trước mỗi cú bấm chuột, kéo thả, mở ứng dụng và các phím có tác dụng như vậy.",
     },
     needed: {
       name: "Cần thiết",
-      text: "Tự bấm chuột và gõ chữ. Vẫn hỏi trước Enter, Delete, phần lớn phím tắt và đoạn chữ nhiều dòng.",
+      text: "Tự bấm chuột, gõ chữ và mở ứng dụng thông thường. Vẫn hỏi trước Enter, Delete, phần lớn phím tắt, đoạn chữ nhiều dòng, và trước khi mở terminal hay ứng dụng tương tự.",
     },
     full: {
       name: "Toàn quyền",
@@ -337,6 +338,7 @@ export const vi: Text = {
     drag: "Kéo thả",
     type_text: "Gõ chữ",
     press_keys: "Nhấn phím",
+    open_app: "Mở ứng dụng",
     click: "Bấm chuột",
     doubleClick: "Bấm đúp",
     rightClick: "Bấm chuột phải",
@@ -355,6 +357,9 @@ export const vi: Text = {
     blockedKeys: "Tổ hợp phím bị chặn",
     changed: "Chưa bấm: chỗ đó trên màn hình vừa thay đổi",
     noFrame: "Chưa bấm: chưa có hình màn hình mới",
+    noApp: "Chưa mở: không có ứng dụng nào tên như vậy",
+    manyApps: "Chưa mở: có nhiều ứng dụng khớp tên đó",
+    notStarted: "Chưa mở: không khởi động được ứng dụng",
     limit: "Hết lượt thao tác",
   },
 

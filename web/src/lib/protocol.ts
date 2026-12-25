@@ -4,7 +4,8 @@ import { isLevel, type Level } from "./level";
 
 export type Who = "user" | "model";
 export type ConnectionStatus = "connecting" | "connected" | "reconnecting" | "error";
-export type ToolResult = { ok: true } | { error: string };
+/** "window", for open_app: "active", "open" but not active, or "not seen". */
+export type ToolResult = { ok: true; window?: string } | { error: string };
 
 export type ServerEvent =
   /** "typed": an accepted typed message, as a whole line; absent for speech. */
@@ -100,7 +101,9 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
     isString(e.name) &&
     isObject(e.args) &&
     isObject(e.result) &&
-    ("error" in e.result ? isString(e.result.error) : e.result.ok === true),
+    ("error" in e.result
+      ? isString(e.result.error)
+      : e.result.ok === true && (e.result.window === undefined || isString(e.result.window))),
   status: (e) =>
     ["connecting", "connected", "reconnecting", "error"].includes(e.state as string) &&
     isString(e.detail),

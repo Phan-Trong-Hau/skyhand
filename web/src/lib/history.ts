@@ -116,5 +116,6 @@ function parseResult(result: unknown): ToolResult | null {
   if ("error" in result) {
     return typeof result.error === "string" ? { error: result.error } : null;
   }
-  return result.ok === true ? { ok: true } : null;
+  if (result.ok !== true) return null;
+  return typeof result.window === "string" ? { ok: true, window: result.window } : { ok: true };
 }

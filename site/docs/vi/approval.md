@@ -19,7 +19,7 @@ Nói “cho phép 7” hoặc “đồng ý 7”, thay 7 bằng mã đang hiện
 
 ## Duyệt bằng nút {#button}
 
-Bấm **Cho phép** hoặc **Từ chối**. Sau khi bấm Cho phép, bạn có 3 giây để bấm lại vào cửa sổ sẽ nhận phím. Trong lúc đó hãy giữ im lặng: nói có thể huỷ thao tác.
+Bấm **Cho phép** hoặc **Từ chối**. Sau khi bấm Cho phép, bạn có 3 giây để bấm lại vào cửa sổ sẽ nhận phím; ứng dụng thì mở ngay. Trong lúc đó hãy giữ im lặng: nói có thể huỷ thao tác.
 
 ## Khi skyhand không làm {#held}
 

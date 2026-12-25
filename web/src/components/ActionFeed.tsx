@@ -1,5 +1,6 @@
 import clsx from "clsx";
 import {
+  AppWindow,
   ArrowUpDown,
   Check,
   CircleHelp,
@@ -25,6 +26,7 @@ const ICONS = new Map([
   ["scroll", ArrowUpDown],
   ["type_text", Keyboard],
   ["press_keys", Command],
+  ["open_app", AppWindow],
 ]);
 
 export function ActionFeed({ actions }: { actions: Action[] }) {
@@ -97,6 +99,14 @@ export const ActionItem = memo(function ActionItem({ action, full }: ItemProps) 
           <span className="block truncate text-[12px] text-ink-2">
             <VisibleText text={args.keys.map(asText).join(" + ")} />
           </span>
+        )}
+        {name === "open_app" && typeof args.name === "string" && (
+          <span className="block truncate text-[12px] text-ink-2">
+            <VisibleText text={args.name} />
+          </span>
+        )}
+        {name === "open_app" && !failed && result.window !== "active" && (
+          <span className="block text-[12px] text-ink-2">{t.feed.noWindow}</span>
         )}
         {failed && (
           <span className="block text-[12px] text-stop-ink [overflow-wrap:anywhere]">

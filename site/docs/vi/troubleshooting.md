@@ -18,6 +18,7 @@ Trước hết hãy chạy [lệnh kiểm tra](install.md#doctor).
 | Đã hết hạn mức miễn phí của Gemini | Thử lại sau. |
 | Không bật được điều khiển vì có màn hình thứ hai | Chỉ để lại một màn hình. |
 | skyhand không gõ phím | Nó không biết cửa sổ nào đang được chọn. Hãy chắc rằng đây là phiên Wayland. |
+| Nó báo không khởi động được ứng dụng | Hãy tự mở. skyhand mở ứng dụng bằng `systemd-run --user`, cần systemd 254 trở lên. |
 | Nó không bấm vào chỗ có video đang chạy | Tạm dừng video, hoặc tự bấm. |
 | Nó nghe thấy giọng của chính nó | Đeo tai nghe. |
 | `make setup` báo Node.js không hợp | Cài Node.js 22.22.2+, 24.15+ hoặc 26+. |

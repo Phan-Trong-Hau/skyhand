@@ -16,6 +16,7 @@ describe("parseEvent", () => {
     { type: "interrupted" },
     { type: "action", id: "1", name: "click", args: { x: 1 }, result: { ok: true } },
     { type: "action", id: "1", name: "click", args: {}, result: { error: "busy" } },
+    { type: "action", id: "1", name: "open_app", args: {}, result: { ok: true, window: "active" } },
     { type: "status", state: "connected", detail: "" },
     { type: "armed", value: true },
     { type: "acting", value: true },

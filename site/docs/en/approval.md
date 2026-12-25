@@ -19,7 +19,7 @@ Say “allow 7” or “approve 7”, with the number that is shown, then stay s
 
 ## Approve with the button {#button}
 
-Press **Allow** or **Deny**. After Allow you have 3 seconds to click back into the window that the keys are meant for. Stay silent meanwhile: talking may cancel the action.
+Press **Allow** or **Deny**. After Allow you have 3 seconds to click back into the window that the keys are meant for; an application opens at once. Stay silent meanwhile: talking may cancel the action.
 
 ## When skyhand holds back {#held}
 

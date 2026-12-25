@@ -111,6 +111,7 @@ export const en = {
     empty: "No actions yet. Every use of the mouse or keyboard is listed here.",
     failed: "Failed",
     done: "Done",
+    noWindow: "Its window has not been seen in front",
   },
 
   transcript: {
@@ -198,11 +199,11 @@ export const en = {
     title: "When should skyhand ask you?",
     ask: {
       name: "Ask for everything",
-      text: "Asks before every click, every drag and the keys that do the same.",
+      text: "Asks before every click, every drag, opening any app, and the keys that do the same.",
     },
     needed: {
       name: "When needed",
-      text: "Clicks and types by itself. Still asks before Enter, Delete, most shortcuts and text of several lines.",
+      text: "Clicks, types and opens ordinary apps by itself. Still asks before Enter, Delete, most shortcuts, text of several lines, and opening terminals and similar apps.",
     },
     full: {
       name: "Full",
@@ -351,6 +352,7 @@ export const en = {
     drag: "Drag",
     type_text: "Type text",
     press_keys: "Press keys",
+    open_app: "Open an application",
     click: "Click",
     doubleClick: "Double-click",
     rightClick: "Right-click",
@@ -369,6 +371,9 @@ export const en = {
     blockedKeys: "This key combination is blocked",
     changed: "Not clicked: that part of the screen has just changed",
     noFrame: "Not clicked: there is no current picture of the screen",
+    noApp: "Not opened: no installed application has that name",
+    manyApps: "Not opened: several applications fit that name",
+    notStarted: "Not opened: the application could not be started",
     limit: "The action limit is reached",
   },
 

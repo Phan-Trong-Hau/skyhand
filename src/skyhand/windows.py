@@ -8,7 +8,7 @@ import logging
 import re
 import struct
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, NamedTuple
@@ -397,10 +397,28 @@ class Windows:
         ours = [w for w in await self._look() if w.is_ours]
         if not ours or ours[-1].is_active:
             return
-        if ours[-1].is_minimized:
-            self._ask(_RESTORE, ours[-1])
-        self._ask(_ACTIVATE, ours[-1])
-        await self._until(lambda: ours[-1].is_active)
+        await self._bring_up(ours[-1])
+
+    async def find(self, app_ids: Collection[str]) -> object | None:
+        """The window used last of those with such an app id, in lower case. Raises Unknown.
+
+        Never skyhand's own. None also where windows are not known.
+        """
+        fits = [w for w in await self._look() if not w.is_ours and w.app.casefold() in app_ids]
+        return fits[-1] if fits else None
+
+    async def activate(self, window: object) -> bool:
+        """Bring up a window that find() gave; whether it is the active one then."""
+        await self._bring_up(window)
+        with suppress(Unknown):
+            return await self.focus() is window
+        return False
+
+    async def _bring_up(self, window: _Toplevel) -> None:
+        if window.is_minimized:
+            self._ask(_RESTORE, window)
+        self._ask(_ACTIVATE, window)
+        await self._until(lambda: window.is_active)
 
     def _note_focus(self) -> None:
         wire = self._listener.wire

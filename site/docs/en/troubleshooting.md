@@ -18,6 +18,7 @@ Start with the [check](install.md#doctor).
 | The free Gemini quota is used up | Try again later. |
 | Control stays off because of a second screen | Leave only one screen on. |
 | skyhand types no keys | It cannot tell which window is focused. Make sure that this is a Wayland session. |
+| It says that an application could not be started | Open it yourself. skyhand starts applications with `systemd-run --user`, which needs systemd 254 or newer. |
 | It does not click where a video is playing | Pause the video, or click yourself. |
 | It hears its own voice | Wear headphones. |
 | `make setup` says that Node.js does not fit | Install Node.js 22.22.2+, 24.15+ or 26+. |

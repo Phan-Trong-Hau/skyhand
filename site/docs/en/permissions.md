@@ -10,8 +10,8 @@ The button at the top right shows the level and changes it. It is remembered.
 
 | Level | Asks before | Control |
 | --- | --- | --- |
-| Ask for everything | every click and drag, and everything below | you turn it on |
-| When needed (default) | Enter, Delete, most shortcuts, middle clicks and text of several lines | you turn it on |
+| Ask for everything | every click and drag, opening any application, and everything below | you turn it on |
+| When needed (default) | Enter, Delete, most shortcuts, middle clicks, text of several lines, and opening terminals and similar applications | you turn it on |
 | Full | nothing | turns on by itself when a session starts |
 
 > At the Full level skyhand presses Enter, deletes, sends and pays without asking, even when it has misunderstood you.
@@ -27,10 +27,13 @@ The program's code decides this, not the AI. At **When needed** and **Ask for ev
 - Backspace, Tab, or typing anything, after skyhand has selected everything with Ctrl+A, until it has typed or deleted in that same window (where the active window is not known, until the session ends);
 - every shortcut with Super;
 - shortcuts with Ctrl, except Ctrl with one of A, C, F, L, T, Y, Z or Tab, and Ctrl+Shift+Tab;
-- middle clicks, and typing text that contains a line break or another control character except tab.
+- middle clicks, and typing text that contains a line break or another control character except tab;
+- opening an application, or switching to it by name, unless it is an ordinary one.
 
-At **Ask for everything** also every other click, every drag, the Space and menu keys, and Alt alone, with Shift, or with a letter, digit or sign.
+An ordinary application says that it is for office work, graphics, sound, video, the web, games, learning or small tools, and only root can change its files. Terminals, development tools, settings, package managers, password stores and applications of an unknown kind are asked for. So is everything installed only for your account, as Flatpaks often are: skyhand could have written such an entry itself. The request shows the command that will run.
+
+At **Ask for everything** also every other click, every drag, opening any application, the Space and menu keys, and Alt alone, with Shift, or with a letter, digit or sign.
 
 Blocked at every level: SysRq, the power and sleep keys, Alt+PrintScreen, and Ctrl+Alt with Delete, Backspace or F1 to F12.
 
-Everything else runs without a question, such as letters and arrows pressed alone, Alt+Tab, scrolling and typing a single line, unless everything was just selected.
+Everything else runs without a question, such as letters and arrows pressed alone, Alt+Tab, scrolling, opening an ordinary application, and typing a single line, unless everything was just selected.

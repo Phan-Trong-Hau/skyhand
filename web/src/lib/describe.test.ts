@@ -11,6 +11,7 @@ test.each([
   ["scroll", { dy: 3 }, "Scroll down"],
   ["type_text", {}, "Type text"],
   ["press_keys", {}, "Press keys"],
+  ["open_app", { name: "Firefox" }, "Open an application"],
   ["constructor", {}, "constructor"],
 ])("%s %j is %s", (name, args, label) => {
   expect(actionLabel(name, args)).toBe(label);

@@ -501,3 +501,54 @@ async def test_the_answer_is_fresh(desk, windows):
     await windows.open()
     desk.focus(desk.mine)
     assert (await windows.active())[0] == APP_ID
+
+
+async def test_finds_the_window_of_an_application_used_last(desk, windows):
+    other = FakeWindow("Terminal", "another")
+    desk.windows.insert(0, other)
+    await windows.open()
+    desk.focus(desk.terminal)
+    await until_active(windows, ("terminal", "~"))
+    assert (await windows.find({"terminal"})).title == "~"
+    desk.focus(other)
+    await until_active(windows, ("Terminal", "another"))
+    assert (await windows.find({"terminal"})).title == "another"
+    assert await windows.find({"editor"}) is None
+
+
+async def test_never_finds_skyhands_own_window(desk, windows):
+    desk.browser.title = "skyhand - Brave"
+    await windows.open()
+    assert await windows.find({APP_ID.casefold(), "brave-browser"}) is None
+
+
+async def test_activates_a_window_even_a_minimised_one(desk, windows):
+    desk.terminal.states = {MINIMISED}
+    await windows.open()
+    assert await windows.activate(await windows.find({"terminal"})) is True
+    assert desk.asked == [("restore", "terminal"), ("activate", "terminal")]
+    assert await windows.active() == ("terminal", "~")
+
+
+async def test_says_so_when_a_window_does_not_become_active(desk, windows):
+    desk.obeys.discard("activate")
+    await windows.open()
+    assert await windows.activate(await windows.find({"terminal"})) is False
+
+
+async def test_a_window_lost_with_the_connection_is_not_called_active(desk, windows):
+    await windows.open()
+    found = await windows.find({"terminal"})
+    desk.busy.set()
+    try:
+        assert await windows.activate(found) is False
+    finally:
+        desk.busy.clear()
+
+
+async def test_windows_that_are_not_known_cannot_be_found(desk, windows):
+    await windows.open()
+    desk.close()
+    with pytest.raises(Unknown):
+        await windows.find({"terminal"})
+    assert await Windows(None).find({"terminal"}) is None

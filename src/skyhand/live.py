@@ -5,6 +5,7 @@ import functools
 import logging
 import re
 import secrets
+import shlex
 import time
 import unicodedata
 from collections import deque
@@ -18,6 +19,7 @@ from google import genai
 from google.genai import errors, types
 
 from . import protocol
+from .apps import Ambiguous, App, NoSuchApp
 from .config import DEFAULT_IDLE, Settings
 from .frames import SIZE, Shot, changed, changed_at, covered_at
 from .input import KEY_NAMES, MODIFIERS, Desktop, key_code
@@ -47,6 +49,7 @@ _INSTRUCTION = (
     "does not ask and neither do you: the user wants whatever they ask for done, so do it at "
     "once. Only a [skyhand] note says which mode is on. "
     "{ban}"
+    "To open an application or switch to one, call open_app with its name. "
     "Do one action, look at the result, then continue. A tool's answer only says that the input "
     "was sent, never that it worked; the picture in it is the screen afterwards. Before you say "
     "anything about the result, find in that picture what should have changed: the window, the "
@@ -147,6 +150,24 @@ _NO_EFFECT = (
     f"{_SENT}, and nothing on the screen has changed: it probably had no effect. Do not say that "
     "it worked, and do not repeat it. Try another way, or tell the user what you see."
 )
+# What became of the window of an application, by the desktop's word.
+_OPENED = {
+    "active": "Its window is the active one now. It may still be loading: look at the picture first.",
+    "open": "It has a window, but that is not the active one. Look at the picture.",
+    "not seen": (
+        "No window of it has been seen, so whether it opened is not known. Do not say that it is "
+        "open, and do not call this again at once: look at the screen, and tell the user what "
+        "you see."
+    ),
+}
+_NO_APP = {
+    "error": "not opened: no installed application has that name; ask the user which one they mean"
+}
+_MANY_APPS = {
+    "error": "not opened: several installed applications fit that name; ask the user which one "
+    "they mean"
+}
+_MAX_CANDIDATES = 8
 _STOPPED = {"error": "stopped"}
 _CHANGED = {
     "error": "not clicked: the screen changed there since you last saw it; look at this picture"
@@ -303,6 +324,10 @@ def time_asleep() -> float:
     return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
 
+def _find_none(_name: str) -> App:
+    raise NoSuchApp
+
+
 def _code(name: str) -> int | None:
     if name.casefold() == "kpenter":  # no such name today; gated all the same
         return ecodes.KEY_KPENTER
@@ -323,11 +348,17 @@ def _is_tab(codes: set[int | None]) -> bool:
     return ecodes.KEY_TAB in codes and not codes & (_CTRL_KEYS | _META_KEYS | _ALT_KEYS)
 
 
-def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = False) -> bool:
+def _is_risky(
+    name: str,
+    args: dict | None,
+    guard: Guard,
+    all_selected: bool = False,
+    app: App | dict | None = None,
+) -> bool:
     """Whether the call needs the user's approval. Refused calls do not.
 
     all_selected: the model has pressed ctrl+a, so backspace may delete everything, and
-    whatever is typed may replace it.
+    whatever is typed may replace it. app: what open_app would open, or why it opens nothing.
     """
     if guard.level == "full":
         return False
@@ -335,6 +366,8 @@ def _is_risky(name: str, args: dict | None, guard: Guard, all_selected: bool = F
     args = args or {}
     if name in ("click", "drag"):  # the middle button pastes the primary selection
         return checked(name, args) is not None and (asks_all or args.get("button") == "middle")
+    if name == "open_app":
+        return isinstance(app, App) and (asks_all or app.powerful)
     if name == "type_text":
         text = args.get("text")
         if all_selected and checked(name, args) is not None:
@@ -525,6 +558,7 @@ class LiveBridge:
         language: str = DEFAULT_LANGUAGE,
         idle_minutes: int = DEFAULT_IDLE,
         asleep: Callable[[], float] = time_asleep,
+        find_app: Callable[[str], App] = _find_none,
     ):
         """After idle_minutes without the user and without an action the session ends; 0: never."""
         self._voice = VOICES[language]
@@ -536,6 +570,7 @@ class LiveBridge:
         self._sleep = sleep
         self._idle_minutes = idle_minutes
         self._asleep = asleep
+        self._find_app = find_app
         self._user_at = clock()  # the latest sign of the user, or the start
         self._link: _Link | None = None
         self._main: asyncio.Task | None = None
@@ -1199,12 +1234,13 @@ class LiveBridge:
                 await self._emit_action(call, _STOPPED)
                 await self._respond(link, [(call, _STOPPED)])
                 continue
-            risky = _is_risky(call.name, call.args, self._guard, bool(self._selected_in))
+            app = self._app_for(call)
+            risky = _is_risky(call.name, call.args, self._guard, bool(self._selected_in), app)
             link.unapproved = link.unanswered = risky
             link.began = link.acted = False
             link.generation = generation
             started = self._clock()
-            child = asyncio.create_task(self._perform(link, call, generation, seen))
+            child = asyncio.create_task(self._perform(link, call, generation, seen, app))
             link.running, link.awaited = (call, child), call
             # wait() leaves the child to _drop if this worker is cancelled.
             await asyncio.wait([child])
@@ -1237,7 +1273,7 @@ class LiveBridge:
                 if result is _NO_FRAME and picture:
                     told = _NOT_SEEN
                 if "ok" in result:
-                    told = self._report(call, picture) | _name(window)
+                    told = self._report(call, picture, result) | _name(window)
                 used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
                 if "ok" in result and used != asked:  # a repeat, aimed a hair off
                     told = {**told, "used": dict(call.args)}
@@ -1250,9 +1286,35 @@ class LiveBridge:
             ):
                 await self._tell(link, call, result, risky)
 
-    def _report(self, call: types.FunctionCall, picture: Shot | None) -> dict:
+    def _app_for(self, call: types.FunctionCall) -> App | dict | None:
+        """What open_app is to open, or the refusal; None for anything that dispatch refuses.
+
+        Only once for a call: what was judged, and shown to the user, is what is opened.
+        """
+        if call.name != "open_app" or not (args := checked(call.name, call.args)):
+            return None
+        try:
+            return self._find_app(args["name"])
+        except Ambiguous as exc:
+            fit = [_short(name) for name in exc.names if self._may_be_told(name)]
+            return _MANY_APPS | {"candidates": fit[:_MAX_CANDIDATES]}
+        except NoSuchApp:
+            return _NO_APP
+        except Exception as exc:  # noqa: BLE001 - reported by type only
+            log.warning("applications unreadable: %s", type(exc).__name__)
+            return _NO_APP
+
+    def _may_be_told(self, name: str) -> bool:
+        """A name that a program chose. The model says what it reads, so no words that approve."""
+        return not _poses_as_note(name) and not self._voice.count_approvals(name)
+
+    def _report(self, call: types.FunctionCall, picture: Shot | None, result: dict) -> dict:
         """What the model is told of input that was sent: "ok" it would take for success."""
         told = {"sent": True, "verified": False, "note": _LOOK if picture else _BLIND}
+        if call.name == "open_app":
+            window = result.get("window", "not seen")
+            note = _OPENED[window] if picture else f"{_OPENED[window]} {_BLIND}"
+            return told | {"window": window, "note": note}
         before = self._at_start
         if before and before.after < self._clear_from:
             before = None  # it may show skyhand's own window, so any going would be a change
@@ -1362,10 +1424,17 @@ class LiveBridge:
         return {"error": reason} if reason else refusal
 
     async def _perform(
-        self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
+        self,
+        link: _Link,
+        call: types.FunctionCall,
+        generation: int,
+        seen: Shot | None,
+        app: App | dict | None,
     ) -> dict:
         try:
-            return await self._attempt(link, call, generation, seen)
+            if isinstance(app, dict):
+                return self._refused(app)
+            return await self._attempt(link, call, generation, seen, app)
         except UserIsThere:
             return self._leave_to_user(link, generation)
         except Moved:
@@ -1384,7 +1453,12 @@ class LiveBridge:
         await self._emit(protocol.acting(True))
 
     async def _attempt(
-        self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
+        self,
+        link: _Link,
+        call: types.FunctionCall,
+        generation: int,
+        seen: Shot | None,
+        app: App | None,
     ) -> dict:
         shown, asked, check = None, link.unapproved, None
         # A risky call never reaches dispatch unasked, even if armed just now.
@@ -1409,7 +1483,7 @@ class LiveBridge:
             target = await self._desktop.windows.focus() if aims_keys else None
             focused = self._desktop.windows.times_focused
             others = self._desktop.windows.others_focused
-            approval = await self._ask(call, generation, in_place)
+            approval = await self._ask(call, generation, in_place, app)
             link.unanswered = False
             if not approval:
                 return _DENIED
@@ -1420,7 +1494,8 @@ class LiveBridge:
             ended = functools.partial(self._until_stopped, generation)
             try:
                 if approval == "button":
-                    await _first_of(self._sleep(_BUTTON_DELAY), refused.wait(), ended())
+                    if not app:  # which needs no window in front
+                        await _first_of(self._sleep(_BUTTON_DELAY), refused.wait(), ended())
                     await self._emit(protocol.confirm_done(call.id))
                 came = self._desktop.windows.times_focused != focused
                 if came or not in_place:
@@ -1457,7 +1532,7 @@ class LiveBridge:
         typing = self._note_typing()
         try:
             return await dispatch(
-                call.name, call.args, self._desktop, self._guard, acted, starting, check
+                call.name, call.args, self._desktop, self._guard, acted, starting, check, app
             )
         except NotSent as exc:
             self._forget_typing(typing, exc.copied)
@@ -1668,7 +1743,11 @@ class LiveBridge:
         await _first_of(awaitable, self._until_stopped(generation))
 
     async def _ask(
-        self, call: types.FunctionCall, generation: int, in_place: bool = False
+        self,
+        call: types.FunctionCall,
+        generation: int,
+        in_place: bool = False,
+        app: App | None = None,
     ) -> str | None:
         """Wait for "voice" or "button" approval. Everything else is a refusal."""
         answer = asyncio.get_running_loop().create_future()
@@ -1684,7 +1763,7 @@ class LiveBridge:
             request = protocol.confirm_request(
                 call.id,
                 call.name,
-                dict(call.args or {}),
+                _args_with(app, call),
                 self._code,
                 voice,
                 typed=list(self._unsent),
@@ -1784,6 +1863,8 @@ def _time_for_last_call(left: str | None) -> float:
 def _described(call: types.FunctionCall) -> str:
     """A call that passed checked(), without any text of the model's."""
     args = checked(call.name, call.args)
+    if call.name == "open_app":
+        return "open_app"
     if call.name == "type_text":
         return f"type_text with {len(args['text'])} characters"
     if call.name == "press_keys":
@@ -1791,6 +1872,14 @@ def _described(call: types.FunctionCall) -> str:
         return f"press_keys {'+'.join(_NAMES.get(code, '?') for code in codes)}"
     numbers = [str(value) for key, value in args.items() if key not in ("button", "count")]
     return f"{call.name} at {', '.join(numbers)}"
+
+
+def _args_with(app: App | None, call: types.FunctionCall) -> dict:
+    """What the user is asked about: for an application, what the name has led to."""
+    if not app:
+        return dict(call.args or {})
+    name = call.args["name"]
+    return {"name": name, "app": app.name, "command": shlex.join(app.command)}
 
 
 async def _first_of(*awaitables) -> None:

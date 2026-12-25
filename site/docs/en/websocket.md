@@ -44,7 +44,7 @@ Binary messages are Gemini's voice: PCM, 24 kHz, mono, 16-bit. JSON messages hav
 | `transcript` | `who` (`user`, `model`), `text`, a piece of speech; `typed` for a whole typed message |
 | `turn_complete`, `interrupted` | none |
 | `acting` | `value`: an action begins or has ended |
-| `action` | `id`, `name`, `args`, `result` (`{"ok": true}` or `{"error": "…"}`) |
+| `action` | `id`, `name`, `args`, `result` (`{"ok": true}` or `{"error": "…"}`); for `open_app` also `window` |
 | `confirm_request` | `id`, `name`, `args`, `code`, `voice`; for some also `typed`, `typed_before`, `typed_edited`, `frame`, `jpeg` |
 | `confirm_voice` | `id`, `state`: `off` (only the button approves now) or `repeat` |
 | `confirm_closed` | `id`, `allowed` |

@@ -2,7 +2,8 @@
 
 from evdev import ecodes
 
-from skyhand.windows import APP_ID, HasFocus, Moved, UserIsThere, Window
+from skyhand.apps import App
+from skyhand.windows import APP_ID, HasFocus, Moved, Unknown, UserIsThere, Window
 
 
 class FakeDevice:
@@ -34,6 +35,19 @@ def names(events) -> list[str]:
     return rendered
 
 
+def an_app(name="Notes", powerful=False) -> App:
+    app_id = f"org.example.{name}"
+    return App(
+        id=app_id,
+        name=name,
+        names=(name,),
+        generic=(),
+        command=(f"/usr/bin/{name.casefold()}", "--new"),
+        windows=frozenset({app_id.casefold()}),
+        powerful=powerful,
+    )
+
+
 class FakeWindows:
     """The desktop's windows: skyhand's own is in sight, or not, over `under`."""
 
@@ -49,6 +63,8 @@ class FakeWindows:
         self.taken = False  # the user has gone to it
         self.exists = False  # else show() has nothing to show
         self.under = None  # the active window, when skyhand's is not
+        self.apps = {}  # app id -> its window
+        self.obeys = True  # activate() works
 
     @property
     def has_focus(self) -> bool:
@@ -108,6 +124,17 @@ class FakeWindows:
         if self.exists and not self.has_focus:
             self.times_focused += 1
         self.in_sight = self.has_focus = self.exists
+
+    async def find(self, app_ids):
+        if not self.known:
+            raise Unknown
+        return next((window for app, window in self.apps.items() if app in app_ids), None)
+
+    async def activate(self, window) -> bool:
+        self.asked.append("activate")
+        if self.obeys:
+            self.has_focus, self.under = False, window
+        return self.obeys
 
     def close(self) -> None:
         self.asked.append("close")

@@ -109,7 +109,7 @@ const vi = {
       title: "Ba mức quyền",
       items: [
         ["Hỏi tất cả", "Hỏi trước cả mỗi cú bấm chuột."],
-        ["Cần thiết", "Mức mặc định. Tự bấm chuột, hỏi trước Enter, Delete và phần lớn phím tắt."],
+        ["Cần thiết", "Mức mặc định. Tự bấm chuột, hỏi trước Enter, Delete, phần lớn phím tắt và khi mở terminal."],
         ["Toàn quyền", "Không hỏi gì, kể cả khi xoá, gửi và thanh toán. Tự bật điều khiển khi bắt đầu phiên."],
       ],
       note: "Chỉ bạn nâng được mức, AI thì không.",
@@ -321,7 +321,7 @@ const en: Copy = {
       title: "Three permission levels",
       items: [
         ["Ask for everything", "Asks before each click too."],
-        ["When needed", "The default. Clicks by itself; asks before Enter, Delete and most shortcuts."],
+        ["When needed", "The default. Clicks by itself; asks before Enter, Delete, most shortcuts and opening a terminal."],
         ["Full", "Asks for nothing, even to delete, send or pay. Turns control on by itself when a session starts."],
       ],
       note: "Only you can raise the level, not the AI.",

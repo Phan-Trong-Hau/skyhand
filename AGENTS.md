@@ -8,7 +8,7 @@ English by default and in Vietnamese if they choose it; code, comments and commi
 
 | Path | What it is |
 | --- | --- |
-| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `apps.py` installed applications; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process; `text.ts` has its words |
 | `site/` | the landing pages, in English at `/` and Vietnamese at `/vi/`: the first page and Install; `src/page.ts` lists them and the redirects (their HTML is made in memory), `src/sections.ts` has the parts of the first, `src/pages/` and `src/css/` what only one of them loads, `src/gl/` the 3D scenes, `src/motion*.ts` what follows the scroll, and a demo made of the app's own window over a made-up session (`web/src/playground/`). The documentation is in `site/docs/`, apart from the rest: a Markdown file for each page and language, see its `README.md`. `release.ts` holds every command shown, and `RELEASE`, which switches the downloads on |
@@ -43,7 +43,7 @@ cd web && npm test                            # also in desktop/ and site/
 - The approval gate is in `live.py` (`_is_risky`), not in the prompt. It names what is asked for: a new tool runs unasked until
   it is added there.
 - Levels: `ask` (every click and pressing key too), `needed` (default; Enter, Delete, most shortcuts, multi-line
-  text), `full` (nothing). Kept in `~/.config/skyhand/settings.json`, signed with `settings.key`; no trace of either means `needed`,
+  text, terminals and other powerful applications), `full` (nothing). Kept in `~/.config/skyhand/settings.json`, signed with `settings.key`; no trace of either means `needed`,
   anything unsigned, damaged or half missing means `ask`. The signature stops the model editing the file, not code that
   runs as the user, such as an approved terminal command.
 - Only the user raises the level: control must be off, and 2 s past the last action. The model can click in skyhand's
@@ -59,6 +59,9 @@ cd web && npm test                            # also in desktop/ and site/
 - A session ends by itself (`_until_left_alone` in `live.py`) after some minutes without the user and without an action, and after the
   computer has been asleep. That is a STOP. What counts as the user is what resets the action limit (`_user_spoke`) and an answered request; a refused call
   counts as nothing. The time is in `idle.json`, signed with a key of its own, and changes only when the API key may.
+- `open_app` takes only a name. `apps.py` finds the entry once (`_app_for`); that same `App` is judged, shown to the user and started, without a shell.
+  It is asked for below `full` unless it is known to be harmless: a plain category, no powerful one, and files that only root can change. Tests never start an application:
+  `Desktop` starts nothing unless it is given `launch`.
 - The model is told that input was sent, never that it worked. Window titles are chosen by web pages: only as
   `untrusted_title`, and not at all if they pose as a `[skyhand]` note.
 - The page hears of an action (`acting`) before its input, and its message box takes nothing until 2 s after it.

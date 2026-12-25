@@ -10,7 +10,8 @@ from contextlib import asynccontextmanager, suppress
 
 from evdev import AbsInfo, UInput, ecodes
 
-from .windows import NotSent, Windows
+from .apps import App, launch
+from .windows import NotSent, Unknown, Windows
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +22,7 @@ _ABS_MAX = 65535
 # Seconds on the way to a target, so that the user can follow the pointer: a little more
 # for a longer way, up to the most, which is for the screen's whole width.
 _GLIDE, _GLIDE_MOST = 0.25, 0.35
+_APPEAR, _APPEAR_STEP = 8.0, 0.2  # seconds for a started application to show a window
 _WL_COPY = ("wl-copy", "--type", "text/plain;charset=utf-8")
 _BUTTONS = {"left": ecodes.BTN_LEFT, "right": ecodes.BTN_RIGHT, "middle": ecodes.BTN_MIDDLE}
 
@@ -110,6 +112,10 @@ async def _allow() -> None:
     pass
 
 
+async def _launch_nothing(_command: tuple[str, ...]) -> None:
+    raise RuntimeError("not opened: applications cannot be started here")
+
+
 class Desktop:
     """Mouse and keyboard actions, one at a time, never leaving keys held."""
 
@@ -121,12 +127,14 @@ class Desktop:
         sleep=asyncio.sleep,
         wheel=None,
         windows: Windows | None = None,
+        launch: Callable[[tuple[str, ...]], Awaitable[None]] = _launch_nothing,
     ):
         self.pointer = pointer
         self.keyboard = keyboard
         self.wheel = pointer if wheel is None else wheel
         self.clipboard = clipboard
         self.sleep = sleep
+        self.launch = launch
         self.windows = windows or Windows(None)
         self._held: list[tuple[object, int]] = []
         self._position: tuple[int, int] | None = None  # the pointer's axes
@@ -191,6 +199,35 @@ class Desktop:
         codes = sorted((key_code(key) for key in keys), key=lambda code: code not in MODIFIERS)
         async with self._action(abort):
             await self._chord(codes, abort, check)
+
+    async def open_app(self, app: App, abort=_never) -> dict:
+        """Switch to the application's window, or start it if it has none.
+
+        "window" says what became of it: "active", "open" but not active, or "not seen".
+        """
+        async with self._action(abort):
+            window = await self.windows.find(app.windows)
+            if abort():
+                raise Aborted
+            if window:
+                active = await self.windows.activate(window)
+                return {"window": "active" if active else "open"}
+            await self.launch(app.command)
+            return {"window": await self._window_of(app, abort)}
+
+    async def _window_of(self, app: App, abort) -> str:
+        """Wait for the window of an application just started, and bring it to the front."""
+        for _ in range(round(_APPEAR / _APPEAR_STEP)):
+            await self._pause(abort, _APPEAR_STEP)
+            with suppress(Unknown):
+                window = await self.windows.find(app.windows)
+                # The user may have gone to skyhand's window meanwhile, which then stays.
+                there = await self.windows.user_is_there()
+                if abort():
+                    raise Aborted
+                if window:
+                    return "active" if not there and await self.windows.activate(window) else "open"
+        return "not seen"
 
     def release_all(self) -> None:
         while self._held:
@@ -346,7 +383,7 @@ def open_desktop(windows: Windows | None = None) -> Desktop:
         raise
     time.sleep(0.5)  # let the compositor pick the devices up
     pointer, keyboard, wheel = devices
-    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel, windows=windows)
+    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel, windows=windows, launch=launch)
     desktop._position = (0, 0)  # a new device's axes start at zero
     desktop._start = (to_abs(500), to_abs(500))  # nowhere is far from there
     return desktop

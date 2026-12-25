@@ -13,7 +13,8 @@ was: privacy
 - your voice, while the microphone is on during a session;
 - pictures of the whole screen during a session, at most one a second and one more right after each action;
 - the messages you type;
-- on COSMIC, the name and title of the active window after each action.
+- on COSMIC, the name and title of the active window after each action;
+- the names of up to 8 installed applications, when a name that it wants to open fits several.
 
 Before you start, close your password manager, secret files and private conversations.
 

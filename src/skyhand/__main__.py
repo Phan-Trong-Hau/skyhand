@@ -15,6 +15,7 @@ from typing import NoReturn
 import uvicorn
 from evdev.uinput import UInputError
 
+from .apps import Apps
 from .config import ApiKey, Idle, Settings, history_path, load_settings, settings_path
 from .history import History
 from .input import open_desktop
@@ -152,7 +153,13 @@ def main() -> None:
         def make_bridge(emit: Emit) -> LiveBridge:
             connect = gemini_connect(replace(settings, api_key=api_key.value))
             return LiveBridge(
-                connect, desktop, guard, emit, language=language.value, idle_minutes=idle.value
+                connect,
+                desktop,
+                guard,
+                emit,
+                language=language.value,
+                idle_minutes=idle.value,
+                find_app=Apps(os.environ).find,
             )
 
         token = secrets.token_urlsafe(24)

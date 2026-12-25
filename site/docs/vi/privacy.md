@@ -13,7 +13,8 @@ was: privacy
 - giọng nói của bạn, khi micro bật trong phiên;
 - hình toàn màn hình trong phiên, tối đa một hình mỗi giây và thêm một hình ngay sau mỗi thao tác;
 - tin nhắn bạn gõ;
-- trên COSMIC, tên và tiêu đề cửa sổ đang dùng, sau mỗi thao tác.
+- trên COSMIC, tên và tiêu đề cửa sổ đang dùng, sau mỗi thao tác;
+- tên của tối đa 8 ứng dụng đã cài, khi tên mà nó muốn mở khớp nhiều ứng dụng.
 
 Trước khi bắt đầu, hãy đóng trình quản lý mật khẩu, tệp bí mật và các cuộc trò chuyện riêng.
 
