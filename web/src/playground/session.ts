@@ -7,51 +7,63 @@ import { messageText, type ServerEvent, type Who } from "../lib/protocol";
 import { type AppState, initialState, type LocalEvent, reduce } from "../lib/store";
 import { type Desktop, EMPTY, type Lang, type Point } from "./desktop";
 import { asksFirst, type Job, JOB_NAMES, type JobName, JOBS, type Step, understand } from "./script";
+import { MUTE, type Reader } from "./voice";
 
 type Event = ServerEvent | LocalEvent;
 
 /** Where the visitor is; the page around the demo explains it in its own language. */
 export type Moment =
-  | "ready" | "arm" | "working" | "approve" | "countdown" | "done" | "refused" | "stopped" | "ended" | "unknown";
+  | "ready" | "listening" | "arm" | "working" | "approve" | "countdown" | "done" | "refused" | "stopped" | "ended" | "unknown";
 
 /** What the page around the demo is told. */
 export interface Host {
-  moment: (moment: Moment) => void;
+  /** `voice` is whether an approval can be given by saying so. */
+  moment: (moment: Moment, voice?: boolean) => void;
   armed: (armed: boolean) => void;
   /** `glide` is how long the pointer takes; `click` whether it presses as it gets there. */
   desktop: (desktop: Desktop, glide: number, click: boolean) => void;
   /** Whether it plays by itself. */
   tour: (state: Tour) => void;
-  /** While it does: what stands in the message box, and which button of the approval is pressed. */
-  type: (text: string) => void;
-  press: (allow: boolean) => void;
+  /** What is being said aloud, so far; null to take it away. */
+  caption: (caption: Caption | null) => void;
+  /** Whether the answers are read out. */
+  speaker: (on: boolean) => void;
+}
+export interface Caption {
+  who: Who;
+  text: string;
+  /** Whether there is more to come. */
+  live: boolean;
 }
 export type Tour = "playing" | "held" | "off";
 
-const TIMING = { glide: 700, settle: 650, word: 70, countdown: 3000, answer: 30_000 };
+const TIMING = { glide: 700, settle: 650, countdown: 3000, answer: 30_000, lead: 500, reading: 20_000 };
+/** How long a word takes: the user's, the model's, and the model's when it is read out. */
+const WORD = { user: 190, model: 110, aloud: 260 };
 /** When it plays by itself. `gap` is longer than the message box stays locked after an action. */
-const TOUR = { letter: 26, send: 450, arm: 700, read: 2600, press: 450, gap: 2800, again: 3000 };
+const TOUR = { before: 450, arm: 700, read: 2200, gap: 2800, again: 3000 };
 const SLICE = 100;
+/** One that the server uses in both languages, see language.py. */
+export const CODE = "7";
+type Answer = "button" | "voice" | "no";
 
 const SAY = {
   hello: {
-    vi: "Chào bạn, đây là bản mô phỏng. Hãy chọn một gợi ý, hoặc gõ vào đây.",
-    en: "Hello, this is a simulation. Pick a suggestion, or type here.",
+    vi: "Chào bạn, đây là bản mô phỏng. Hãy bấm micro để xem một câu nói mẫu, chọn một gợi ý, hoặc gõ vào đây.",
+    en: "Hello, this is a simulation. Press the microphone for a spoken example, pick a suggestion, or type here.",
   },
   arm: {
-    vi: "Điều khiển đang tắt nên mình chỉ xem được. Hãy bật “Cho phép điều khiển” nhé.",
-    en: "Control is off, so I can only watch. Please turn on “Allow control”.",
+    vi: "Điều khiển đang tắt nên mình chỉ xem được. Hãy bật công tắc ở bên dưới nhé.",
+    en: "Control is off, so I can only watch. Please turn on the switch below.",
   },
   unknown: {
     vi: "Bản mô phỏng này chỉ biết các việc trong phần gợi ý.",
     en: "This simulation knows only the tasks in the suggestions.",
   },
   stop: { vi: "Mình dừng rồi.", en: "I have stopped." },
-  noMic: {
-    vi: "Bản mô phỏng không dùng micro. Hãy gõ hoặc chọn một gợi ý.",
-    en: "The simulation uses no microphone. Type, or pick a suggestion.",
-  },
-  noSound: { vi: "Bản mô phỏng không phát tiếng.", en: "The simulation plays no sound." },
+  noSound: { vi: "Máy này không có sẵn giọng đọc tiếng Việt.", en: "There is no English voice on this computer." },
+  allow: { vi: `Cho phép ${CODE}`, en: `Allow ${CODE}` },
+  no: { vi: "Không", en: "No" },
 } satisfies Record<string, Record<Lang, string>>;
 
 /** Thrown inside a job that something else has ended. */
@@ -63,9 +75,15 @@ export class PlaygroundSession {
   private desktop: Desktop = EMPTY;
   private run = 0; // changes whenever what is under way must end
   private calls = 0;
+  private hearingUntil = 0;
   private speakingUntil = 0;
+  private reading: Promise<void> | null = null;
+  private hearing = false; // a request is being spoken
+  private spoken = false; // the last request was
+  private examples = 0;
+  private answering = ""; // the request that is being answered aloud
   private pending: JobName | null = null;
-  private answer: ((allow: boolean) => void) | null = null;
+  private answer: ((answer: Answer) => void) | null = null;
   private task: Promise<void> = Promise.resolve(); // what it says or does now
   private working = false;
   private tours = 0; // changes whenever a tour must end
@@ -75,6 +93,7 @@ export class PlaygroundSession {
     private readonly lang: Lang,
     private readonly host: Host,
     private readonly picture: (desktop: Desktop) => Promise<Blob | null>,
+    private readonly reader: Reader = MUTE,
   ) {
     this.apply({ type: "level", level: "needed" }, { type: "served", on: true }, { type: "speaker", on: false });
   }
@@ -85,19 +104,18 @@ export class PlaygroundSession {
   };
   getSnapshot = () => this.snapshot;
 
-  start = (options?: { mic: boolean }) => (this.task = this.open(options));
+  start = (_options?: { mic: boolean }) => (this.task = this.open());
 
-  private async open(options?: { mic: boolean }) {
+  private async open() {
     const run = this.begin();
     this.pending = null;
-    this.apply({ type: "starting", mic: false });
+    this.apply({ type: "starting", mic: this.tour !== "off" });
     try {
       await this.wait(run, 700);
       this.apply({ type: "status", state: "connected", detail: "" }, { type: "screen", watching: true, many: false });
-      if (options?.mic) this.apply({ type: "mic", on: false, problem: SAY.noMic[this.lang] });
       if (this.state.level === "full") this.arm();
       this.host.moment("ready");
-      await this.say(run, "model", SAY.hello[this.lang]);
+      await this.say(run, SAY.hello[this.lang]);
     } catch (error) {
       if (!(error instanceof Ended)) throw error;
     }
@@ -107,6 +125,7 @@ export class PlaygroundSession {
     this.begin();
     this.pending = null;
     this.apply({ type: "ended", detail: "" });
+    this.host.caption(null);
     this.host.armed(false);
     this.host.moment("ended");
   };
@@ -117,14 +136,15 @@ export class PlaygroundSession {
     this.host.armed(true);
     const job = this.pending;
     this.pending = null;
-    if (job) this.task = this.work(job);
+    if (!job) return;
+    if (this.spoken) this.apply({ type: "mic", on: true });
+    this.task = this.work(job);
   };
 
   stop = (_by?: string) => {
-    this.begin();
-    this.pending = null;
     if (this.state.armed) this.host.moment("stopped");
-    this.apply({ type: "stop_clicked" }, { type: "acting", value: false }, { type: "turn_complete" });
+    this.apply({ type: "stop_clicked" });
+    this.drop();
     this.host.armed(false);
   };
 
@@ -136,7 +156,12 @@ export class PlaygroundSession {
       return;
     }
     this.apply(allow ? { type: "allow_clicked", id } : { type: "confirm_closed", id, allowed: false });
-    this.answer?.(allow);
+    this.answer?.(allow ? "button" : "no");
+  };
+  /** The visitor lets the demo say the words that approve. */
+  sayAllow = () => {
+    const { confirm } = this.state;
+    if (confirm?.voice && this.answering !== confirm.id) void this.answerAloud(confirm.id, true);
   };
 
   sendText = (draft: string) => {
@@ -146,7 +171,7 @@ export class PlaygroundSession {
       this.apply({ type: "sending", text }, { type: "text_refused", reason: "busy" });
       return true;
     }
-    this.hear(text);
+    this.take(text);
     const job = understand(text);
     if (job === "stop") {
       this.stop();
@@ -159,14 +184,13 @@ export class PlaygroundSession {
     return true;
   };
 
-  /** One of the suggestions. It may cut short what is under way. */
+  /** One of the suggestions, as if the visitor said it. It may cut short what is under way. */
   pick = async (job: JobName) => {
     if (this.state.confirm) return;
     if (this.state.phase !== "live") void this.start();
     while (this.state.phase === "starting") await new Promise((done) => setTimeout(done, 50));
     if (this.state.phase !== "live") return;
-    this.hear(JOBS[job].ask[this.lang]);
-    await (this.task = this.work(job));
+    await (this.task = this.ask(job));
   };
 
   /** Plays by itself, from where it was held or from the start. */
@@ -175,37 +199,49 @@ export class PlaygroundSession {
     else this.setTour("playing");
   };
   hold = () => {
-    if (this.tour !== "off") this.setTour("held");
+    if (this.tour === "off") return;
+    this.setTour("held");
+    this.reader.quiet();
   };
   /** The visitor does something: from here on it is theirs. An approval that is open stays, for them to answer. */
   takeOver = () => {
     if (this.tour === "off") return;
     this.tours++;
     this.setTour("off");
-    this.host.type("");
-    const { confirm } = this.state;
-    if (confirm) return this.host.moment(confirm.decision === "countdown" ? "countdown" : "approve");
-    if (this.working) {
-      this.begin();
-      this.pending = null;
-      this.apply({ type: "acting", value: false }, { type: "turn_complete" });
+    this.answering = "";
+    if (this.state.confirm) {
+      this.apply({ type: "turn_complete" });
+      this.host.caption(null);
+      return this.host.moment("approve", this.state.mic);
     }
+    if (this.working) this.drop();
+    this.apply({ type: "mic", on: false });
     this.host.moment("ready");
   };
 
-  setMic = (on: boolean) => this.apply({ type: "mic", on: false, problem: on ? SAY.noMic[this.lang] : undefined });
-  setSpeaker = (on: boolean) => this.apply({ type: "speaker", on: false, problem: on ? SAY.noSound[this.lang] : undefined });
+  /** Never the real microphone: turned on, it hears the next example. */
+  setMic = (on: boolean) => {
+    if (on) void this.pick(JOB_NAMES[this.examples++ % JOB_NAMES.length]!);
+    else if (this.hearing) this.drop();
+    else this.apply({ type: "mic", on: false });
+  };
+  setSpeaker = (wanted: boolean) => {
+    const on = wanted && this.reader.ready();
+    this.apply({ type: "speaker", on, problem: wanted && !on ? SAY.noSound[this.lang] : undefined });
+    this.host.speaker(on);
+    if (!on) this.reader.quiet();
+  };
   setLevel = async (level: Level) => this.apply({ type: "level", level });
   pause = () => {
-    this.begin();
+    this.drop();
     this.apply({ type: "armed", value: false });
     this.host.armed(false);
   };
   resume = () => this.arm();
   stopSharing = () => {};
   loadKey = async (): Promise<void> => {};
-  micLevel = () => 0;
-  outLevel = () => (Date.now() < this.speakingUntil ? 0.09 * (1 + Math.sin(Date.now() / 130)) + 0.02 : 0);
+  micLevel = () => (Date.now() < this.hearingUntil ? 0.08 * (1 + Math.sin(Date.now() / 90)) + 0.04 : 0);
+  outLevel = () => (this.reading || Date.now() < this.speakingUntil ? 0.09 * (1 + Math.sin(Date.now() / 130)) + 0.02 : 0);
 
   private get state() {
     return this.snapshot.state;
@@ -216,7 +252,7 @@ export class PlaygroundSession {
     this.host.tour(tour);
   }
 
-  /** Every job in turn, again and again: typed, sent, and approved or refused as a user would. */
+  /** Every job in turn, again and again: asked for, and approved or refused, by voice. */
   private async guide() {
     const tour = ++this.tours;
     const nap = (ms: number) => this.rest(tour, ms);
@@ -228,16 +264,9 @@ export class PlaygroundSession {
         if (!fresh) this.startAfresh();
         fresh = false;
         await this.task;
-        await nap(TOUR.send);
+        await nap(TOUR.before);
         for (const name of JOB_NAMES) {
-          const text = JOBS[name].ask[this.lang];
-          for (let i = 1; i <= text.length; i++) {
-            this.host.type(text.slice(0, i));
-            await nap(TOUR.letter);
-          }
-          await nap(TOUR.send);
-          this.hear(text);
-          await (this.task = this.work(name));
+          await (this.task = this.ask(name));
           if (this.pending) {
             await nap(TOUR.arm);
             this.arm();
@@ -259,23 +288,50 @@ export class PlaygroundSession {
     void this.start();
   }
 
-  private async answerSelf(id: string, allow: boolean) {
+  /** As in the app, what is said acts at once, without the countdown that follows the button. */
+  private async answerAloud(id: string, allow: boolean) {
     const tour = this.tours;
+    this.answering = id;
+    const wait = async (ms: number) => {
+      await this.rest(tour, ms);
+      const { confirm } = this.state;
+      if (confirm?.id !== id || confirm.decision !== "pending") throw new Ended();
+    };
     try {
-      await this.rest(tour, TOUR.read);
-      this.host.press(allow);
-      await this.rest(tour, TOUR.press);
-      this.confirm(id, allow);
+      if (this.tour !== "off") await wait(TOUR.read);
+      await this.utter("user", SAY[allow ? "allow" : "no"][this.lang], wait);
+      this.apply({ type: "confirm_closed", id, allowed: allow });
+      this.answer?.(allow ? "voice" : "no");
     } catch (error) {
       if (!(error instanceof Ended)) throw error;
     }
   }
 
-  private hear(text: string) {
+  /** A request that is spoken, and then done. */
+  private async ask(name: JobName) {
+    const run = this.begin();
+    this.pending = null;
+    this.working = this.hearing = this.spoken = true;
+    this.apply({ type: "acting", value: false }, { type: "turn_complete" }, { type: "mic", on: true });
+    this.host.moment("listening");
+    try {
+      await this.wait(run, TIMING.lead);
+      await this.utter("user", JOBS[name].ask[this.lang], (ms) => this.wait(run, ms));
+    } catch (error) {
+      if (!(error instanceof Ended)) throw error;
+      return;
+    }
+    await this.work(name);
+  }
+
+  /** A typed message. */
+  private take(text: string) {
     this.begin();
+    this.spoken = false;
     this.apply(
       { type: "acting", value: false },
       { type: "turn_complete" },
+      { type: "mic", on: false },
       { type: "sending", text },
       { type: "transcript", who: "user", text, typed: true },
       { type: "turn_complete" },
@@ -292,22 +348,26 @@ export class PlaygroundSession {
       if (!this.state.armed && job.steps.length) {
         this.pending = name;
         this.host.moment("arm");
-        return await this.say(run, "model", SAY.arm[this.lang]);
+        return await this.say(run, SAY.arm[this.lang]);
       }
       this.host.moment("working");
-      await this.say(run, "model", job.begin[this.lang]);
+      await this.say(run, job.begin[this.lang]);
       for (const step of job.steps) {
         if (!(await this.act(run, step))) {
           this.host.moment("refused");
-          return await this.say(run, "model", job.refused[this.lang]);
+          return await this.say(run, job.refused[this.lang]);
         }
       }
       this.host.moment("done");
-      await this.say(run, "model", (typeof job.done === "function" ? job.done(this.desktop) : job.done)[this.lang]);
+      await this.say(run, (typeof job.done === "function" ? job.done(this.desktop) : job.done)[this.lang]);
     } catch (error) {
       if (!(error instanceof Ended)) throw error;
     } finally {
-      if (run === this.run) this.working = false;
+      if (run === this.run) {
+        this.working = false;
+        // It is on only while the demo speaks for the visitor, who might think it hears them.
+        if (this.tour === "off") this.apply({ type: "mic", on: false });
+      }
     }
   }
 
@@ -320,20 +380,23 @@ export class PlaygroundSession {
     if (this.state.level && asksFirst(this.state.level, name, args)) {
       const picture = name === "click" ? await this.picture(this.desktop) : undefined;
       this.check(run);
-      this.host.moment("approve");
-      const request = { type: "confirm_request", id, name, args, code: "7", voice: false } as const;
+      const voice = this.state.mic;
+      this.host.moment("approve", voice);
+      const request = { type: "confirm_request", id, name, args, code: CODE, voice } as const;
       this.apply(picture === undefined ? request : { ...request, picture });
       // By itself it allows everything but deleting, to show both answers.
-      if (this.tour !== "off") void this.answerSelf(id, !(args.keys as string[] | undefined)?.includes("delete"));
-      const allowed = await this.wait(run, TIMING.answer, true);
+      if (this.tour !== "off") void this.answerAloud(id, !(args.keys as string[] | undefined)?.includes("delete"));
+      const answer = await this.wait(run, TIMING.answer, true);
       this.answer = null;
-      if (!allowed) {
+      if (answer === "no") {
         done({ error: "user did not approve" });
         return false;
       }
-      this.host.moment("countdown");
-      await this.wait(run, TIMING.countdown);
-      this.apply({ type: "confirm_done", id });
+      if (answer === "button") {
+        this.host.moment("countdown");
+        await this.wait(run, TIMING.countdown);
+        this.apply({ type: "confirm_done", id });
+      }
       this.host.moment("working");
       await this.wait(run, 400);
     }
@@ -353,32 +416,58 @@ export class PlaygroundSession {
 
   private async reply(text: string) {
     try {
-      await this.say(this.run, "model", text);
+      await this.say(this.run, text);
     } catch (error) {
       if (!(error instanceof Ended)) throw error;
     }
   }
 
-  /** Word by word, as a voice would. */
-  private async say(run: number, who: Who, text: string) {
-    for (const word of text.split(/(?<= )/)) {
-      this.speakingUntil = Date.now() + TIMING.word * 4;
-      this.apply({ type: "transcript", who, text: word });
-      await this.wait(run, TIMING.word);
+  /** The model, which may be read out too. */
+  private async say(run: number, text: string) {
+    const reading = this.state.speaker ? this.reader.read(text) : null;
+    this.reading = reading;
+    try {
+      await this.utter("model", text, (ms) => this.wait(run, ms), reading);
+    } finally {
+      if (this.reading === reading) this.reading = null;
     }
+  }
+
+  /** Word by word, as it is heard; `wait` throws once it must end. */
+  private async utter(who: Who, text: string, wait: (ms: number) => Promise<unknown>, reading: Promise<void> | null = null) {
+    const pace = WORD[reading ? "aloud" : who];
+    let said = "";
+    for (const word of text.split(/(?<= )/)) {
+      said += word;
+      this[who === "user" ? "hearingUntil" : "speakingUntil"] = Date.now() + pace * 2.5;
+      this.apply({ type: "transcript", who, text: word });
+      this.host.caption({ who, text: said, live: true });
+      await wait(pace);
+    }
+    if (reading) await Promise.race([reading, this.sleep(TIMING.reading)]);
+    await wait(0);
     this.apply({ type: "turn_complete" });
-    await this.wait(run, 350);
+    this.host.caption({ who, text: said, live: false });
+    await wait(350);
   }
 
   private begin() {
-    this.working = false;
+    this.working = this.hearing = false;
     this.answer = null;
+    this.reader.quiet();
     return ++this.run;
+  }
+  /** Ends what is under way, in the middle of a word if need be. */
+  private drop() {
+    this.begin();
+    this.pending = null;
+    this.apply({ type: "acting", value: false }, { type: "turn_complete" }, { type: "mic", on: false });
+    this.host.caption(null);
   }
   private check(run: number) {
     if (run !== this.run) throw new Ended();
   }
-  private async wait(run: number, ms: number, asking = false): Promise<boolean> {
+  private async wait(run: number, ms: number, asking = false): Promise<Answer> {
     this.check(run);
     const answer = await this.sleep(ms, asking);
     this.check(run);
@@ -389,13 +478,13 @@ export class PlaygroundSession {
     if (tour !== this.tours) throw new Ended();
   }
   /** Until the time is up, which does not pass while a tour is held, or with `asking` until the user has answered. */
-  private sleep(ms: number, asking = false): Promise<boolean> {
+  private sleep(ms: number, asking = false): Promise<Answer> {
     return new Promise((resolve) => {
       let left = ms;
       let timer: ReturnType<typeof setTimeout>;
       const tick = () => {
         const held = this.tour === "held";
-        if (left <= 0 && !held) return resolve(false);
+        if (left <= 0 && !held) return resolve("no");
         const slice = held ? SLICE : Math.min(left, SLICE);
         timer = setTimeout(() => {
           if (!held) left -= slice;
@@ -404,9 +493,9 @@ export class PlaygroundSession {
       };
       tick();
       if (!asking) return;
-      this.answer = (allow) => {
+      this.answer = (answer) => {
         clearTimeout(timer);
-        resolve(allow);
+        resolve(answer);
       };
     });
   }

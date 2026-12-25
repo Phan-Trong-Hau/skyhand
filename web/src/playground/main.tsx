@@ -5,21 +5,27 @@ import { Window } from "../App";
 import type { Session } from "../lib/useSkyhand";
 import { drawDesktop, HEIGHT, type Lang, paints, WIDTH } from "./desktop";
 import { fakeHistory } from "./history";
-import { setLanguage, text } from "../lib/language";
+import { setLanguage } from "../lib/language";
 import { JOB_NAMES, JOBS } from "./script";
 import { PlaygroundSession } from "./session";
+import { reader } from "./voice";
 
 const lang: Lang = new URLSearchParams(location.search).get("lang") === "vi" ? "vi" : "en";
 const origin = location.origin === "null" ? "*" : location.origin;
 const tell = (message: object) => parent.postMessage({ skyhand: true, ...message }, origin);
 
 const root = document.getElementById("root")!;
-const setValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+/** Without a voice on this computer, neither this window nor the page shows a speaker. */
+const voices = () => {
+  root.toggleAttribute("data-voiceless", !aloud.ready());
+  tell({ voices: aloud.ready() });
+};
+const aloud = reader(lang, voices);
 
 const session = new PlaygroundSession(
   lang,
   {
-    moment: (moment) => tell({ moment }),
+    moment: (moment, voice) => tell({ moment, voice }),
     armed: (armed) => tell({ armed }),
     desktop: (desktop, glide, click) => tell({ desktop, glide, click }),
     tour: (tour) => {
@@ -27,23 +33,15 @@ const session = new PlaygroundSession(
       root.ariaHidden = tour === "playing" ? "true" : null;
       tell({ tour });
     },
-    type: (draft) => {
-      const box = document.querySelector("textarea");
-      if (!box) return;
-      setValue.call(box, draft);
-      box.dispatchEvent(new Event("input", { bubbles: true })); // for React
-    },
-    press: (allow) => {
-      const label = text().confirm[allow ? "allow" : "deny"];
-      const buttons = document.querySelectorAll('[role="alertdialog"] button');
-      for (const button of buttons) button.classList.toggle("tapped", button.textContent === label);
-    },
+    caption: (caption) => tell({ caption }),
+    speaker: (speaker) => tell({ speaker }),
   },
   (desktop) => {
     const canvas = Object.assign(document.createElement("canvas"), { width: WIDTH, height: HEIGHT });
     drawDesktop(canvas.getContext("2d")!, { ...desktop, cursor: [2000, 2000] }, lang, paints());
     return new Promise((done) => canvas.toBlob(done));
   },
+  aloud,
 );
 
 function Playground() {
@@ -56,6 +54,8 @@ function Playground() {
       if (data.play === false) demo.hold();
       if (data.take || data.stop) demo.takeOver();
       if (data.stop) demo.stop();
+      if (data.sayAllow) demo.sayAllow();
+      if (typeof data.speaker === "boolean") demo.setSpeaker(data.speaker);
     };
     // Before anything else hears of it. A finger that only scrolls the page makes no click.
     const mine = ({ isTrusted }: Event) => isTrusted && demo.takeOver();
@@ -63,6 +63,7 @@ function Playground() {
     for (const kind of kinds) addEventListener(kind, mine, true);
     addEventListener("message", listen);
     tell({ ready: true });
+    voices();
     void demo.start();
     return () => {
       removeEventListener("message", listen);

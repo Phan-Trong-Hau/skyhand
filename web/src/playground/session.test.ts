@@ -2,14 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Level } from "../lib/level";
 import { type Desktop, EMPTY } from "./desktop";
 import { JOB_NAMES, JOBS, understand } from "./script";
-import { type Host, type Moment, PlaygroundSession, type Tour } from "./session";
+import { type Caption, type Host, type Moment, PlaygroundSession, type Tour } from "./session";
+import type { Reader } from "./voice";
 
 let desktop: Desktop;
 let moments: Moment[];
 let armed: boolean;
 let tour: Tour;
-let draft: string;
-let pressed: boolean[];
+let captions: (Caption | null)[];
 let session: PlaygroundSession;
 const state = () => session.getSnapshot().state;
 const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms);
@@ -21,15 +21,17 @@ async function open(level: Level = "needed", control = true) {
   if (control) session.arm();
 }
 
-const silent: Host = { moment() {}, armed() {}, desktop() {}, tour() {}, type() {}, press() {} };
+const silent: Host = { moment() {}, armed() {}, desktop() {}, tour() {}, caption() {}, speaker() {} };
+const heard = () => state().lines.filter(({ who }) => who === "user").map(({ text }) => text);
+const spoken = (who: string) => captions.filter((c) => c?.who === who && !c.live).map((c) => c!.text);
 
 beforeEach(() => {
   vi.useFakeTimers();
-  [desktop, moments, armed, tour, draft, pressed] = [EMPTY, [], false, "off", "", []];
+  [desktop, moments, armed, tour, captions] = [EMPTY, [], false, "off", []];
   session = new PlaygroundSession(
     "vi",
     { moment: (m) => moments.push(m), armed: (on) => (armed = on), desktop: (d) => (desktop = d),
-      tour: (now) => (tour = now), type: (text) => (draft = text), press: (allow) => pressed.push(allow) },
+      tour: (now) => (tour = now), caption: (caption) => captions.push(caption), speaker() {} },
     async () => new Blob(["picture"]),
   );
 });
@@ -39,7 +41,7 @@ it("does a job after the user allowed what has to be asked", async () => {
   await open();
   void session.pick("search");
   await pass(8000);
-  expect(state().confirm).toMatchObject({ name: "press_keys", args: { keys: ["enter"] }, voice: false });
+  expect(state().confirm).toMatchObject({ name: "press_keys", args: { keys: ["enter"] }, voice: true });
   expect(desktop).toMatchObject({ app: "browser", query: "công thức phở bò", results: false });
   session.confirm(state().confirm!.id, true);
   await pass(2900);
@@ -102,13 +104,100 @@ it("turns control on by itself only at the full level, and then asks nothing", a
   expect(moments).not.toContain("approve");
 });
 
-it("uses no microphone and no sound, and says so", async () => {
-  void session.start({ mic: true });
-  await pass(3000);
+it("has a suggestion spoken, word by word, with the microphone on only meanwhile", async () => {
+  await open();
   expect(state().mic).toBe(false);
-  expect(state().micProblem!.text).toContain("mô phỏng");
+  void session.pick("open");
+  await pass(1200);
+  expect(state().mic).toBe(true);
+  expect(session.micLevel()).toBeGreaterThan(0);
+  expect(captions.at(-1)).toMatchObject({ who: "user", live: true });
+  expect(JOBS.open.ask.vi.startsWith(captions.at(-1)!.text)).toBe(true);
+  expect(heard()).toEqual([captions.at(-1)!.text]);
+  expect(desktop).toEqual(EMPTY);
+  await pass(9000);
+  expect(heard()).toEqual([JOBS.open.ask.vi]);
+  expect(state().typed).toBeNull();
+  expect(spoken("model").at(-1)).toBe(JOBS.open.done.vi);
+  expect(state().mic).toBe(false);
+  expect(session.micLevel()).toBe(0);
+});
+
+it("plays another spoken example at each press of the microphone, which can also cut it short", async () => {
+  await open();
+  session.setMic(true);
+  await pass(1200);
+  session.setMic(false);
+  expect(state().mic).toBe(false);
+  await pass(20_000);
+  expect(desktop).toEqual(EMPTY);
+  session.setMic(true);
+  await pass(12_000);
+  expect(heard().at(-1)).toBe(JOBS.open.ask.vi);
+  expect(desktop.app).toBe("browser");
+});
+
+it("lets the words approve at once, and only while the request is open", async () => {
+  await open();
+  void session.pick("search");
+  while (!state().confirm) await pass(200);
+  session.sayAllow();
+  session.sayAllow();
+  await pass(1600);
+  expect(heard().at(-1)).toBe("Cho phép 7");
+  expect(state().confirm).toBeNull();
+  expect(desktop.results).toBe(true);
+  expect(moments).not.toContain("countdown");
+  await pass(6000);
+  void session.pick("remove");
+  while (!state().confirm) await pass(200);
+  session.sayAllow();
+  await pass(300);
+  session.confirm(state().confirm!.id, false);
+  await pass(8000);
+  expect(desktop.old).toBe("selected");
+  expect(state().actions.filter(({ name }) => name === "press_keys")).toHaveLength(2);
+});
+
+it("needs the button for what was typed", async () => {
+  await open();
+  session.sendText("xoá ghi chú cũ");
+  while (!state().confirm) await pass(200);
+  expect(state()).toMatchObject({ mic: false, confirm: { voice: false } });
+  session.sayAllow();
+  await pass(3000);
+  expect(state().confirm).not.toBeNull();
+});
+
+it("reads the answers out only when asked to, and stops at once", async () => {
+  const read: string[] = [];
+  let end = () => {};
+  let ready = false;
+  const reader: Reader = {
+    ready: () => ready,
+    read: (text) => (read.push(text), new Promise((done) => (end = done))),
+    quiet: () => end(),
+  };
+  const switched: boolean[] = [];
+  session = new PlaygroundSession("vi", { ...silent, speaker: (on) => switched.push(on) }, async () => null, reader);
   session.setSpeaker(true);
-  expect(state().speaker).toBe(false);
+  expect(state()).toMatchObject({ speaker: false, speakerProblem: { text: expect.stringContaining("giọng đọc") } });
+  ready = true;
+  await open();
+  expect(read).toEqual([]);
+  session.setSpeaker(true);
+  expect(switched).toEqual([false, true]);
+  void session.pick("open");
+  await pass(6000);
+  expect(read).toEqual([JOBS.open.begin.vi]); // it waits for the voice
+  expect(session.outLevel()).toBeGreaterThan(0);
+  expect(desktop).toEqual(EMPTY);
+  end();
+  await pass(4000);
+  expect(read).toEqual([JOBS.open.begin.vi, JOBS.open.done.vi]);
+  session.stop();
+  await pass(500);
+  expect(session.outLevel()).toBe(0);
 });
 
 it.each([
@@ -136,7 +225,7 @@ it("scrolls the page without asking", async () => {
 it("asks before it types several lines", async () => {
   await open();
   void session.pick("remind");
-  await pass(6000);
+  await pass(10_000);
   expect(state().confirm).toMatchObject({ name: "type_text" });
   expect(desktop.note).toBeNull();
 });
@@ -148,7 +237,7 @@ it("says what is on the screen, also while control is off", async () => {
   expect(state().lines.at(-1)!.text).toContain("Chưa có ứng dụng nào mở");
   session.arm();
   void session.pick("search");
-  await pass(4000);
+  await pass(6000);
   void session.pick("look"); // cuts the search short
   await pass(8000);
   expect(state().lines.at(-1)!.text).toMatch(/Trình duyệt đang mở/);
@@ -158,13 +247,13 @@ it("says what is on the screen, also while control is off", async () => {
 it("plays every job by itself, allows and refuses, and starts again", async () => {
   void session.start();
   session.play();
-  await pass(3500);
-  expect(draft).not.toBe("");
-  await pass(110_000);
-  const asked = state().lines.filter(({ who }) => who === "user").map(({ text }) => text.trim());
-  expect(asked).toEqual(JOB_NAMES.slice(0, asked.length).map((name) => JOBS[name].ask.vi));
-  await pass(60_000);
-  expect(pressed.slice(0, 4)).toEqual([true, true, true, false]);
+  await pass(6000);
+  expect(state().mic).toBe(true);
+  await pass(200_000);
+  const said = spoken("user");
+  const answers = ["Cho phép 7", "Không"];
+  expect(said.filter((text) => !answers.includes(text)).slice(0, 7)).toEqual(JOB_NAMES.map((name) => JOBS[name].ask.vi));
+  expect(said.filter((text) => answers.includes(text)).slice(0, 4)).toEqual(["Cho phép 7", "Cho phép 7", "Cho phép 7", "Không"]);
   expect(moments.filter((moment) => moment === "ready").length).toBeGreaterThan(1);
   expect(tour).toBe("playing");
 });
@@ -189,7 +278,7 @@ it("is the visitor's from the first touch, with the approval still open", async 
   expect(tour).toBe("off");
   await pass(10_000);
   expect(state().confirm).not.toBeNull();
-  expect(pressed).toEqual([]);
+  expect(spoken("user")).toEqual([JOBS.write.ask.vi]);
   session.confirm(state().confirm!.id, true);
   await pass(8000);
   expect(desktop.saved).toBe(true);
@@ -205,11 +294,11 @@ it.each([4000, 6500, 9000, 10_500])("does nothing more by itself after a touch a
   const then = desktop;
   await pass(60_000);
   expect(desktop).toEqual(then);
-  expect(draft).toBe("");
-  expect(state()).toMatchObject({ phase: "live", acting: false, confirm: null });
+  expect(captions.at(-1)?.live).not.toBe(true);
+  expect(state()).toMatchObject({ phase: "live", mic: false, acting: false, confirm: null });
   void session.pick("open");
   if (!armed) session.arm();
-  await pass(5000);
+  await pass(9000);
   expect(desktop.app).toBe("browser");
 });
 
@@ -224,7 +313,7 @@ it("speaks only English on the English page", async () => {
   await pass(10_000);
   english.sendText("what time is it?");
   await pass(10_000);
-  expect(said.join()).toContain("Allow control");
-  expect(said.join()).toContain("uses no microphone");
+  expect(said.join()).toContain("turn on the switch");
+  expect(said.join()).toContain("no English voice");
   expect(said.join()).not.toMatch(/[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏõọùúủũụỳýỷỹỵ\u1ea0-\u1ef9]/i);
 });

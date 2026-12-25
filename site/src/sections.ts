@@ -3,7 +3,6 @@ import { type Copy, COPY, type Lang } from "./copy.ts";
 import { type Hand, paths } from "./hand.ts";
 import { icon, type IconName, tile } from "./icons.ts";
 import { KEYS } from "./keys.ts";
-import { laptop } from "./laptop.ts";
 import { each, link } from "./layout.ts";
 import { REPO } from "./release.ts";
 
@@ -139,10 +138,24 @@ function tryIt(lang: Lang, root: string): string {
           <div class="sim" hidden data-lang="${lang}" data-src="${root}/demo/index.html?lang=${lang}" data-copy="${attribute({ moments: t.moments, screen: t.screen, auto: t.auto, play: t.play, pause: t.pause })}">
             <div class="sim-head">
               <p class="sim-says" role="status">${t.moments.ready}</p>
-              <button type="button" class="sim-play press">${icon("Play", "off size-4")}${icon("Pause", "on size-4")}<span>${t.play}</span></button>
+              <div class="sim-buttons">
+                <button type="button" class="sim-speaker press" hidden aria-pressed="false" title="${t.speakerTitle}">${icon("Volume2", "on size-4")}${icon("VolumeX", "off size-4")}<span>${t.speaker}</span></button>
+                <button type="button" class="sim-play press">${icon("Play", "off size-4")}${icon("Pause", "on size-4")}<span>${t.play}</span></button>
+              </div>
             </div>
-            ${laptop(`<div class="sim-desk"><canvas role="img" aria-label="${t.screen.none}"></canvas><button type="button" class="sim-stop press" hidden><span aria-hidden="true">STOP</span><span class="sr-only">${t.stop}</span></button></div>
-                  <div class="sim-app window"><iframe title="${t.frame}" allow="microphone 'none'; display-capture 'none'; camera 'none'"></iframe></div>`)}
+            <div class="monitor">
+              <div class="sim-screen">
+                <div class="sim-desk">
+                  <canvas role="img" aria-label="${t.screen.none}"></canvas>
+                  <div class="sim-talk">
+                    <p class="sim-caption gone" aria-hidden="true"><span class="wave">${"<i></i>".repeat(5)}</span><span class="you">${t.you}</span><span class="it">Skyhand</span><span></span></p>
+                    <button type="button" class="sim-answer press" hidden>${icon("microphone", "size-4")}${t.say}</button>
+                  </div>
+                  <button type="button" class="sim-stop press" hidden><span aria-hidden="true">STOP</span><span class="sr-only">${t.stop}</span></button>
+                </div>
+                <div class="sim-app window"><iframe title="${t.frame}" allow="microphone 'none'; display-capture 'none'; camera 'none'"></iframe></div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
