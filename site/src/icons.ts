@@ -1,12 +1,12 @@
 /** Inline SVG from lucide's icon data. Runs at build time only. */
 import {
   ArrowRight, ArrowUpRight, Check, Eye, FileKey, Hand, Hourglass, History, type IconNode, Keyboard,
-  MessageCircleMore, Mic, Monitor, MousePointer2, OctagonX, ShieldAlert, ShieldCheck,
+  MessageCircleMore, Mic, Monitor, MousePointer2, OctagonX, ShieldAlert, ShieldCheck, Volume2, VolumeX,
 } from "lucide";
 
 const ICONS = {
   ArrowRight, ArrowUpRight, Check, Eye, FileKey, Hand, Hourglass, History, Keyboard,
-  MessageCircleMore, Mic, Monitor, MousePointer2, OctagonX, ShieldAlert, ShieldCheck,
+  MessageCircleMore, Mic, Monitor, MousePointer2, OctagonX, ShieldAlert, ShieldCheck, Volume2, VolumeX,
 } satisfies Record<string, IconNode>;
 
 export type IconName = keyof typeof ICONS;

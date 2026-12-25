@@ -36,6 +36,7 @@ describe.each(langs)("the %s page", (lang) => {
     expect(loaded.length).toBeGreaterThan(5);
     for (const url of loaded) expect(url).not.toMatch(/^(\w+:)?\/\//);
     expect(html).toContain("default-src 'none'");
+    expect(html).not.toMatch(/connect-src|\.mp3|<audio/); // the sounds come with the first key
     expect(html).not.toMatch(/\sstyle="|<style|\son\w+="/); // the CSP would block them
   });
 
@@ -122,9 +123,9 @@ describe.each(langs)("the %s page", (lang) => {
   it("gives each command box and copy button its own name", () => {
     const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
     const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);
-    expect(buttons).toHaveLength(7 + KEYS.length); // with the demo's three tasks and its STOP, and the keyboard to try
+    expect(buttons).toHaveLength(8 + KEYS.length); // with the demo's three tasks and its STOP, and the keyboard to try with its sound
     expect(boxes).toHaveLength(3);
-    expect(new Set(buttons).size).toBe(7 + KEYS.length);
+    expect(new Set(buttons).size).toBe(8 + KEYS.length);
     expect(new Set(boxes).size).toBe(3);
     expect(html).toContain('id="copied" role="status"');
   });

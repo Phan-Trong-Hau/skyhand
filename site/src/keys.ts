@@ -110,7 +110,8 @@ export function drawn(waker: (ms: number) => void) {
   perform();
 }
 
-export function start(card: HTMLElement) {
+/** `sound` plays a key, or the space bar; not when the board types by itself. */
+export function start(card: HTMLElement, sound: (space: boolean) => void) {
   const box = card.querySelector<HTMLElement>(".keys")!;
   const buttons = [...box.querySelectorAll("button")];
   const readout = card.querySelector("output")!;
@@ -157,6 +158,7 @@ export function start(card: HTMLElement) {
     if (!found) return;
     real.set(event.code, found.cap);
     press(found.cap);
+    sound(found.typed === " ");
     type(found.typed);
   });
   addEventListener("keyup", ({ code }) => {
@@ -166,9 +168,12 @@ export function start(card: HTMLElement) {
 
   const at = (target: EventTarget | null) => buttons.indexOf((target as Element).closest("button")!);
   const fingers = new Map<number, number>();
+  let sounded = false;
   box.addEventListener("mousedown", (event) => event.preventDefault()); // a click leaves the focus where it is
-  box.addEventListener("pointerdown", ({ target, pointerId, button }) => {
+  box.addEventListener("pointerdown", ({ target, pointerId, pointerType, button }) => {
     if (button !== 0) return;
+    sounded = pointerType !== "touch"; // a finger may only be scrolling: it sounds with the click
+    if (sounded && at(target) >= 0) sound(KEYS[at(target)]!.id === " ");
     fingers.set(pointerId, at(target));
     press(at(target));
   });
@@ -181,6 +186,7 @@ export function start(card: HTMLElement) {
   box.addEventListener("click", ({ target, detail }) => {
     const cap = at(target);
     if (cap < 0) return;
+    if (detail === 0 || !sounded) sound(KEYS[cap]!.id === " ");
     type(KEYS[cap]!.id);
     if (detail > 0) return;
     press(cap); // from the keyboard or a screen reader

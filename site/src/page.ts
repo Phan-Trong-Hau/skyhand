@@ -8,7 +8,7 @@ export const REPO = "https://github.com/Phan-Trong-Hau/skyhand";
 const KEY_PAGE = "https://aistudio.google.com/apikey";
 
 const CSP =
-  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; " +
+  "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; media-src 'self'; " +
   "frame-src 'self'; base-uri 'none'; form-action 'none'"; // the frame holds the demo
 
 const COMMANDS = [
@@ -104,6 +104,7 @@ export function renderPage(lang: Lang): string {
   const names = new Map(Object.entries(t.what.keys.names));
   const keyboard = `<p data-try hidden class="mt-2 text-pretty text-[14px] text-ink-2">${t.what.keys.note}</p>
           <div class="readout" data-try hidden><output aria-label="${t.what.keys.readout}" aria-live="off"></output><span class="hint" aria-hidden="true">${t.what.keys.hint}</span></div>
+          <button type="button" class="mute press" data-try hidden aria-pressed="true" title="${t.what.keys.sound}">${icon("Volume2", "on size-5")}${icon("VolumeX", "off size-5")}<span class="sr-only">${t.what.keys.sound}</span></button>
           <a href="#more" class="past" data-try hidden>${t.what.keys.skip}</a>
           <div class="deck" data-try hidden><div class="keys" role="group" aria-label="${t.what.keys.label}" data-typed="${t.what.typed}">${each(KEYS, ({ id, half }) => `<button type="button" class="${half === 0.5 ? "" : half < 1 ? "wide" : "space"}"><span class="sr-only">${names.get(id) ?? id.toUpperCase()}</span></button>`)}</div></div>`;
   const small: IconName[] = ["MessageCircleMore", "Mic", "Eye", "History"];

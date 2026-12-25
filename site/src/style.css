@@ -730,7 +730,7 @@
   }
   .readout {
     position: absolute;
-    inset: 24px 28px auto;
+    inset: 24px 80px auto 28px;
     display: flex;
     overflow: hidden;
     height: 44px;
@@ -758,6 +758,25 @@
       font: 400 14px/1 var(--font-sans);
     }
     & output:not(:empty) + .hint {
+      display: none;
+    }
+  }
+  .mute {
+    position: absolute;
+    top: 24px;
+    right: 28px;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border-radius: 14px;
+    background: var(--well);
+    color: var(--ink-2);
+    &:hover {
+      color: var(--ink);
+    }
+    &[aria-pressed="true"] .off,
+    &[aria-pressed="false"] .on {
       display: none;
     }
   }

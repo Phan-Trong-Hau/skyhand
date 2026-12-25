@@ -120,7 +120,9 @@ const near = new IntersectionObserver(
   (entries) => {
     if (!entries.at(-1)!.isIntersecting) return;
     near.disconnect();
-    void import("./keys").then(({ start }) => start(keys)).catch(() => {}); // the picture stays
+    void Promise.all([import("./keys"), import("./sound")])
+      .then(([{ start }, { sound }]) => start(keys, sound(keys.querySelector(".mute")!)))
+      .catch(() => {}); // the picture stays
   },
   { rootMargin: "700px" },
 );

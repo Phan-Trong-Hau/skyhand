@@ -128,6 +128,7 @@ orb, and one object for each of see, touch and type. They are shaders on plain W
 - GSAP moves the page (`site/src/motion.ts`): transforms and opacity only, nothing before the reader's first input.
 - The keyboard on the third card can be tried: buttons lie on the drawn caps, and the real keys move them while the card is on screen.
   It never stops a key's own effect, takes no focus, and keeps what is typed in the page's memory only (`site/src/keys.ts`).
+  Its sounds are quiet CC0 recordings (`site/src/sound/README.md`), fetched at the first press, with a button to mute them; it is silent by itself.
 - A scene draws only while it is on screen and something moves, then rests. Its resolution is capped, and drops if frames are slow.
 - Without WebGL, without JavaScript and with `prefers-reduced-motion`, pictures of the same scenes stand in, and every text shows.
 - The demo is the app's own window over a made-up session. It is always labelled as a simulation. It sends nothing.
