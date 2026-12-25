@@ -1,0 +1,92 @@
+/* The demo. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  /* The demo and the picture that keeps its place. */
+  .play {
+    display: grid;
+    align-items: center;
+    max-width: 1180px;
+    margin-inline: auto;
+    & > * {
+      grid-area: 1 / 1;
+      transition: opacity 0.6s ease-out;
+    }
+    & .sim {
+      visibility: hidden;
+      opacity: 0;
+    }
+    &.ready .sim {
+      visibility: visible;
+      opacity: 1;
+    }
+    &.ready .play-still {
+      visibility: hidden;
+      opacity: 0;
+    }
+  }
+  .sim:not([hidden]) {
+    display: grid;
+    align-items: center;
+    gap: 20px;
+    @media (width >= 64rem) {
+      grid-template-columns: minmax(0, 1fr) 400px;
+      gap: 28px;
+    }
+  }
+  .sim-side {
+    display: grid;
+    min-width: 0;
+    gap: 18px;
+  }
+  .sim-job {
+    min-height: 44px;
+    border-radius: 999px;
+    background: var(--control);
+    box-shadow: var(--shadow-control);
+    padding-inline: 18px;
+    font-size: 15px;
+    font-weight: 600;
+    &:hover {
+      background: var(--control-hover);
+    }
+  }
+  .sim-screen {
+    aspect-ratio: 1.6;
+    & canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  }
+  .sim-stop:not([hidden]) {
+    position: absolute;
+    right: 2.2%;
+    bottom: 3.4%;
+    display: grid;
+    height: 40px;
+    width: 104px;
+    place-items: center;
+    border-radius: 999px;
+    background: var(--stop);
+    color: var(--stop-on);
+    font-size: 15px;
+    font-weight: 700;
+  }
+  .sim-says {
+    min-height: 3.1em;
+    font-size: 17px;
+    font-weight: 500;
+    text-wrap: pretty;
+  }
+  .sim-app {
+    height: clamp(620px, 88svh, 790px);
+    background: var(--canvas);
+    & iframe {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border: 0;
+    }
+  }
+}

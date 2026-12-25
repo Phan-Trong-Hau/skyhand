@@ -25,7 +25,7 @@ it("reaches nothing outside the page", () => {
 });
 
 describe.each(["en", "vi"] as const)("on the %s page", (lang) => {
-  const html = renderPage(lang);
+  const html = renderPage(lang, "try");
   const { demo } = COPY[lang];
 
   it("is said to be a simulation, before and while it runs", () => {

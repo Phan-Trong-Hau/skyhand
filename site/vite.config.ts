@@ -2,27 +2,18 @@ import tailwindcss from "@tailwindcss/vite";
 import { createReadStream } from "node:fs";
 import { join, relative } from "node:path";
 import { defineConfig, type Plugin } from "vite";
-import type { Lang } from "./src/copy.ts";
-import { htmlFiles, textFiles } from "./docs/outputs.ts";
-import { renderPage } from "./src/page.ts";
+import { htmlFiles as docsFiles, textFiles } from "./docs/outputs.ts";
+import { pageFiles } from "./src/page.ts";
 
 const ROOT = import.meta.dirname;
-const landing = new Map<string, Lang>([["/index.html", "en"], ["/vi/index.html", "vi"]]);
-
-/** Fills both HTML files at build time, so the page reads without JavaScript. */
-const pages: Plugin = {
-  name: "skyhand-pages",
-  transformIndexHtml: {
-    order: "pre", // Vite then hashes the assets that the markup names
-    handler: (html, { path }) => (landing.has(path) ? renderPage(landing.get(path)!) : html),
-  },
-};
 
 const inSite = (file: string) => relative(ROOT, file);
 
-/** The documentation is made from docs/en and docs/vi, without a file for each page: see docs/README.md. */
-const docs: Plugin = {
-  name: "skyhand-docs",
+/** Everything but the demo's frame is made in memory: the landing pages by src/page.ts, the documentation by docs/outputs.ts. */
+const htmlFiles = () => new Map([...pageFiles(), ...docsFiles()]);
+
+const pages: Plugin = {
+  name: "skyhand-pages",
   resolveId: (id) => (htmlFiles().has(inSite(id)) ? id : null),
   load: (id) => (id.endsWith(".html") ? htmlFiles().get(inSite(id))?.() : null),
   generateBundle() {
@@ -41,10 +32,10 @@ const docs: Plugin = {
         if (text) {
           response.setHeader("content-type", `${path.endsWith(".json") ? "application/json" : "text/plain"}; charset=utf-8`);
           response.end(text());
-        } else if (htmlFiles().has(`${path}/index.html`)) {
+        } else if (path && htmlFiles().has(`${path}/index.html`)) {
           response.writeHead(302, { location: `/${path}/` }).end();
         } else {
-          const file = path.endsWith("/") ? `${path}index.html` : path;
+          const file = !path || path.endsWith("/") ? `${path}index.html` : path;
           const html = htmlFiles().get(file);
           if (!html) return next();
           response.setHeader("content-type", "text/html");
@@ -75,13 +66,13 @@ const logo: Plugin = {
 
 export default defineConfig({
   base: "./", // works under any path, such as a project page
-  plugins: [pages, docs, logo, tailwindcss()],
+  plugins: [pages, logo, tailwindcss()],
   server: { fs: { allow: [".."] } }, // the orb and the logo live outside site/
   build: {
     assetsInlineLimit: 0, // the page's CSP allows no data: URLs
     modulePreload: { polyfill: false },
     rollupOptions: {
-      input: ["index.html", "vi/index.html", "demo/index.html", ...[...htmlFiles().keys()].map((path) => join(ROOT, path))],
+      input: ["demo/index.html", ...[...htmlFiles().keys()].map((path) => join(ROOT, path))],
       // "use client" in the demo's libraries is for servers that render React.
       onwarn: (warning, warn) => warning.code !== "MODULE_LEVEL_DIRECTIVE" && warn(warning),
     },

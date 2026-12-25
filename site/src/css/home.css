@@ -1,0 +1,352 @@
+/* The first page: the sea, and the ring that three steps close. */
+@layer theme, base, components, utilities;
+@reference "../style.css";
+
+@layer components {
+  /* The sea, in 3D: src/gl/hero.ts, or the same as a picture. */
+  .hero {
+    position: relative;
+    display: flex;
+    isolation: isolate;
+    overflow: hidden;
+    align-items: center;
+    height: clamp(680px, 100svh, 1300px);
+    background: linear-gradient(var(--canvas-glow), var(--canvas-tint));
+    & canvas,
+    & .hero-still {
+      position: absolute;
+      inset: 0;
+      z-index: -1;
+      width: 100%;
+      height: 100%;
+    }
+    & .hero-still {
+      object-fit: cover;
+      object-position: 73% 60%;
+      @media (width < 64rem) {
+        object-position: 50% 100%;
+      }
+    }
+    & canvas {
+      opacity: 0;
+      transition: opacity 0.9s ease-out;
+    }
+    &.waiting .hero-still {
+      visibility: hidden;
+    }
+    & canvas.live {
+      opacity: 1;
+    }
+    /* The water runs out into the page below. */
+    &::after {
+      position: absolute;
+      inset: auto 0 0;
+      z-index: -1;
+      height: 150px;
+      background: linear-gradient(transparent, var(--canvas));
+      content: "";
+    }
+  }
+  .hero-copy {
+    width: 100%;
+    padding: 72px max(clamp(20px, 5vw, 72px), calc((100% - 1640px) / 2)) 0;
+    & .display-1 {
+      font-size: clamp(40px, 4.4vw, 76px);
+    }
+    @media (width < 64rem) {
+      align-self: flex-start;
+      padding-top: clamp(104px, 14svh, 150px);
+      text-align: center;
+      & .display-1 {
+        font-size: clamp(32px, 8.4vw, 60px);
+      }
+    }
+  }
+
+  /* The logo's ring, which can draw itself. Each half shows as much of it as its inner box has
+     turned into view; the ring itself turns back by as much, and so stays where it is. Only
+     transforms change. */
+  .brush {
+    --drawn: 1;
+    position: absolute;
+    inset: 0;
+    rotate: 38deg; /* the gap between its ends */
+    color: var(--ink);
+    & .half {
+      --by: calc((min(var(--drawn), 0.5) - 0.5) * 360deg);
+      position: absolute;
+      inset: 0 0 0 50%;
+      overflow: hidden;
+    }
+    & .left {
+      /* A hair further back once it shows, to lap over the other's edge. */
+      --lap: min(0.3, (max(var(--drawn), 0.5) - 0.5) * 60);
+      --by: calc((max(var(--drawn), 0.5) - 1) * 360deg - var(--lap) * 1deg);
+      inset: 0 calc(50% - var(--lap) * 7px) 0 0;
+      opacity: calc((var(--drawn) - 0.5) * 1000); /* no hairline at the seam before its turn */
+    }
+    & .turn {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      transform: rotate(var(--by));
+      transform-origin: 0 50%;
+      will-change: transform;
+    }
+    & .left .turn {
+      inset: 0 calc(var(--lap) * 7px) 0 0;
+      transform-origin: 100% 50%;
+    }
+    & i {
+      position: absolute;
+      inset: 0 0 0 -100%;
+      transform: rotate(calc(-1 * var(--by) - 38deg));
+      background: currentColor;
+      mask: url("../img/ring.png") center / 100% 100%;
+      will-change: transform;
+    }
+    & .left i {
+      inset: 0 -100% 0 0;
+    }
+  }
+  .part-1 {
+    --drawn: 0.36;
+  }
+  .part-2 {
+    --drawn: 0.68;
+  }
+
+  /* Speak, look, act: three columns, or one stage while it is pinned (src/motion.ts). */
+  .steps {
+    display: grid;
+    gap: 48px 32px;
+    margin-top: clamp(32px, 5vw, 64px);
+    @media (width >= 48rem) {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  .step {
+    text-align: center;
+    & h3 {
+      font-size: clamp(24px, 2.4vw, 30px);
+      font-weight: 600;
+      line-height: 1.18;
+      letter-spacing: -0.022em;
+    }
+    & p {
+      margin: 8px auto 0;
+      max-width: 340px;
+      color: var(--ink-2);
+      font-size: 17px;
+      text-wrap: pretty;
+    }
+  }
+  .whole {
+    display: none;
+  }
+  .step-art {
+    position: relative;
+    width: min(100%, 300px);
+    aspect-ratio: 1;
+    margin: 0 auto 20px;
+    container-type: inline-size;
+  }
+  .pinned {
+    display: flex;
+    height: 100svh;
+    align-items: center;
+    overflow: hidden;
+    & > .section {
+      width: 100%;
+      padding-block: 76px 24px;
+    }
+    & .steps {
+      grid-template-columns: 1fr;
+      gap: 0;
+      margin-top: clamp(16px, 3svh, 40px);
+    }
+    & .step {
+      display: grid;
+      grid-area: 1 / 1;
+      align-content: start;
+      align-items: center;
+      justify-items: center;
+    }
+    & .step:not(.whole) .brush {
+      display: none;
+    }
+    & .step-art {
+      width: min(84vw, 46svh);
+      margin: 0 0 20px;
+    }
+    & .step-text {
+      min-height: 150px;
+    }
+    @media (width >= 48rem) {
+      & .step {
+        grid-template-columns: 1fr min(44vw, 62svh);
+        gap: 5vw;
+        text-align: left;
+      }
+      & .step-art {
+        grid-area: 1 / 2;
+        width: 100%;
+        margin: 0;
+      }
+      & .step-text {
+        min-height: 0;
+        justify-self: end;
+        width: min(100%, 420px);
+      }
+      & .step h3 {
+        font-size: clamp(56px, 8vw, 112px);
+      }
+      & .step p {
+        margin-inline: 0;
+        max-width: 400px;
+        font-size: 20px;
+      }
+    }
+  }
+
+  /* What is inside the ring: 100cqw is its width. */
+  .scenelet {
+    position: absolute;
+    inset: 20%;
+    display: grid;
+    place-content: center;
+    place-items: center;
+    gap: 5cqw;
+  }
+  .speech {
+    max-width: 50cqw;
+    border-radius: 5cqw;
+    background: var(--primary);
+    padding: 2.6cqw 4cqw;
+    color: var(--primary-on);
+    font-size: max(4cqw, 12px);
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .voice {
+    display: flex;
+    height: 13cqw;
+    align-items: center;
+    gap: 1.7cqw;
+    & i {
+      width: 1.7cqw;
+      height: 100%;
+      border-radius: 9px;
+      background: var(--sea);
+      &:nth-child(3n + 1) {
+        height: 38%;
+      }
+      &:nth-child(3n) {
+        height: 66%;
+      }
+    }
+  }
+  .screenlet {
+    display: grid;
+    width: 40cqw;
+    aspect-ratio: 1.45;
+    align-content: center;
+    gap: 2.6cqw;
+    border-radius: 3cqw;
+    background: var(--control);
+    box-shadow:
+      0 0 0 0.5px var(--outline),
+      0 3cqw 8cqw rgb(0 0 0 / 0.14);
+    padding: 4cqw;
+    & i {
+      height: 3.4cqw;
+      border-radius: 9px;
+      background: var(--bubble);
+      &:nth-child(2) {
+        width: 62%;
+        background: var(--sea);
+      }
+      &:nth-child(3) {
+        width: 80%;
+      }
+    }
+  }
+  .finder {
+    position: absolute;
+    inset: 13cqw 5cqw;
+    --side: linear-gradient(var(--sea) 0 0);
+    background:
+      var(--side) 0 0 / 6cqw 0.9cqw, var(--side) 0 0 / 0.9cqw 6cqw,
+      var(--side) 100% 0 / 6cqw 0.9cqw, var(--side) 100% 0 / 0.9cqw 6cqw,
+      var(--side) 0 100% / 6cqw 0.9cqw, var(--side) 0 100% / 0.9cqw 6cqw,
+      var(--side) 100% 100% / 6cqw 0.9cqw, var(--side) 100% 100% / 0.9cqw 6cqw;
+    background-repeat: no-repeat;
+  }
+  .field {
+    display: grid;
+    width: 42cqw;
+    height: 11cqw;
+    align-items: center;
+    border-radius: 3cqw;
+    background: var(--control);
+    box-shadow:
+      0 0 0 0.5px var(--outline),
+      0 2cqw 6cqw rgb(0 0 0 / 0.1);
+    padding-inline: 4cqw;
+    & i {
+      height: 2.6cqw;
+      transform-origin: 0 50%;
+      border-radius: 9px;
+      background: var(--ink-2);
+    }
+  }
+  .push {
+    display: grid;
+    width: 24cqw;
+    height: 11cqw;
+    place-items: center;
+    border-radius: 99px;
+    background: var(--primary);
+    color: var(--primary-on);
+  }
+  .pointer {
+    position: absolute;
+    top: 38cqw;
+    left: 34cqw;
+    width: 11cqw;
+    fill: var(--navy);
+    stroke: var(--paper);
+    stroke-width: 3;
+    stroke-linejoin: round;
+    paint-order: stroke;
+  }
+
+  /* The ways on to the other pages. */
+  .more-card {
+    @apply press;
+    position: relative;
+    display: block;
+    height: 100%;
+    padding: 28px 64px 28px 28px;
+    &:hover {
+      background: var(--control);
+    }
+    & h3 {
+      font-size: 24px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+    }
+    & p {
+      margin-top: 6px;
+      color: var(--ink-2);
+      text-wrap: pretty;
+    }
+    & svg {
+      position: absolute;
+      top: 34px;
+      right: 28px;
+      color: var(--accent-ink);
+    }
+  }
+}

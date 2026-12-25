@@ -1,10 +1,13 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { htmlFiles as docsFiles } from "../docs/outputs";
 import { COPY, type Lang } from "../src/copy";
 import { at, type Hand, paths } from "../src/hand";
+import { LEVELS } from "../../web/src/lib/level";
 import { KEYS } from "../src/keys";
-import { renderPage } from "../src/page";
+import type { PageName } from "../src/layout";
+import { pageFiles, PAGES, renderPage } from "../src/page";
 import { downloads, RELEASE, REPO } from "../src/release";
 
 const repo = join(import.meta.dirname, "../..");
@@ -20,13 +23,52 @@ const shape = (value: unknown): unknown => {
   return Object.fromEntries(Object.entries(value as object).map(([k, v]) => [k, shape(v)]));
 };
 
-describe.each(langs)("the %s page", (lang) => {
-  const html = renderPage(lang);
+const names = Object.keys(PAGES) as PageName[];
+const pages = langs.flatMap((lang) => names.map((name) => [lang, name] as const));
+const fileOf = (lang: Lang, name: PageName) => `${lang === "vi" ? "vi/" : ""}${name === "home" ? "" : `${name}/`}`;
 
-  it("names its language and links to the other one", () => {
+describe.each(pages)("the %s %s page", (lang, name) => {
+  const html = renderPage(lang, name);
+  const url = `https://site.test/${fileOf(lang, name)}`;
+
+  it("names its language, and links to itself in the other one", () => {
     expect(html).toContain(`<html lang="${lang}">`);
-    expect(html).toContain(lang === "en" ? 'href="./vi/"' : 'href="../"');
-    expect(all(html, /<a href="[^"]*" lang="(\w+)"[^>]*aria-current="page"/g)).toEqual([lang]);
+    const other = lang === "en" ? "vi" : "en";
+    const href = new RegExp(`<a href="([^"]+)" lang="${other}"`).exec(html)![1]!;
+    expect(new URL(href, url).href).toBe(`https://site.test/${fileOf(other, name)}`);
+    expect(all(html, /<a href="[^"]*" lang="(\w+)"[^>]*aria-current="true"/g)).toEqual([lang]);
+  });
+
+  it("leads to every page from the header and the menu, and marks this one", () => {
+    const [header, menu] = [/<header[^]*?<\/header>/.exec(html)![0], /<nav id="menu"[^]*?<\/nav>/.exec(html)![0]];
+    for (const part of [header, menu]) {
+      const targets = all(part, /<a href="(\.[^"]*)"(?! lang)/g).map((href) => new URL(href, url).pathname.slice(1));
+      const listed = names.filter((page) => part === header || page !== "home").map((page) => fileOf(lang, page));
+      expect(targets.sort()).toEqual([...listed, `${fileOf(lang, "home")}docs/`].sort());
+      expect(part.match(/aria-current="page"/g) ?? []).toHaveLength(part === menu && name === "home" ? 0 : 1);
+      expect(part).not.toContain('href="#');
+    }
+    expect(header).toContain('popovertarget="menu"'); // works without a script
+    expect(menu).toContain("popover");
+  });
+
+  it("links only to pages and parts that exist", () => {
+    const site = new Map([...pageFiles(), ...docsFiles()]);
+    for (const href of all(html, /<a href="([^"h][^"]*)"/g)) {
+      const { pathname, hash } = new URL(href, url);
+      const target = site.get(`${pathname.slice(1)}index.html`);
+      expect(target, href).toBeDefined();
+      if (hash) expect(target!(), href).toContain(`id="${hash.slice(1)}"`);
+    }
+  });
+
+  it("has a title and a description of its own", () => {
+    const own = COPY[lang].pages[name];
+    expect(html).toContain(`<title>${own.title}</title>`);
+    expect(html).toContain(`<meta name="description" content="${own.description}" />`);
+    for (const key of ["title", "description"] as const) {
+      expect(new Set(names.map((page) => COPY[lang].pages[page][key])).size).toBe(names.length);
+    }
   });
 
   it("loads nothing from another host and allows nothing to", () => {
@@ -34,8 +76,8 @@ describe.each(langs)("the %s page", (lang) => {
       ...all(html, /<(?:img|script|source)\b[^>]*\bsrc(?:set)?="([^"]+)"/g),
       ...all(html, /<link\b[^>]*\bhref="([^"]+)"/g),
     ];
-    expect(loaded.length).toBeGreaterThan(5);
-    for (const url of loaded) expect(url).not.toMatch(/^(\w+:)?\/\//);
+    expect(loaded.length).toBeGreaterThan(3);
+    for (const file of loaded) expect(file).not.toMatch(/^(\w+:)?\/\//);
     expect(html).toContain("default-src 'none'");
     expect(html).not.toMatch(/connect-src|\.mp3|<audio/); // the sounds come with the first key
     expect(html).not.toMatch(/\sstyle="|<style|\son\w+="/); // the CSP would block them
@@ -43,18 +85,13 @@ describe.each(langs)("the %s page", (lang) => {
 
   it("links out only to the repository and the API key page", () => {
     const out = new Set(all(html, /href="(https?:[^"]+)"/g));
-    expect([...out].sort()).toEqual([
-      "https://aistudio.google.com/apikey",
-      REPO,
-      `${REPO}/issues`,
-      `${REPO}/releases`,
-    ]);
+    const install = name === "install" ? ["https://aistudio.google.com/apikey", `${REPO}/releases`] : [];
+    expect([...out].sort()).toEqual([REPO, `${REPO}/issues`, ...install].sort());
   });
 
-  it("has unique ids, working anchors and headings in order", () => {
+  it("has unique ids and headings in order", () => {
     const ids = all(html, /\sid="([^"]+)"/g);
     expect(new Set(ids).size).toBe(ids.length);
-    for (const anchor of all(html, /href="#([^"]+)"/g)) expect(ids).toContain(anchor);
     const levels = all(html, /<h([1-6])\b/g).map(Number);
     expect(levels.filter((level) => level === 1)).toHaveLength(1);
     levels.reduce((above, level) => {
@@ -64,14 +101,43 @@ describe.each(langs)("the %s page", (lang) => {
   });
 
   it("describes every screenshot", () => {
-    const pictures = html.match(/<img\b[^>]*webp[^>]*>/g)!;
+    const pictures = html.match(/<img\b[^>]*webp[^>]*>/g) ?? [];
     const decoration = pictures.filter((tag) => /img\/(hero|card)-/.test(tag));
     for (const tag of decoration) expect(tag).toContain('alt=""');
-    expect(decoration).toHaveLength(4);
     for (const tag of pictures.filter((tag) => !decoration.includes(tag))) {
       expect(tag).toMatch(/alt="[^"]{30,}"/);
       expect(tag).toMatch(/width="\d+" height="\d+"/);
     }
+  });
+
+  it("gives each button its own name", () => {
+    const main = /<main[^]*<\/main>/.exec(html)![0];
+    const buttons = all(main, /<button\b[^>]*>(.*?)<\/button>/g).map((text) => text.replace(/<[^>]+>/g, ""));
+    // The demo's three tasks and its STOP; the keyboard to try with its sound; the commands.
+    const expected: Partial<Record<PageName, number>> = { try: 4, features: 1 + KEYS.length, install: 11 };
+    expect(buttons).toHaveLength(expected[name] ?? 0);
+    expect(new Set(buttons).size).toBe(buttons.length);
+  });
+
+  it("has no footnote about who made it", () => {
+    expect(html).not.toMatch(/independent project|trademark|dự án độc lập|nhãn hiệu/i);
+  });
+});
+
+describe.each(langs)("in %s", (lang) => {
+  it("sends the anchors of the former single page to where their parts are now", () => {
+    const html = renderPage(lang);
+    const moved = JSON.parse(/data-moved="([^"]+)"/.exec(html)![1]!.replaceAll("&quot;", '"')) as Record<string, string>;
+    // Those that the page had in its header, its footer or its links.
+    expect(Object.keys(moved).sort()).toEqual(["cards", "demo", "install", "limits", "privacy", "safety", "states", "what"]);
+    const files = pageFiles();
+    for (const target of Object.values(moved)) {
+      const [path, id] = target.split("#");
+      const page = files.get(`${fileOf(lang, "home")}${path}index.html`);
+      expect(page, target).toBeDefined();
+      if (id) expect(page!()).toContain(`id="${id}"`);
+    }
+    for (const id of ["demo", "what", "safety", "privacy", "install"]) expect(html).toContain(`id="${id}"`); // without a script
   });
 
   it("keeps the limits of the server's code", () => {
@@ -83,67 +149,60 @@ describe.each(langs)("the %s page", (lang) => {
     expect(points).toContain(` ${budget} `);
   });
 
-  it("is honest about what is not locked and when history can be deleted", () => {
-    const { safety, privacy, install, limits } = COPY[lang];
-    expect(safety.open.items.join(" ")).toContain("Backspace");
+  it("is honest about what is not locked", () => {
+    const { safety, install, limits } = COPY[lang];
     // Backspace needs approval in one case only; if that changes, so must the page.
-    expect(safety.asked.items.join(" ")).toMatch(/Backspace .*Ctrl\+A/);
+    expect(safety.open.items.join(" ")).toMatch(/Backspace.*Ctrl\+A/);
     expect(read("src/skyhand/live.py").match(/.*KEY_BACKSPACE.*:$/gm)).toEqual([
       "    if all_selected and ecodes.KEY_BACKSPACE in codes:",
       "            elif codes & {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}:",
     ]);
-    expect(read("web/src/components/HistoryPanel.tsx")).toContain("disabled={armed || busy}");
-    expect(privacy.kept.note).toMatch(lang === "vi" ? /điều khiển đang tắt/ : /control is off/);
     expect(limits.items.flat().join(" ")).toMatch(lang === "vi" ? /tai nghe/ : /headphones/);
     expect(install.next.start.join(" ")).toMatch(lang === "vi" ? /toàn màn hình/ : /entire screen/);
     expect(read("README.md")).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
-    expect(html).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
+    expect(renderPage(lang, "install")).toContain("curl -X POST http://127.0.0.1:8765/api/stop");
   });
 
   it("says when clicks are asked for, as the code does", () => {
-    const { asked, open, points } = COPY[lang].safety;
-    const [ask, needed, full] =
-      lang === "vi" ? ["Hỏi tất cả", "Cần thiết", "Toàn quyền"] : ["Ask for everything", "When needed", "Full"];
-    const only = (items: string[], name: string) => items.filter((item) => item.includes(name!));
-    expect(only(asked.items, ask!)).toEqual([expect.stringContaining("Space")]);
-    expect(only(open.items, needed!)).toEqual([expect.stringContaining("Space")]);
-    expect(only(open.items, full!)).toEqual([expect.stringContaining("Enter")]);
-    for (const name of [ask, needed, full]) expect(points.flat().join(" ")).toContain(name);
+    const { levels, open, points, text } = COPY[lang].safety;
+    const [ask, needed, full] = levels.items;
+    expect(ask![1]).toMatch(lang === "vi" ? /cú bấm chuột/ : /each click/);
+    expect(needed![1]).toMatch(lang === "vi" ? /mặc định\. Tự bấm chuột.*Enter, Delete/ : /default\. Clicks by itself.*Enter, Delete/);
+    expect(full![1]).toMatch(lang === "vi" ? /xoá, gửi và thanh toán/ : /delete, send or pay/);
+    expect(open.title).toContain(needed![0]);
+    expect(open.items.join(" ")).toContain("Space");
+    expect(text).toMatch(lang === "vi" ? /chuột và bàn phím thật/ : /real mouse and keyboard/);
     const safety = read("src/skyhand/safety.py");
     expect(safety).toContain('DEFAULT_LEVEL = "needed"');
     expect(points.flat().join(" ")).toContain(` ${/_FULL_ACTIONS = (\d+)/.exec(safety)![1]} `);
     expect(read("src/skyhand/live.py")).toContain("_PRESSING_KEYS = {ecodes.KEY_SPACE, ecodes.KEY_COMPOSE}");
   });
 
-  it("says that the app captures the screen without a dialog, as it does", () => {
-    expect(COPY[lang].privacy.out.note).toMatch(lang === "vi" ? /không có hộp thoại/ : /no dialog/);
+  it("says plainly what leaves the computer, on the first page too", () => {
+    const { privacy } = COPY[lang];
+    expect(renderPage(lang)).toContain("Google");
+    expect(privacy.title).toContain("Google");
+    expect(privacy.out.note).toMatch(lang === "vi" ? /không có hộp thoại/ : /no dialog/);
     expect(read("web/src/lib/session.ts")).toContain("const shared = served ? null : await this.share(run);");
     expect(read("src/skyhand/__main__.py")).toContain("lambda: Screen(socket_path(os.environ))");
   });
 
-  it("gives each command box and copy button its own name", () => {
-    const buttons = all(html, /<button\b[^>]*>(.*?)<\/button>/g).map((name) => name.replace(/<[^>]+>/g, ""));
+  it("gives each command box its own name", () => {
+    const html = renderPage(lang, "install");
     const boxes = all(html, /<pre\b[^>]*aria-label="([^"]+)"/g);
     expect(boxes).toHaveLength(11); // three for each way, and the two ways to stop
     expect(new Set(boxes).size).toBe(boxes.length);
-    // With the demo's three tasks and its STOP, and the keyboard to try with its sound.
-    expect(buttons).toHaveLength(boxes.length + 5 + KEYS.length);
-    expect(new Set(buttons).size).toBe(buttons.length);
     expect(html).toContain('id="copied" role="status"');
-  });
-
-  it("says plainly what leaves the computer", () => {
-    expect(html).toContain("Google");
   });
 
   it("offers downloads only once there is a release", () => {
     const { install } = COPY[lang];
-    const before = renderPage(lang, null);
+    const before = renderPage(lang, "install", null);
     expect(before).toContain(install.none[0]);
     expect(before).toContain("make package CHECK_FLAGS=--without-input");
     expect(before).not.toMatch(/releases\/(download|latest)/);
 
-    const after = renderPage(lang, "1.2.3");
+    const after = renderPage(lang, "install", "1.2.3");
     expect(after).not.toContain(install.none[0]);
     expect(after).not.toContain("make package");
     expect(after).toContain("sudo apt install ./skyhand_1.2.3_amd64.deb");
@@ -155,25 +214,21 @@ describe.each(langs)("the %s page", (lang) => {
   });
 
   it("shows one way to install at a time, without JavaScript", () => {
+    const html = renderPage(lang, "install");
     const ways = all(html, /<input type="radio" name="way" id="way-(\w+)"/g);
     expect(ways).toEqual(["deb", "appImage", "source"]);
     expect(html.match(/name="way"[^>]*checked/g)).toHaveLength(1);
-    const css = read("site/src/style.css");
+    const css = read("site/src/css/install.css");
     for (const way of ways) {
       expect(html).toContain(`class="way way-${way}"`);
       expect(css).toContain(`.ways:has(#way-${way}:checked) .way:not(.way-${way})`);
     }
   });
-
-  it("leads to the documentation, in its language", () => {
-    expect(html.match(/href="\.\/docs\/"/g)!.length).toBeGreaterThanOrEqual(2); // the header and the footer
-    expect(html).toContain('href="./docs/troubleshooting/"');
-  });
 });
 
 it("is in English by default, and in Vietnamese under /vi/", () => {
-  const config = read("site/vite.config.ts");
-  expect(config).toContain('["/index.html", "en"], ["/vi/index.html", "vi"]');
+  expect(pageFiles().get("index.html")!()).toContain('<html lang="en">');
+  expect(pageFiles().get("vi/index.html")!()).toContain('<html lang="vi">');
   expect(read("web/src/playground/main.tsx")).toContain('get("lang") === "vi" ? "vi" : "en"');
 });
 
@@ -192,13 +247,14 @@ it("uses the app's own words, and says where the key and the language are set", 
     expect(demo.moments.approve).toContain(`“${text.confirm.deny}”`);
     expect(demo.moments.ended).toContain(`“${text.start}”`);
     expect(privacy.out.note).toContain(`“${text.start}”`);
+    expect(safety.levels.items.map(([level]) => level)).toEqual(LEVELS.map((id) => text.levels[id].name));
     expect(safety.points[0]![1]).toContain(`“${text.confirm.phrase("").trim()}”`);
     expect(install.next.key[1]).toContain(text.settings);
     expect(install.next.start[1]).toContain(`“${text.start}”`);
     expect(install.next.start[1]).toContain(`“${text.dock.allowControl}”`);
     expect(install.next.level[1]).toContain(text.levels.needed.name);
     expect(install.next.level[1]).toContain(text.levels.ask.name);
-    expect(limits.items[1]![1]).toContain(text.settings);
+    expect(limits.items.flat().join(" ")).toContain(text.settings);
     expect(JSON.stringify(copy)).not.toContain(".env");
   }
 });
@@ -235,10 +291,12 @@ it("marks the Vietnamese in the English text", () => {
 });
 
 it("has no colours of its own", () => {
-  const css = read("site/src/style.css");
-  expect(css).toContain('@import "../../docs/design/tokens.css";');
-  expect(css.replace(/mask-image:.*/g, "")).not.toMatch(/#[0-9a-f]{3,8}\b/i);
-  for (const file of ["main.ts", "motion.ts", "demo.ts", "gl/painter.ts", "gl/hero.ts", "gl/cards.ts", "keys.ts", "glow.ts"]) {
+  const files = readdirSync(join(repo, "site/src"), { recursive: true, encoding: "utf8" });
+  expect(read("site/src/style.css")).toContain('@import "../../docs/design/tokens.css";');
+  for (const file of files.filter((file) => file.endsWith(".css"))) {
+    expect(read(`site/src/${file}`).replace(/mask-image:.*/g, ""), file).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  }
+  for (const file of files.filter((file) => file.endsWith(".ts"))) {
     expect(read(`site/src/${file}`), file).not.toMatch(/#[0-9a-f]{6}\b|rgba?\(\d/i);
   }
 });

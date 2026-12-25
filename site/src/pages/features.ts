@@ -1,14 +1,8 @@
-/**
- * What works at once: the orb, the copy buttons, and fetching the rest when the page has been
- * painted. The page reads the same without any of this.
- */
-import { copyButtons } from "./copy-buttons";
-import { type OrbMode, OrbPainter } from "../../web/src/lib/orb";
-import { glow } from "./glow";
+/** The orb, the cards with their objects, and the keyboard to try. */
+import { type OrbMode, OrbPainter } from "../../../web/src/lib/orb";
+import { moving, reduced } from "./common";
 
 const MOVE_MS = 4500; // then the art rests, so nothing on the page moves for ever
-
-const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 
 /** Calls `resize` when the canvas has a new size, and `seen` when it scrolls in or out. */
 function watch(canvas: HTMLCanvasElement, resize: () => void, seen: (visible: boolean) => void) {
@@ -79,35 +73,14 @@ states?.addEventListener("change", ({ target }) => {
   states.querySelector(".word")!.textContent = word;
 });
 
-glow(document.querySelector<HTMLElement>(".wordmark")!, reduced);
-
-copyButtons();
-
-/** After the first paint, and when the browser has a moment. */
-const later = (act: () => void) => {
-  const idle = window.requestIdleCallback ?? ((done: () => void) => setTimeout(done, 60));
-  requestAnimationFrame(() => requestAnimationFrame(() => idle(act, { timeout: 600 })));
-};
-
-const still = document.querySelector<HTMLElement>(".hero")!;
-if (!reduced.matches && "WebGLRenderingContext" in window) {
-  still.classList.add("waiting"); // the ring is about to draw itself, so do not show it whole
-  later(() => {
-    import("./motion").then(({ move }) => move()).catch(() => still.classList.remove("waiting"));
-  });
-}
-
-// Pictures wait for the reader to come near, but not for ever: the page may be printed, or saved whole.
-addEventListener("load", () => later(() => {
-  for (const image of document.querySelectorAll<HTMLImageElement>("img[loading=lazy]")) image.loading = "eager";
-}));
+moving(() => import("../motion-features").then(({ scenes }) => scenes()));
 
 const keys = document.querySelector<HTMLElement>("[data-art=type]")!;
 const near = new IntersectionObserver(
   (entries) => {
     if (!entries.at(-1)!.isIntersecting) return;
     near.disconnect();
-    void Promise.all([import("./keys"), import("./sound")])
+    void Promise.all([import("../keys"), import("../sound")])
       .then(([{ start }, { clicks, sound }]) => {
         const play = sound(keys.querySelector(".mute")!);
         start(keys, play);
@@ -118,14 +91,3 @@ const near = new IntersectionObserver(
   { rootMargin: "700px" },
 );
 near.observe(keys);
-
-const demo = document.querySelector<HTMLElement>(".sim")!;
-demo.hidden = false; // out of sight until it runs, but its place is kept
-new IntersectionObserver(
-  (entries, observer) => {
-    if (!entries.at(-1)!.isIntersecting) return;
-    observer.disconnect();
-    later(() => void import("./demo").then(({ open }) => open(demo)).catch(() => {})); // the picture stays
-  },
-  { rootMargin: "900px" },
-).observe(demo.parentElement!);

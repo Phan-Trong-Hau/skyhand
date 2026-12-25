@@ -1,0 +1,24 @@
+/* Safety: the approval sheet. */
+@layer theme, base, components, utilities;
+
+@layer components {
+  /* The approval sheet leans back and straightens as it scrolls in (src/motion.ts). */
+  .tilt {
+    position: relative;
+    perspective: 1200px;
+  }
+  .halo {
+    position: absolute;
+    inset: -22%;
+    border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in srgb, var(--ink) 10%, transparent), transparent);
+  }
+  .sheet-shot {
+    position: relative;
+    overflow: hidden;
+    border-radius: 6% / 7.5%;
+    box-shadow:
+      0 0 0 0.5px var(--outline),
+      0 30px 80px rgb(0 0 0 / 0.24);
+  }
+}

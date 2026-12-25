@@ -3,13 +3,20 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
 
-/** In KB, gzipped. Only the first is loaded before the page is painted. */
-const BUDGETS = {
-  start: 4, // the orb and the copy buttons
-  page: 66, // with all that comes later: GSAP and ScrollTrigger (46), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
-  docs: 3, // all that the documentation loads: the search, copying and the theme
-  demo: 152, // in its own frame, when the reader comes near: the app's own window, with React and both languages
+/** For each page, in KB, gzipped: what it loads at once, and with all that comes later. */
+const PAGES = {
+  "": [3, 55], // GSAP and ScrollTrigger (45) come with every page that moves; here also the 3D sea
+  "try/": [3, 51], // the demo's desktop; its window is on its own below
+  "features/": [5, 61], // the orb, the 3D cards, the keyboard to try and the sounds
+  "safety/": [3, 48],
+  "privacy/": [3, 48],
+  "install/": [3, 48],
+  "docs/": [3, 3], // the search, copying and the theme
 };
+/** In the demo's own frame, when the reader comes near: the app's own window, with React and both languages. */
+const DEMO = 152;
+/** The styles of a landing page. */
+const STYLES = 9;
 const dist = join(import.meta.dirname, "../dist");
 const files = readdirSync(dist, { recursive: true });
 const read = (file) => readFileSync(join(dist, file), "utf8");
@@ -32,13 +39,27 @@ function loaded(page, later) {
   return [...found];
 }
 
-const parts = { start: loaded("index.html", false), page: loaded("index.html", true), docs: loaded("docs/index.html", true), demo: loaded("demo/index.html", true) };
-for (const [part, names] of Object.entries(parts)) {
-  const size = names.reduce((sum, name) => sum + gzipSync(scripts.get(name)).length, 0) / 1024;
-  console.log(`JS, ${part}: ${size.toFixed(1)} KB gzipped of ${BUDGETS[part]} KB`);
-  if (size > BUDGETS[part]) problems.push(`the JS of "${part}" is over ${BUDGETS[part]} KB gzipped`);
+const counted = new Set();
+const kb = (texts) => texts.reduce((sum, text) => sum + gzipSync(text).length, 0) / 1024;
+function check(what, size, budget) {
+  console.log(`${what}: ${size.toFixed(1)} KB gzipped of ${budget} KB`);
+  if (size > budget) problems.push(`${what} is over ${budget} KB gzipped`);
 }
-const counted = new Set(Object.values(parts).flat());
+function checkScripts(page, later, budget) {
+  const found = loaded(page, later);
+  for (const name of found) counted.add(name);
+  check(`JS, ${page}${later ? ", in the end" : ""}`, kb(found.map((name) => scripts.get(name))), budget);
+}
+for (const [page, [start, end]] of Object.entries(PAGES)) {
+  for (const lang of ["", "vi/"]) {
+    checkScripts(`${lang}${page}index.html`, false, start);
+    checkScripts(`${lang}${page}index.html`, true, end);
+  }
+  if (page === "docs/") continue;
+  const styles = [...read(`${page}index.html`).matchAll(/<link rel="stylesheet"[^>]*href="(?:\.\.?\/)*([^"]+)"/g)].map(([, file]) => read(file));
+  check(`CSS, ${page}index.html`, kb(styles), STYLES);
+}
+checkScripts("demo/index.html", true, DEMO);
 for (const name of scripts.keys()) if (!counted.has(name)) problems.push(`${name} is in no budget`);
 
 const docs = ["en", "vi"].flatMap((lang) =>
@@ -46,7 +67,7 @@ const docs = ["en", "vi"].flatMap((lang) =>
     const path = join(lang === "vi" ? "vi" : "", "docs", file);
     return [path, path.replace(/index\.md$/, "index.html").replace(/\.md$/, "/index.html")];
   }));
-for (const page of ["index.html", "vi/index.html", "demo/index.html", "llms.txt", "llms-full.txt", ...docs]) {
+for (const page of ["demo/index.html", "llms.txt", "llms-full.txt", ...docs]) {
   if (!files.includes(page)) problems.push(`${page} is missing`);
 }
 for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {
@@ -60,9 +81,7 @@ for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {
 /** The documentation's search index, in KB, gzipped. It is fetched when the reader goes to the search box. */
 const SEARCH = 20;
 for (const file of files.filter((file) => file.endsWith("search.json"))) {
-  const size = gzipSync(read(file)).length / 1024;
-  console.log(`${file}: ${size.toFixed(1)} KB gzipped of ${SEARCH} KB`);
-  if (size > SEARCH) problems.push(`${file} is over ${SEARCH} KB gzipped`);
+  check(file, kb([read(file)]), SEARCH);
 }
 
 /** The sounds of the keys and the mouse, in KB. They are fetched at the first press, so no page or style may name them. */
