@@ -1,7 +1,8 @@
 /**
  * Dev builds only: the window fed with made-up events, for work on its looks.
  * `?demo` plays a session after Start; `?demo=<scene>` opens on one still scene.
- * `&lang=vi` shows it in Vietnamese. The history button reads made-up sessions; `&history=empty` or `=error` for the rest.
+ * `&lang=vi` shows it in Vietnamese. The history button reads made-up sessions; `&history=empty` or `=error` for the rest,
+ * and `=measured` for numbers with tokens and their cost.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Window } from "./App";

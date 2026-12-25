@@ -8,7 +8,7 @@ const VIETNAMESE = /[ăâđêôơưàáảãạèéẻẽẹìíỉĩịòóỏ�
 /** Every word by its path; functions are called with made-up arguments. */
 function words(value: unknown, path = ""): [string, string][] {
   if (typeof value === "function") {
-    return words(path === "target.label" ? value("click", 1, 2) : value(2, 3), path);
+    return words(path === "target.label" ? value("click", 1, 2) : value(2, 3, 4), path);
   }
   if (typeof value === "string") return [[path, value]];
   return Object.entries(value as object).flatMap(([key, inner]) =>

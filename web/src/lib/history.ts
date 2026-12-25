@@ -23,14 +23,17 @@ export type Entry = { at: number } & (
 
 type Fields = Record<string, any>; // what the file holds is checked before use
 
-const isObject = (value: unknown): value is Fields =>
+export const isObject = (value: unknown): value is Fields =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** Throws an Error whose message is for the user. */
-async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<Fields> {
+export async function request(
+  path: string,
+  { method = "GET", missing = text().past.gone }: { method?: "GET" | "DELETE"; missing?: string } = {},
+): Promise<Fields> {
   let response: Response;
   try {
-    response = await fetch(`/api/sessions${path}`, {
+    response = await fetch(path, {
       method,
       headers: { "X-Skyhand-Token": takeToken() },
       cache: "no-store",
@@ -40,7 +43,7 @@ async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<
   }
   if (response.status === 404) {
     if (method === "DELETE") return {}; // already gone
-    throw new Error(text().past.gone);
+    throw new Error(missing);
   }
   if (response.status === 401) {
     throw new Error(text().session.noToken);
@@ -49,13 +52,13 @@ async function request(path: string, method: "GET" | "DELETE" = "GET"): Promise<
     throw new Error(text().past.refused);
   }
   if (!response.ok) throw new Error(text().past.unreadable);
-  return response.json().catch(() => {
-    throw new Error(text().past.unreadable);
-  });
+  const body: unknown = await response.json().catch(() => null);
+  if (!isObject(body)) throw new Error(text().past.unreadable);
+  return body;
 }
 
 export async function listSessions(): Promise<Summary[]> {
-  const { sessions } = await request("");
+  const { sessions } = await request("/api/sessions");
   if (!Array.isArray(sessions)) throw new Error(text().past.unreadable);
   return sessions.flatMap(parseSummary).sort((a, b) => b.startedAt - a.startedAt);
 }
@@ -76,14 +79,14 @@ function parseSummary(session: unknown): Summary[] {
 }
 
 export async function readSession(id: number): Promise<Entry[]> {
-  const { entries } = await request(`/${id}`);
+  const { entries } = await request(`/api/sessions/${id}`);
   if (!Array.isArray(entries)) throw new Error(text().past.unreadable);
   return entries.flatMap(parseEntry);
 }
 
 /** One session, or all of them. */
 export async function deleteSessions(id: number | null): Promise<void> {
-  await request(id === null ? "" : `/${id}`, "DELETE");
+  await request(`/api/sessions${id === null ? "" : `/${id}`}`, { method: "DELETE" });
 }
 
 /** Nothing for an entry this page does not understand. */
