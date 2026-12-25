@@ -313,26 +313,10 @@ class Windows:
     @property
     def front(self) -> object | None:
         """The active window, as last told: fresh right after leave(). None if not known."""
-        return next((w for w in reversed(self._told()) if w.is_active), None)
-
-    @property
-    def elsewhere(self) -> bool:
-        """Whether keys go to another window than skyhand's for sure, as last told.
-
-        That takes knowing which is skyhand's: a page in a browser may not be recognised.
-        """
-        front = self.front
-        return bool(front) and not front.is_ours and any(w.is_ours for w in self._told())
-
-    @property
-    def in_sight(self) -> bool:
-        """Whether skyhand's window may be on the screen, as last told."""
-        ours = [w for w in self._told() if w.is_ours]
-        return not ours or any(not w.is_minimized for w in ours)
-
-    def _told(self) -> list[_Toplevel]:
         wire = self._listener.wire
-        return wire.windows if wire and wire.described else []
+        if not (wire and wire.described):
+            return None
+        return next((w for w in reversed(wire.windows) if w.is_active), None)
 
     @property
     def others_focused(self) -> object:

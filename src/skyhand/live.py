@@ -8,7 +8,7 @@ import secrets
 import time
 import unicodedata
 from collections import deque
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from contextlib import AbstractAsyncContextManager, suppress
 from dataclasses import dataclass
 from difflib import SequenceMatcher
@@ -239,7 +239,6 @@ _EDITING_KEYS = {
     ecodes.KEY_PAGEDOWN,
     ecodes.KEY_TAB,  # it completes, or moves on to the next field
 }
-_PASTING_KEYS = {ecodes.KEY_V, ecodes.KEY_INSERT}  # in some chord
 _ERASING_KEYS = {ecodes.KEY_BACKSPACE, ecodes.KEY_DELETE, ecodes.KEY_KPDOT}
 _ALT_TAB = {ecodes.KEY_LEFTALT, ecodes.KEY_TAB}
 _EDITING_WITH_CTRL = {ecodes.KEY_A, ecodes.KEY_V, ecodes.KEY_X, ecodes.KEY_Y, ecodes.KEY_Z}
@@ -402,14 +401,6 @@ class _Past:
     at: float
 
 
-@dataclass
-class _Typed:
-    """A piece of text that the model has typed."""
-
-    text: str
-    elsewhere: bool = False  # surely into another window than skyhand's, and nowhere else
-
-
 class _GoAway(Exception):
     """The server announced that it is about to close the connection."""
 
@@ -562,8 +553,7 @@ class LiveBridge:
         self._announced = False  # to the page, that an action begins
         self._acting = False  # an action may be sending input right now
         self._acted_at = float("-inf")  # when the last one ended
-        self._typed: deque[_Typed] = deque()  # by the model
-        self._typing: _Typed | None = None  # by its latest call
+        self._typed: deque[str] = deque()  # by the model
         self._just_typed: deque[tuple[float, str]] = deque(maxlen=50)  # with the times
         self._unsent: list[str] = []  # typed by the model since its last Enter
         self._before: list[str] = []  # and before that: Enter may have gone elsewhere
@@ -683,13 +673,7 @@ class LiveBridge:
     def _is_echo(self, message: str) -> bool:
         since = self._clock() - _SHORT_ECHO
         latest = [piece for at, piece in self._just_typed if at > since]
-        typed = [piece.text for piece in self._typed]
-        # What surely went to another window is not in this message, though the user may
-        # well name it; that alone, or a part of it, is still refused.
-        unsure = [piece.text for piece in self._typed if not piece.elsewhere]
-        return (
-            _is_part(message, typed) or _contains(message, unsure) or _equals_run(message, latest)
-        )
+        return _echoes(message, self._typed) or _equals_run(message, latest)
 
     def hand_over(self) -> None:
         """The user wants the model to go on, though they may still be in skyhand's window."""
@@ -1561,14 +1545,10 @@ class LiveBridge:
         self._acting = True
         self._desktop.windows.acting(True, presses=call.name in _PRESSING_TOOLS)
         self._at_start = self._newest
-        if call.name in ("click", "drag") and self._desktop.windows.in_sight:
-            self._doubt_typed()  # a menu can paste the clipboard into skyhand's page
-        self._typing = None
         if piece := _typed_by(call.name, call.args):
-            self._typing = _Typed(piece)
-            self._typed.append(self._typing)
+            self._typed.append(piece)
             self._just_typed.append((self._clock(), piece))
-            while sum(len(typed.text) for typed in self._typed) > _MAX_TYPED:
+            while sum(map(len, self._typed)) > _MAX_TYPED:
                 self._typed.popleft()
             if call.name == "press_keys" and self._unsent:
                 self._unsent[-1] += piece  # key by key, it is one text
@@ -1595,7 +1575,6 @@ class LiveBridge:
         shown, typed, just_typed = before
         self._unsent, self._before, self._edited = shown
         if copied:  # the model can still paste it into the page, with the mouse
-            self._typing.elsewhere = False
             return
         self._typed = deque(typed)
         self._just_typed = deque(just_typed, maxlen=self._just_typed.maxlen)
@@ -1607,19 +1586,10 @@ class LiveBridge:
         if check:
             await check()
         self._keys_went_to = self._desktop.windows.front
-        elsewhere = self._desktop.windows.elsewhere
-        if self._typing:
-            self._typing.elsewhere = elsewhere
         if call.name == "press_keys":
             codes = {_code(key) for key in call.args["keys"]}
-            if codes & _PASTING_KEYS and not elsewhere:
-                self._doubt_typed()
             if codes & _CTRL_KEYS and ecodes.KEY_A in codes:
                 self._selected_in.add(self._keys_went_to)
-
-    def _doubt_typed(self) -> None:
-        for piece in self._typed:
-            piece.elsewhere = False
 
     def _input_sent(self, link: _Link, call: types.FunctionCall) -> None:
         """Called once all input of a call has gone out."""
@@ -1828,23 +1798,16 @@ def _letters(text: str) -> str:
     return "".join(words(_folded(text)))
 
 
-def _is_part(message: str, typed: list[str]) -> bool:
-    """Whether the message is all, or a part, of what the model typed.
+def _echoes(message: str, typed: Iterable[str]) -> bool:
+    """Whether the message contains, or is part of, what the model typed.
 
     Consecutive pieces count as one text, as they may have been typed so.
     """
     for form in (_folded, _letters):
         said = form(message).strip()
-        if len(said) >= _MIN_ECHO and said in "".join(map(form, typed)):
-            return True
-    return False
-
-
-def _contains(message: str, typed: list[str]) -> bool:
-    """Whether what the model typed, in one or more consecutive pieces, is in the message."""
-    for form in (_folded, _letters):
-        said = form(message).strip()
         pieces = [piece for piece in map(form, typed) if piece]
+        if len(said) >= _MIN_ECHO and said in "".join(pieces):
+            return True
         for start in range(len(pieces)):
             run = ""
             for piece in pieces[start:]:

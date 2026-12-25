@@ -64,10 +64,6 @@ class FakeWindows:
     def front(self):
         return self if self.has_focus else self.under
 
-    @property
-    def elsewhere(self) -> bool:
-        return self.exists and not self.has_focus and self.under is not None
-
     async def open(self) -> bool:
         self.asked.append("open")
         return self.known
