@@ -11,7 +11,7 @@ from fakes import FakeDevice, names
 from skyhand import input as skyinput
 from skyhand.input import KEY_NAMES, Aborted, Desktop, key_code, open_desktop, to_abs
 from skyhand.safety import Guard
-from skyhand.windows import HasFocus
+from skyhand.windows import HasFocus, Moved
 
 BLOCKED = "blocked key combination"
 
@@ -267,10 +267,14 @@ async def test_never_sends_keys_to_skyhand(rig, method, value):
 
 
 @pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
-async def test_hands_the_focus_over_and_then_sends_keys(rig, method, value):
+async def test_hands_the_focus_over_and_sends_no_keys_this_time(rig, method, value):
+    """The model has not seen the window that they would go to."""
     rig.windows.in_sight = rig.windows.has_focus = True
+    with pytest.raises(Moved):
+        await getattr(rig.desktop, method)(value)
+    assert rig.windows.asked == ["leave", "aside"] and not rig.log and not rig.clip
     await getattr(rig.desktop, method)(value)
-    assert rig.windows.asked == ["leave", "aside"] and rig.log
+    assert rig.log
 
 
 async def test_looks_again_after_the_clipboard(rig):
@@ -287,7 +291,7 @@ async def test_looks_again_after_the_clipboard(rig):
 
 async def test_stop_while_handing_the_focus_over(rig):
     rig.windows.in_sight = rig.windows.has_focus = True
-    with pytest.raises(Aborted):
+    with pytest.raises((Aborted, Moved)):
         await rig.desktop.press(["enter"], abort=lambda: "aside" in rig.windows.asked)
     assert rig.log == []
 

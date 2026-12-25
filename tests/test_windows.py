@@ -2,11 +2,12 @@
 
 import asyncio
 import time
+from contextlib import nullcontext
 
 import pytest
 from fake_compositor import ACTIVE, INFO, MINIMISED, TOPLEVELS, FakeCompositor, FakeWindow
 
-from skyhand.windows import APP_ID, HasFocus, Unknown, Windows
+from skyhand.windows import APP_ID, HasFocus, Moved, Unknown, Windows
 
 
 @pytest.fixture
@@ -32,6 +33,12 @@ async def until(true):
     while not true():
         assert time.monotonic() < deadline
         await asyncio.sleep(0.005)
+
+
+async def leaves(windows):
+    """It gives the focus away, and says so instead of letting keys through."""
+    with pytest.raises(Moved):
+        await windows.leave()
 
 
 async def until_active(windows, wanted):
@@ -93,7 +100,7 @@ async def test_leaves_for_the_window_used_before(desk, windows):
     desk.focus(desk.mine)
     desk.passes_focus = False
     await until_active(windows, APP_ID)
-    await windows.leave()
+    await leaves(windows)
     assert await windows.active() == ("terminal", "~")
     assert desk.asked == [("minimise", APP_ID), ("activate", "terminal")]
 
@@ -101,7 +108,7 @@ async def test_leaves_for_the_window_used_before(desk, windows):
 async def test_leaves_for_what_the_compositor_chooses(desk, windows):
     """It is not known here what was used before the connection."""
     await windows.open()
-    await windows.leave()
+    await leaves(windows)
     assert (await windows.active())[0] == "brave-browser"
     assert desk.asked == [("minimise", APP_ID)]
 
@@ -115,7 +122,7 @@ async def test_does_not_bring_back_what_the_user_minimised(desk, windows):
     desk.focus(desk.mine)
     desk._tell_states(desk.browser)
     await until_active(windows, APP_ID)
-    await windows.leave()
+    await leaves(windows)
     assert (await windows.active())[0] == "terminal"
 
 
@@ -123,7 +130,7 @@ async def test_skyhand_alone_leaves_the_desktop(desk, windows):
     """There super can still open the launcher."""
     desk.windows = [desk.mine]
     await windows.open()
-    await windows.leave()
+    await leaves(windows)
     assert await windows.active() is None
 
 
@@ -139,7 +146,7 @@ async def test_cannot_minimise_but_activate(desk, windows):
     await windows.open()
     desk.focus(desk.terminal)
     desk.focus(desk.mine)
-    await windows.leave()
+    await leaves(windows)
     assert (await windows.active())[0] == "terminal"
 
 
@@ -160,7 +167,8 @@ async def test_the_page_in_a_browser_is_skyhand_too(desk, windows, app, title, o
     await windows.open()
     desk.focus(desk.terminal)
     desk.focus(desk.windows[0])
-    await windows.leave()
+    with pytest.raises(Moved) if ours else nullcontext():
+        await windows.leave()
     assert ((await windows.active())[0] == "terminal") is ours
     if app != APP_ID:  # the rest of the browser stays in sight
         assert ("minimise", app) not in desk.asked
@@ -170,9 +178,9 @@ async def test_steps_aside_though_another_window_is_active(desk, windows):
     await windows.open()
     desk.focus(desk.terminal)
     await until_active(windows, "terminal")
-    assert await windows.step_aside()
-    assert desk.asked == [("minimise", APP_ID)]
-    assert not await windows.step_aside()  # already
+    assert not await windows.step_aside()  # it had no focus to give
+    assert desk.asked == [("minimise", APP_ID)] and windows.times_away == 1
+    await windows.step_aside()  # already
     assert desk.asked == [("minimise", APP_ID)]
 
 

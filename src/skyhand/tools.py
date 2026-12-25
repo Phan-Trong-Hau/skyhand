@@ -4,6 +4,7 @@ from collections.abc import Callable, Mapping
 
 from .input import Aborted, Desktop, key_code
 from .safety import Guard
+from .windows import Moved
 
 _MAX_TEXT = 2000
 _MAX_KEYS = 4
@@ -17,6 +18,8 @@ SETTLE = {
     "drag": 0.6,
     "press_keys": 0.6,
 }
+
+MOVED = {"error": str(Moved())}
 
 _COORD = {"type": "integer", "minimum": 0, "maximum": 1000}
 _COORDS_NOTE = "Coordinates are 0-1000 across the screen, origin at the top left."
@@ -204,6 +207,8 @@ async def dispatch(
             raise Aborted
     except Aborted:
         return {"error": "stopped"}
+    except Moved:
+        return MOVED
     except Exception as exc:  # noqa: BLE001 - every failure goes back to the model
         return {"error": str(exc) or type(exc).__name__}
     return {"ok": True}

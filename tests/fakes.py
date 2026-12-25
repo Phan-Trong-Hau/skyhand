@@ -2,7 +2,7 @@
 
 from evdev import ecodes
 
-from skyhand.windows import APP_ID, HasFocus, Window
+from skyhand.windows import APP_ID, HasFocus, Moved, Window
 
 
 class FakeDevice:
@@ -56,14 +56,16 @@ class FakeWindows:
             await self.step_aside()
             if self.has_focus:
                 raise HasFocus
+            raise Moved
 
     async def step_aside(self) -> bool:
         if self.stuck or not self.in_sight:
             return False
+        had_focus = self.has_focus
         self.asked.append("aside")
         self.times_away += 1
         self.in_sight = self.has_focus = False
-        return True
+        return had_focus
 
     async def show(self) -> None:
         self.asked.append("show")

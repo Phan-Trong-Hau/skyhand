@@ -4095,6 +4095,29 @@ async def test_gets_out_of_the_way_before_an_action(bench, rig, level, name):
     assert rig.windows.asked == ["open", "aside"] and not any(seen)
 
 
+@pytest.mark.parametrize("level", ["ask", "needed", "full"])
+@pytest.mark.parametrize(
+    "call", [("type_text", {"text": "x"}), ("press_keys", {"keys": ["enter"]})]
+)
+async def test_keys_wait_until_the_model_has_seen_where_they_go(bench, rig, level, call):
+    b, session = await watching(bench, level=level)
+    rig.windows.in_sight = rig.windows.has_focus = True
+    rig.windows.under = Window("editor", "Notes")
+    b.frame_timeout.clear()
+    session.say(calls(("a", *call)))
+    while not session.responses:
+        b.now += 0.3
+        await show_screen(b, b"notes", screen())
+    b.frame_timeout.set()
+    moved = (await answer(session)).response
+    assert "nothing was sent" in moved["error"]
+    assert moved["active_window"] == {"app": "editor", "untrusted_title": "Notes"}
+    assert pictures(session) == [[("image/jpeg", b"notes")]]
+    assert not rig.log and not b.of("confirm_request")
+    session.say(calls(("b", *call)))
+    assert (await answer(session, 2)).response == SENT and rig.log
+
+
 async def test_stays_where_it_is_while_control_is_off(bench, rig):
     session = FakeSession([calls(move("1"))])
     b = bench(session)
@@ -4202,7 +4225,7 @@ async def test_no_click_on_a_picture_from_before_the_keys_moved_it(bench, rig):
 
     rig.desktop.clipboard = copy
     session.say(calls(("a", "type_text", {"text": "x"}), click("b")))
-    assert (await answer(session)).response == SENT
+    assert "nothing was sent" in (await answer(session)).response["error"]
     assert "no current picture" in (await answer(session, 2)).response["error"]
     assert button_presses(rig) == 0
 

@@ -56,6 +56,16 @@ class HasFocus(NotSent):
         )
 
 
+class Moved(NotSent):
+    """skyhand had the focus and has just given it to another window, which the model must see."""
+
+    def __init__(self):
+        super().__init__(
+            "nothing was sent: skyhand's own window had the focus, and now the window named here "
+            "has it; look at this picture, and call again if that is where the keys should go"
+        )
+
+
 class Window(NamedTuple):
     app: str
     title: str
@@ -258,9 +268,10 @@ class Windows:
             await self.step_aside()
             if _focused(await self._look()):
                 raise HasFocus
+            raise Moved
 
     async def step_aside(self) -> bool:
-        """Minimise skyhand and give the focus back; True if its window was in sight.
+        """Minimise skyhand and give the focus back; True if it had the focus.
 
         Back to the window used before it, or if that is not known, to the one that the
         compositor chooses.
@@ -278,7 +289,7 @@ class Windows:
         if had_focus and before and not before.is_active:
             self._ask(_ACTIVATE, before)
             await self._until(lambda: before.is_active)
-        return bool(shown)
+        return had_focus
 
     async def show(self) -> None:
         """Bring skyhand up, for the user to answer it."""

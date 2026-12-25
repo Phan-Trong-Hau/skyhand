@@ -21,7 +21,7 @@ from .frames import SIZE, Shot, changed, changed_at, covered_at
 from .input import KEY_NAMES, Desktop, key_code
 from .logging import event as log_event
 from .safety import LEVELS, Guard
-from .tools import DECLARATIONS, checked, dispatch
+from .tools import DECLARATIONS, MOVED, checked, dispatch
 from .windows import Unknown, Window
 
 log = logging.getLogger(__name__)
@@ -77,6 +77,7 @@ MODES = {
     ),
 }
 
+_KEY_TOOLS = ("type_text", "press_keys")
 _TOOL_NAMES = {tool["name"] for tool in DECLARATIONS}
 _MAX_AUDIO_CHUNKS = 25
 _MAX_QUEUED_CALLS = 8
@@ -969,13 +970,20 @@ class LiveBridge:
                 picture = await self._see_result(link)
             elif result is _CHANGED:
                 picture = self._newest
-            window = await self._desktop.windows.active() if "ok" in result else None
+            elif result is MOVED:
+                await self._sheet_gone()
+                picture = await self._see_result(link)
+            window = None
+            if "ok" in result or result is MOVED:
+                window = await self._desktop.windows.active()
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
-                told = self._report(call, picture, window) if "ok" in result else result
+                told = result | _name(window)
+                if "ok" in result:
+                    told = self._report(call, picture) | _name(window)
                 used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
                 if "ok" in result and used != asked:  # a repeat, aimed a hair off
                     told = {**told, "used": dict(call.args)}
@@ -988,16 +996,9 @@ class LiveBridge:
             ):
                 await self._tell(link, call, result, risky)
 
-    def _report(
-        self, call: types.FunctionCall, picture: Shot | None, window: Window | None
-    ) -> dict:
+    def _report(self, call: types.FunctionCall, picture: Shot | None) -> dict:
         """What the model is told of input that was sent: "ok" it would take for success."""
         told = {"sent": True, "verified": False, "note": _LOOK}
-        # Any web page chooses its title, and a program its name too.
-        if window and not _poses_as_note(window.app):
-            told["active_window"] = {"app": _short(window.app)}
-            if not _poses_as_note(window.title):
-                told["active_window"]["untrusted_title"] = _short(window.title)
         before = self._at_start
         if call.name == "move" or not (picture and picture.overview and before and before.overview):
             return told
@@ -1115,7 +1116,8 @@ class LiveBridge:
         # A risky call never reaches dispatch unasked, even if armed just now.
         if asked and not self._guard.armed:
             return {"error": "control is off"}
-        await self._step_aside(call, generation)
+        if await self._step_aside(call, generation) and call.name in _KEY_TOOLS:
+            return self._refused(MOVED)
         if asked:
             if not self._still_allowed(generation):
                 return _DENIED
@@ -1136,6 +1138,7 @@ class LiveBridge:
                     await _first_of(self._sleep(_BUTTON_DELAY), refused.wait(), ended())
                     await self._emit(protocol.confirm_done(call.id))
                 await self._put_away()
+                self._note_going()
                 if call.name in ("click", "drag"):
                     await _first_of(self._sheet_gone(), refused.wait(), ended())
             finally:
@@ -1167,17 +1170,19 @@ class LiveBridge:
             if self._acting:
                 self._acting, self._acted_at = False, self._clock()
 
-    async def _step_aside(self, call: types.FunctionCall, generation: int) -> None:
-        """Get skyhand's window off the screen before the call."""
+    async def _step_aside(self, call: types.FunctionCall, generation: int) -> bool:
+        """Get skyhand's window off the screen before the call; True if it had the focus."""
         if not self._still_allowed(generation) or checked(call.name, call.args) is None:
-            return
-        if await self._put_away() and call.name in ("click", "drag"):
+            return False
+        moved = await self._put_away()
+        if self._note_going() and call.name in ("click", "drag"):
             await self._unless_stopped(self._sheet_gone(), generation)
+        return moved
 
     async def _put_away(self) -> bool:
-        with suppress(Unknown):  # then no keys are sent, and clicks need a new picture anyway
-            await self._desktop.windows.step_aside()
-        return self._note_going()
+        with suppress(Unknown):  # then no keys are sent
+            return await self._desktop.windows.step_aside()
+        return False
 
     def _note_going(self) -> bool:
         """Whether skyhand's window has been put away since the last call, also by Desktop."""
@@ -1405,6 +1410,16 @@ def _end_of(pieces: list[str], limit: int) -> list[str]:
         kept.insert(0, piece)
         limit -= len(piece)
     return kept
+
+
+def _name(window: Window | None) -> dict:
+    """The active window for the model. Any web page chooses its title, and a program its name."""
+    if not window or _poses_as_note(window.app):
+        return {}
+    named = {"app": _short(window.app)}
+    if not _poses_as_note(window.title):
+        named["untrusted_title"] = _short(window.title)
+    return {"active_window": named}
 
 
 def _short(text: str) -> str:
