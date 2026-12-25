@@ -20,7 +20,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
   const [label, dot] = connection(state);
   const LevelIcon = ICONS[state.level ?? "needed"];
   return (
-    <header className="relative z-41 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 px-5 pt-3 md:h-14 md:grid-cols-[1fr_auto_1fr] md:pt-0">
+    <header className="relative z-41 grid shrink-0 grid-cols-[1fr_auto] items-center gap-x-4 px-5 pt-3 min-[960px]:h-14 min-[960px]:grid-cols-[1fr_auto_1fr] min-[960px]:pt-0">
       <div className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink">
           <img src="/favicon.svg" alt="" className="size-[18px]" />
@@ -36,10 +36,10 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
       </div>
       <div
         role="status"
-        className="flex flex-wrap justify-center gap-x-2 max-md:order-last max-md:col-span-2 max-md:justify-self-center"
+        className="flex flex-wrap justify-center gap-x-2 max-[959px]:order-last max-[959px]:col-span-2 max-[959px]:justify-self-center"
       >
         {state.watching && (
-          <span className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-well px-3 text-[13px] font-medium text-ink max-md:mt-2">
+          <span className="flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-well px-3 text-[13px] font-medium text-ink max-[959px]:mt-2">
             <Eye className="size-3.5" aria-hidden />
             Đang xem màn hình
           </span>
@@ -48,7 +48,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels }: Pro
           <m.span
             initial={{ opacity: 0, scale: 0.9 }}
             animate={{ opacity: 1, scale: 1 }}
-            className="flex h-7 items-center gap-1.5 rounded-full bg-amber px-3.5 text-[13px] font-semibold text-amber-on max-md:mt-2"
+            className="flex h-7 items-center gap-1.5 rounded-full bg-amber px-3.5 text-[13px] font-semibold text-amber-on max-[959px]:mt-2"
           >
             <MousePointer2 className="size-3.5" fill="currentColor" aria-hidden />
             Đang cho phép điều khiển
