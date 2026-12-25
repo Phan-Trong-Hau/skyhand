@@ -26,4 +26,16 @@ Trên hệ khác, màn hình có thể vẫn được chia sẻ giữa các phi�
 
 ## Những gì ở lại trên máy {#kept}
 
-Khoá API, cài đặt và lịch sử. Chương trình khác chạy dưới tài khoản của bạn đọc được chúng.
+Khoá API, cài đặt, lịch sử và diễn biến của các phiên. Chương trình khác chạy dưới tài khoản của bạn đọc được chúng.
+
+## Trong diễn biến có gì {#trace}
+
+- chỉ dẫn và các công cụ mà model được giao, cùng các ghi chú Skyhand gửi cho nó trong phiên;
+- từng lệnh gọi công cụ: tham số, tức là cả chữ mà nó đã gõ, bạn có duyệt không, và câu trả lời mà model nhận được, kèm **tên và tiêu đề cửa sổ đang dùng**;
+- thời lượng, kích thước, số token mà Google báo, và vì sao mất kết nối.
+
+Trong đó không có tiếng, không có hình, không có khoá API và mã truy cập. Nó không bao giờ rời máy bạn: không có đoạn mã nào gửi nó đi đâu.
+
+Diễn biến nằm trong cùng tệp không mã hoá với [lịch sử](sessions.md#history). Nó bị xoá sau 30 ngày, khi phiên kế tiếp bắt đầu, hoặc cùng với phiên của nó. `SKYHAND_TRACE=0` thì từ đó [không giữ gì](configuration.md#environment).
+
+> Nếu mở lịch sử trong lúc có phiên, nó nằm trên màn hình được gửi tới Google.

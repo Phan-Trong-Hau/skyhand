@@ -11,7 +11,7 @@ page (web/), in the Electron app or a browser
 server (src/skyhand/)  <-->  Gemini Live
   |-- /dev/uinput, wl-copy   mouse, keyboard, paste
   |-- Wayland socket         capture, active window, STOP
-  `-- home folder            key, level, language, history
+  `-- home folder            key, level, language, history, traces
 ```
 
 - **Máy chủ**: Python, FastAPI, ở `127.0.0.1:8765`. Nó giữ phiên Gemini, việc duyệt và các thiết bị ảo, và phục vụ trang. Mỗi lúc chỉ một trang kết nối được.
@@ -51,3 +51,9 @@ Máy chủ chụp qua `ext-image-copy-capture-v1` nếu compositor có, như COS
 ## Kết nối {#connection}
 
 Khi mất kết nối, máy chủ nối lại phiên Gemini, chờ 1, 2, 4 rồi 8 giây giữa các lần thử. Khoá không hợp lệ hoặc hết hạn mức thì phiên kết thúc ngay.
+
+## Diễn biến và đánh giá {#trace}
+
+`live.py` báo cho `trace.py` từng bước của phiên. Các bản ghi được ghi vào tệp lịch sử trên một luồng riêng, nên đĩa chậm hay đầy không làm trễ thao tác hay STOP; nếu ghi lỗi thì chỉ diễn biến dừng lại, phiên vẫn chạy. `stats.py` tính từ đó các con số của `GET /api/stats`. Trong diễn biến có gì: xem [Riêng tư](privacy.md#trace).
+
+Diễn biến cho biết thao tác đã được gửi, không cho biết nó có thành công không. Chỉ bước đánh giá, `scripts/eval.py`, mới nói được các việc thành công bao nhiêu lần: nó chạy chúng trên một trang tự báo những gì trang nhận được.

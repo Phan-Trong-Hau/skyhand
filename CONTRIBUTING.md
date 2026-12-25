@@ -18,6 +18,7 @@ make lint test build   # must pass before a pull request; CI runs the same check
 
 The tests need no microphone, no API key and no access to the mouse or keyboard. These do act on your real desktop, so run them only
 on purpose: `make run`, `make app`, `scripts/check_pointer.py`, `scripts/check_grounding.py` and `scripts/eval.py`.
+`scripts/probe_approval.py` and `scripts/probe_usage.py` leave the desktop alone but use API quota.
 
 [AGENTS.md](AGENTS.md) describes the layout of the code, the style, and the safety rules that every change must keep. In short:
 
@@ -25,6 +26,20 @@ on purpose: `make run`, `make app`, `scripts/check_pointer.py`, `scripts/check_g
 - text that the user sees is written in English and in Vietnamese, and both READMEs say the same;
 - colours come from `docs/design/tokens.css`; read [DESIGN.md](docs/design/DESIGN.md) before changing the interface;
 - commits follow [Conventional Commits](https://www.conventionalcommits.org/) with a scope, such as `fix(safety): ask before Alt on its own`.
+
+## Measure a change
+
+Whether Skyhand does what it is told can only be measured with the real model. Do so for a change to the instructions, the tools or the
+checks before a click. Quit Skyhand, and leave the desktop alone for up to 20 minutes a run; any key stops it.
+
+```sh
+uv run python scripts/eval.py --yes-control-my-mouse       # three times before the change, three times after it
+uv run python scripts/eval_report.py show eval/runs/A
+uv run python scripts/eval_report.py compare --base eval/runs/A eval/runs/B eval/runs/C --new eval/runs/D eval/runs/E eval/runs/F
+```
+
+Each run is a folder in `eval/runs/`, which git ignores: `result.json`, and `trace.db` with what the model was told and did. One run finds only
+disasters, and the report says what it cannot tell from chance. A run that was stopped cannot be compared, nor can runs of different tasks.
 
 ## Build the packages
 

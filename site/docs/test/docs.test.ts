@@ -306,6 +306,7 @@ describe.each(langs)("the claims in %s", (lang) => {
     for (const minutes of find("src/skyhand/config.py", /IDLE_MINUTES = \(([\d, ]+), 0\)/).split(", ")) has("sessions", minutes);
     has("voice", find(live, /_TYPING_BLOCK = (\d+)/));
     has("sessions", find("src/skyhand/history.py", /limit: int = (\d+)/));
+    for (const page of ["sessions", "privacy"]) has(page, find("src/skyhand/history.py", /TRACE_DAYS = (\d+)/));
     has("voice", Number(find("web/src/lib/protocol.ts", /MAX_TEXT = (\d+)/)).toLocaleString(lang).replace(".", "\\."));
     expect(words("configuration")).toContain(find("src/skyhand/config.py", /model: str = "([\w-]+)"/));
     // The keys that go with Ctrl unasked.

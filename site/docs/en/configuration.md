@@ -13,7 +13,7 @@ order: 5
 | `GEMINI_MODEL` | The Gemini model; `gemini-4-live` by default |
 | `XDG_CONFIG_HOME` | Where the settings are; `~/.config` by default |
 | `XDG_DATA_HOME` | Where the history is; `~/.local/share` by default |
-| `SKYHAND_TRACE` | `0` keeps no trace of the sessions |
+| `SKYHAND_TRACE` | `0` keeps no [trace](sessions.md#trace) of the sessions |
 | `SKYHAND_SERVICE` | `1` writes the link to `$XDG_RUNTIME_DIR/skyhand/url` instead of printing it |
 
 `GEMINI_API_KEY`, `GEMINI_MODEL` and `SKYHAND_TRACE` can also be in a `.env` file in the folder where the server starts: the source folder with `make run`, `~/.config/skyhand` in the app. The environment wins over that file.

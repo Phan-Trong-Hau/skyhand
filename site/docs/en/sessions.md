@@ -30,3 +30,9 @@ Skyhand saves the text of each session: what you said and typed, the answers, th
 The **History** button lists the 100 newest sessions. You can delete one or all of them while control is off.
 
 > Text that Skyhand typed into other apps is in the history too, and the file is not encrypted: `~/.local/share/skyhand/history.db`.
+
+## Trace {#trace}
+
+With each session Skyhand also keeps a trace for 30 days: what the model was told, which tools it called with what, what it got back, and how long each step took. See [what it holds](privacy.md#trace).
+
+A trace goes with its session when you delete that. To keep none, set `SKYHAND_TRACE=0` as described under [Configuration](configuration.md#environment).

@@ -13,7 +13,7 @@ order: 7
 | `site/` | Trang web này; tài liệu nằm trong `site/docs/` |
 | `docs/design/` | `DESIGN.md`, và `tokens.css` chứa mọi màu |
 | `packaging/` | Cấu hình PyInstaller, bước kiểm tra gói, script phát hành |
-| `scripts/`, `eval/` | Chuẩn bị, kiểm tra và đánh giá |
+| `scripts/`, `eval/` | Chuẩn bị, kiểm tra, và đánh giá: các việc, các lần chạy và báo cáo |
 | `tests/` | Kiểm thử Python; phần còn lại ở `web/src/`, `desktop/test/` và `site/` |
 
 ## Các tệp của máy chủ {#server-files}
@@ -32,4 +32,5 @@ order: 7
 | `stop_button.py` | Nút STOP trên màn hình |
 | `language.py` | Hai ngôn ngữ và các từ dùng để duyệt |
 | `history.py`, `config.py` | Các tệp trên máy |
+| `trace.py`, `usage.py`, `stats.py` | Diễn biến của phiên thành các bản ghi; số token đã dùng; các con số tính từ đó |
 | `logging.py` | Một dòng log cho mỗi sự kiện, không có nội dung |

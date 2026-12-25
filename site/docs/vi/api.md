@@ -33,7 +33,7 @@ Máy chủ nghe ở `http://127.0.0.1:8765`. Cổng này cố định. API đư�
 | `GET /api/sessions` | có | `{"sessions": […]}`, 100 phiên mới nhất: `id`, `started_at`, `ended_at`, `title`, `count` |
 | `GET /api/sessions/{id}` | có | `{"id": 1, "entries": […]}`: `at`, `kind`, `data`; 404 nếu không có |
 | `GET /api/sessions/{id}/trace` | có | `{"id": 1, "trace": […]}`: `at`, `kind`, `data`, cũ nhất trước; rỗng nếu không lưu gì, 404 nếu không có phiên |
-| `GET /api/stats` | có | Các con số từ nhật ký chi tiết: kết nối, lượt nói, lệnh gọi theo công cụ, việc duyệt, từng ngày. `?days=7`: từ 1 đến 30, mặc định 30. `tokens` và `cost_usd` là `null` khi chưa đo được |
+| `GET /api/stats` | có | Các con số từ diễn biến của các phiên: kết nối, lượt nói, lệnh gọi theo công cụ, việc duyệt, từng ngày. `?days=7`: từ 1 đến 30, mặc định 30. `tokens` và `cost_usd` là `null` khi chưa đo được |
 | `DELETE /api/sessions/{id}` | có | `{"ok": true}`; 409 khi điều khiển đang bật, 404 nếu không có |
 | `DELETE /api/sessions` | có | Xoá tất cả. 409 khi điều khiển đang bật |
 
