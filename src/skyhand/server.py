@@ -13,7 +13,7 @@ import time
 from collections import deque
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import suppress
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 
 from fastapi import FastAPI, Request, WebSocket
@@ -27,6 +27,7 @@ from .history import History, Recorder
 from .live import LiveBridge
 from .safety import LEVELS, Guard
 from .screen import Grabber, Watcher
+from .windows import Windows
 
 log = logging.getLogger(__name__)
 
@@ -472,16 +473,29 @@ def create_app(
     history: History | None = None,
     settings_file: Path | None = None,
     open_screen: Callable[[], Grabber] | None = None,
+    windows: Windows | None = None,
 ) -> FastAPI:
     """With a settings_file, the permission level is taken from it and kept there.
 
     With open_screen the server can capture the screen, for a page that asks it to.
+    The windows are watched from the start, to know which one was used before skyhand's.
     """
     if not token:
         raise ValueError("the token must not be empty")
     if settings_file:
         guard.level = read_level(settings_file)
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+
+    @asynccontextmanager
+    async def lifespan(_):
+        if windows:
+            await windows.open()
+        try:
+            yield
+        finally:
+            if windows:
+                windows.close()
+
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.add_middleware(_Gate, port=settings.port)
     origins = {f"http://127.0.0.1:{settings.port}", f"http://localhost:{settings.port}"}
     current: _Client | None = None

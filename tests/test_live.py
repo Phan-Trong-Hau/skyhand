@@ -3898,6 +3898,21 @@ async def test_text_typed_after_editing_keys_is_marked(bench, keys):
     assert (await request_keys(b, session, "enter"))["typed_edited"] is True
 
 
+# --- skyhand's own window ---
+
+
+@pytest.mark.parametrize("level", ["ask", "needed", "full"])
+async def test_never_types_into_skyhand(bench, rig, level):
+    session = FakeSession([calls(("1", "type_text", {"text": "fb.com"}))])
+    b = bench(session, level=level)
+    rig.windows.has_focus = rig.windows.stuck = True
+    await b.start()
+    await until(lambda: session.responses)
+    (response,) = session.responses
+    assert "skyhand's own window has the focus" in response.response["error"]
+    assert not rig.log and not rig.clip
+
+
 async def test_echo_of_text_typed_with_named_keys_is_refused(bench):
     keys = [key(*k) for k in (["g", "o"], ["minus"], ["shift", "equal"], ["t", "o"], ["i", "t"])]
     b, _ = await after_actions(bench, *keys)

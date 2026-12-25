@@ -11,6 +11,7 @@ from fakes import FakeDevice, names
 from skyhand import input as skyinput
 from skyhand.input import KEY_NAMES, Aborted, Desktop, key_code, open_desktop, to_abs
 from skyhand.safety import Guard
+from skyhand.windows import HasFocus
 
 BLOCKED = "blocked key combination"
 
@@ -255,6 +256,40 @@ async def test_type_text_pastes(rig):
     await rig.desktop.type_text("xin chào")
     assert rig.clip == ["xin chào"]
     assert names(rig.kbd.events) == ["KEY_LEFTCTRL:1", "KEY_V:1", "KEY_V:0", "KEY_LEFTCTRL:0"]
+
+
+@pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
+async def test_never_sends_keys_to_skyhand(rig, method, value):
+    rig.windows.in_sight = rig.windows.has_focus = rig.windows.stuck = True
+    with pytest.raises(HasFocus, match="skyhand's own window has the focus"):
+        await getattr(rig.desktop, method)(value)
+    assert rig.log == [] and rig.clip == []
+
+
+@pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
+async def test_hands_the_focus_over_and_then_sends_keys(rig, method, value):
+    rig.windows.in_sight = rig.windows.has_focus = True
+    await getattr(rig.desktop, method)(value)
+    assert rig.windows.asked == ["leave", "aside"] and rig.log
+
+
+async def test_looks_again_after_the_clipboard(rig):
+    """Copying takes a while, in which skyhand may have got the focus."""
+
+    async def copy(_):
+        rig.windows.has_focus = rig.windows.stuck = True
+
+    rig.desktop.clipboard = copy
+    with pytest.raises(HasFocus):
+        await rig.desktop.type_text("fb.com")
+    assert rig.log == []
+
+
+async def test_stop_while_handing_the_focus_over(rig):
+    rig.windows.in_sight = rig.windows.has_focus = True
+    with pytest.raises(Aborted):
+        await rig.desktop.press(["enter"], abort=lambda: "aside" in rig.windows.asked)
+    assert rig.log == []
 
 
 async def test_press_releases_in_reverse(rig):

@@ -22,6 +22,7 @@ from .logging import show_events
 from .safety import Guard
 from .server import MAX_MESSAGE, create_app
 from .wayland import Screen, socket_path
+from .windows import Windows
 
 _UINPUT_HELP = """\
 skyhand cannot open /dev/uinput. Allow your login session to use it:
@@ -126,7 +127,8 @@ def main() -> None:
     # process there and skip the cleanup below.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
-        desktop = open_desktop()  # blocks, so it comes before the event loop
+        windows = Windows(socket_path(os.environ))
+        desktop = open_desktop(windows)  # blocks, so it comes before the event loop
     except (PermissionError, UInputError):
         _fail(_UINPUT_HELP)
     guard = Guard(settings.max_actions)
@@ -143,6 +145,7 @@ def main() -> None:
             history,
             settings_path(os.environ),
             lambda: Screen(socket_path(os.environ)),
+            windows,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

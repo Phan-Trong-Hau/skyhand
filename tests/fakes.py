@@ -2,6 +2,8 @@
 
 from evdev import ecodes
 
+from skyhand.windows import APP_ID, HasFocus, Window
+
 
 class FakeDevice:
     def __init__(self, log=None):
@@ -30,3 +32,39 @@ def names(events) -> list[str]:
             name = next(n for n in ("BTN_LEFT", name[0]) if n in name)
         rendered.append(f"{name}:{value}" if etype == ecodes.EV_KEY else name)
     return rendered
+
+
+class FakeWindows:
+    """The desktop's windows: skyhand's own is in sight, or not, over `under`."""
+
+    def __init__(self):
+        self.asked: list[str] = []
+        self.in_sight = self.has_focus = self.stuck = False
+        self.under = None  # the active window, when skyhand's is not
+
+    async def open(self) -> None:
+        self.asked.append("open")
+
+    def active(self):
+        return Window(APP_ID, "skyhand") if self.has_focus else self.under
+
+    async def leave(self) -> None:
+        if self.has_focus:
+            self.asked.append("leave")
+            await self.step_aside()
+            if self.has_focus:
+                raise HasFocus
+
+    async def step_aside(self) -> bool:
+        if self.stuck or not self.in_sight:
+            return False
+        self.asked.append("aside")
+        self.in_sight = self.has_focus = False
+        return True
+
+    async def show(self) -> None:
+        self.asked.append("show")
+        self.in_sight = self.has_focus = True
+
+    def close(self) -> None:
+        self.asked.append("close")

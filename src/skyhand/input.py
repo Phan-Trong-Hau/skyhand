@@ -10,6 +10,8 @@ from contextlib import asynccontextmanager, suppress
 
 from evdev import AbsInfo, UInput, ecodes
 
+from .windows import Windows
+
 log = logging.getLogger(__name__)
 
 _DRAG_STEPS = 20
@@ -109,12 +111,14 @@ class Desktop:
         clipboard: Callable[[str], Awaitable[None]],
         sleep=asyncio.sleep,
         wheel=None,
+        windows: Windows | None = None,
     ):
         self.pointer = pointer
         self.keyboard = keyboard
         self.wheel = pointer if wheel is None else wheel
         self.clipboard = clipboard
         self.sleep = sleep
+        self.windows = windows or Windows(None)
         self._held: list[tuple[object, int]] = []
         self._position: tuple[int, int] | None = None  # the pointer's axes
         # Where the next glide starts: not always where the pointer is, as Wayland does not
@@ -163,6 +167,7 @@ class Desktop:
     async def type_text(self, text: str, abort=_never) -> None:
         """Paste text with ctrl+v, which overwrites the clipboard."""
         async with self._action(abort):
+            await self._leave_skyhand(abort)  # already here, to spare the clipboard
             await self.clipboard(text)
             await self._pause(abort)
             await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort)
@@ -232,7 +237,14 @@ class Desktop:
         self._position = self._start = target
         await self._pause(abort, seconds)
 
+    async def _leave_skyhand(self, abort) -> None:
+        """Keys go to the active window, which must not be skyhand's own."""
+        await self.windows.leave()
+        if abort():
+            raise Aborted
+
     async def _chord(self, codes: list[int], abort) -> None:
+        await self._leave_skyhand(abort)
         for code in codes:
             self._down(self.keyboard, code)
         await self._pause(abort)
@@ -284,7 +296,7 @@ class _VirtualDevice(UInput):
         return None
 
 
-def open_desktop() -> Desktop:
+def open_desktop(windows: Windows | None = None) -> Desktop:
     """Create the virtual devices. Needs write access to /dev/uinput."""
     absinfo = AbsInfo(0, 0, _ABS_MAX, 0, 0, 0)
     specs = (
@@ -315,7 +327,7 @@ def open_desktop() -> Desktop:
         raise
     time.sleep(0.5)  # let the compositor pick the devices up
     pointer, keyboard, wheel = devices
-    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel)
+    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel, windows=windows)
     desktop._position = (0, 0)  # a new device's axes start at zero
     desktop._start = (to_abs(500), to_abs(500))  # nowhere is far from there
     return desktop

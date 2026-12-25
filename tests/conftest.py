@@ -1,5 +1,5 @@
 import pytest
-from fakes import FakeDevice
+from fakes import FakeDevice, FakeWindows
 
 from skyhand.input import Desktop
 
@@ -13,7 +13,10 @@ class Rig:
         self.clip: list[str] = []
         self.sleeps: list[float] = []
         self.hook = lambda: None
-        self.desktop = Desktop(self.ptr, self.kbd, self.copy, sleep=self.sleep, wheel=self.wheel)
+        self.windows = FakeWindows()
+        self.desktop = Desktop(
+            self.ptr, self.kbd, self.copy, sleep=self.sleep, wheel=self.wheel, windows=self.windows
+        )
 
     async def copy(self, text):
         self.clip.append(text)

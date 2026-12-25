@@ -249,6 +249,7 @@ class PageDesktop:
         self._inner, self._page, self._stop = inner, page, stop
         self._used = 0
         self._chords = _SAFE_CHORDS
+        self.windows = inner.windows
         self.busy = False
 
     def allow(self, approve: list[dict]) -> None:

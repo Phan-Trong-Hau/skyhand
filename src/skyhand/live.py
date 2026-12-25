@@ -611,6 +611,7 @@ class LiveBridge:
 
     async def _serve(self) -> None:
         await self._emit(protocol.status("connecting"))
+        await self._desktop.windows.open()  # unless it is
         while not self._closed:
             handle = self._handle
             self._received = False

@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager, contextmanager
 import pytest
 import uvicorn
 from evdev.uinput import UInputError
+from fakes import FakeWindows
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from test_live import FakeConnect, FakeSession, calls
@@ -1100,7 +1101,7 @@ class FakeDesktop:
 def test_main(monkeypatch, tmp_path, capsys):
     desktop = FakeDesktop()
     monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: f"tok{n}")
-    with launched(monkeypatch, tmp_path, lambda: desktop) as calls:
+    with launched(monkeypatch, tmp_path, lambda _: desktop) as calls:
         entry.main()
     assert "http://127.0.0.1:8765/#tok24" in capsys.readouterr().out
     assert calls["host"] == "127.0.0.1" and calls["port"] == 8765
@@ -1111,7 +1112,7 @@ def test_main(monkeypatch, tmp_path, capsys):
 
 @pytest.mark.parametrize("error", [PermissionError("no"), UInputError("no")])
 def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
-    def denied():
+    def denied(_):
         raise error
 
     with launched(monkeypatch, tmp_path, denied) as calls, pytest.raises(SystemExit) as stopped:
@@ -1128,6 +1129,16 @@ def test_main_without_a_key(monkeypatch, tmp_path, capsys):
         entry.main()
     assert stopped.value.code == 1 and calls == {}
     assert "GEMINI_API_KEY" in capsys.readouterr().err
+
+
+def test_watches_the_windows_from_start_to_end():
+    windows = FakeWindows()
+    app = server.create_app(
+        Settings(api_key=KEY), Guard(), pytest.fail, TOKEN, None, windows=windows
+    )
+    with TestClient(app, base_url=BASE):
+        assert windows.asked == ["open"]
+    assert windows.asked == ["open", "close"]
 
 
 async def test_a_dropped_client_cannot_rearm():
@@ -1271,7 +1282,7 @@ def test_service_writes_the_url_privately_and_never_prints_it(
         seen["page"] = page.read_text()
         seen["modes"] = [p.stat().st_mode & 0o777 for p in (url_file, page, page.parent)]
 
-    with launched(monkeypatch, tmp_path, FakeDesktop):
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()):
         monkeypatch.setattr(entry.uvicorn, "run", run)
         previous = os.umask(0)
         try:
@@ -1298,7 +1309,7 @@ def test_sigterm_still_cleans_up(monkeypatch, tmp_path, service):
             pytest.fail("SIGTERM would kill the process here")
         signal.raise_signal(signal.SIGTERM)
 
-    with launched(monkeypatch, tmp_path, lambda: desktop):
+    with launched(monkeypatch, tmp_path, lambda _: desktop):
         monkeypatch.setattr(entry.uvicorn, "run", run)
         with pytest.raises(SystemExit) as stopped:
             entry.main()
@@ -1308,7 +1319,7 @@ def test_sigterm_still_cleans_up(monkeypatch, tmp_path, service):
 
 def test_a_failed_url_file_leaves_nothing_behind(monkeypatch, tmp_path, service):
     (service / "skyhand" / "open.html").mkdir(parents=True)  # cannot be replaced
-    with launched(monkeypatch, tmp_path, FakeDesktop) as calls, pytest.raises(OSError):
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls, pytest.raises(OSError):
         entry.main()
     assert calls == {} and not (service / "skyhand" / "url").exists()
 
@@ -1316,7 +1327,7 @@ def test_a_failed_url_file_leaves_nothing_behind(monkeypatch, tmp_path, service)
 def test_service_without_a_runtime_dir_stops(monkeypatch, tmp_path, capsys, service):
     monkeypatch.delenv("XDG_RUNTIME_DIR")
     with (
-        launched(monkeypatch, tmp_path, FakeDesktop) as calls,
+        launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls,
         pytest.raises(SystemExit) as stopped,
     ):
         entry.main()

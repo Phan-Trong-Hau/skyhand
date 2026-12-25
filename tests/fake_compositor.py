@@ -6,10 +6,29 @@ import socket
 import struct
 import threading
 from contextlib import suppress
+from dataclasses import dataclass, field
 
 XRGB, XBGR, XR30 = 1, 0x34324258, 0x30335258
 MANAGER = "ext_image_copy_capture_manager_v1"
 SOURCES = "ext_output_image_capture_source_manager_v1"
+
+TOPLEVELS, INFO, WINDOW_MANAGER = (
+    "ext_foreign_toplevel_list_v1",
+    "zcosmic_toplevel_info_v1",
+    "zcosmic_toplevel_manager_v1",
+)
+LAYERS = "zwlr_layer_shell_v1"
+MINIMISED, ACTIVE = 1, 2
+_VERSIONS = {INFO: 3, "wl_compositor": 6, "wl_seat": 9, LAYERS: 4}
+
+
+@dataclass(eq=False)
+class FakeWindow:
+    app: str
+    title: str = "a title"
+    states: set = field(default_factory=set)
+    handle: int = 0  # the ids of the current client's
+    cosmic: int = 0
 
 
 def _string(text: str) -> bytes:
@@ -23,7 +42,14 @@ class FakeCompositor:
     def __init__(self, path, size=(64, 32), formats=(XRGB,), outputs=1, paint=None):
         self.size, self.formats, self.transform = size, list(formats), 0
         self.paint = paint or (lambda width, height, stride: bytes(stride * height))
-        self.globals = {1: "wl_shm", 2: MANAGER, 3: SOURCES}
+        self.globals = {1: "wl_shm", 2: MANAGER, 3: SOURCES, 4: "wl_seat", 5: TOPLEVELS}
+        self.globals |= {6: INFO, 7: WINDOW_MANAGER, 8: "wl_compositor", 9: LAYERS}
+        self.windows = []  # the one used last comes last
+        self.asked = []  # of the window manager: (what, app)
+        self.late = 0  # so many questions pass before it says which window is active
+        self.obeys = {"activate", "minimise", "restore"}
+        self.passes_focus = True  # to the window used before a minimised one
+        self.layer = {}  # what the client says of its layer surface
         self.outputs = [10 + n for n in range(outputs)]
         self.answers = []  # for the next captures: "silent", "stopped", "error" or a reason
         self.before_capture = lambda: None
@@ -56,6 +82,71 @@ class FakeCompositor:
         self.outputs.remove(name)
         self._event(self._registry, 1, struct.pack("=I", name))
 
+    def open(self, window):
+        self.windows.append(window)
+        self._introduce(window)
+        self._event(self._info, 2)
+
+    def shut(self, window):
+        self.windows.remove(window)
+        self._event(window.handle, 0)
+        self._event(self._info, 2)
+
+    def focus(self, window):
+        """Activate it, as the user would, or nothing."""
+        for other in self.windows:
+            if ACTIVE in other.states and other is not window:
+                other.states.discard(ACTIVE)
+                self._tell_states(other)
+        if window:
+            self.windows.remove(window)
+            self.windows.append(window)
+            window.states.add(ACTIVE)
+            window.states.discard(MINIMISED)
+            self._tell_states(window)
+        self._event(self._info, 2)
+
+    def rename(self, window, title):
+        window.title = title
+        self._event(window.handle, 2, _string(title))
+        self._event(window.handle, 1)
+
+    def press_button(self, state=1, button=0x110):
+        self._event(self._pointer, 3, struct.pack("=IIII", 1, 0, button, state))
+
+    def _introduce(self, window):
+        window.handle, self._server_top = self._server_top, self._server_top + 1
+        self._objects[window.handle] = "toplevel"
+        self._states[window.handle] = window
+        self._event(self._list, 0, struct.pack("=I", window.handle))
+        self._event(window.handle, 4, _string("an identifier"))
+        self._event(window.handle, 2, _string(window.title))
+        self._event(window.handle, 3, _string(window.app))
+        self._event(window.handle, 1)
+
+    def _tell_states(self, window):
+        if window.cosmic:
+            states = struct.pack(f"={len(window.states)}I", *window.states)
+            self._event(window.cosmic, 8, struct.pack("=I", len(states)) + states)
+
+    def _manage(self, what, window):
+        self.asked.append((what, window.app))
+        if what not in self.obeys:
+            return
+        if what == "activate":
+            self.focus(window)
+        elif what == "restore":
+            window.states.discard(MINIMISED)
+            self._tell_states(window)
+        else:
+            was_active = ACTIVE in window.states
+            window.states = {MINIMISED}
+            self._tell_states(window)
+            rest = [w for w in self.windows if MINIMISED not in w.states]
+            if was_active and self.passes_focus and rest:
+                self.focus(rest[-1])
+            self._event(self._info, 2)
+
     def _serve(self):
         while True:
             try:
@@ -65,6 +156,9 @@ class FakeCompositor:
             self.connections += 1
             self._objects, self._fds, self._data = {1: "wl_display"}, [], b""
             self._states, self._areas, self._next = {}, [], 2
+            self._server_top = 0xFF000000
+            for window in self.windows:
+                window.cosmic = 0
             with suppress(OSError), self._client:
                 self._talk()
             for area in self._areas:
@@ -89,7 +183,8 @@ class FakeCompositor:
         self._client.sendall(struct.pack("=II", target, (len(body) + 8) << 16 | opcode) + body)
 
     def _announce(self, name, interface):
-        body = struct.pack("=I", name) + _string(interface) + struct.pack("=I", 1)
+        body = struct.pack("=I", name) + _string(interface)
+        body += struct.pack("=I", _VERSIONS.get(interface, 1))
         self._event(self._registry, 0, body)
 
     def _new(self, number, kind):
@@ -115,6 +210,81 @@ class FakeCompositor:
         self._event(session, 3, struct.pack("=IIQ", XRGB, 8, 0))
         self._event(session, 4)
 
+    def _be_late(self):
+        if self.late and self.windows and self.windows[0].cosmic:
+            self.late -= 1
+            if not self.late:
+                for window in self.windows:
+                    self._tell_states(window)
+                self._event(self._info, 2)
+
+    def _on_bound(self, interface, number):
+        if interface == INFO:
+            self._info = number
+        elif interface == TOPLEVELS:
+            self._list = number
+            for window in self.windows:
+                self._introduce(window)
+
+    def _handle_window(self, target, kind, opcode, numbers):
+        match kind, opcode:
+            case "zcosmic_toplevel_info_v1", 1:
+                self._new(numbers[0], "cosmic")
+                window = self._states[numbers[0]] = self._states[numbers[1]]
+                window.cosmic = numbers[0]
+                if not self.late:
+                    self._tell_states(window)
+                    self._event(target, 2)
+            case "zcosmic_toplevel_manager_v1", 2:
+                assert self._objects[numbers[1]] == "wl_seat"
+                self._manage("activate", self._states[numbers[0]])
+            case "zcosmic_toplevel_manager_v1", 5:
+                self._manage("minimise", self._states[numbers[0]])
+            case "zcosmic_toplevel_manager_v1", 6:
+                self._manage("restore", self._states[numbers[0]])
+            case "toplevel", 0:
+                del self._objects[target]  # the compositor's own id: no delete_id
+            case "cosmic", 0:
+                self._delete(target)
+            case _:
+                return False
+        return True
+
+    def _handle_layer(self, target, kind, opcode, numbers):
+        match kind, opcode:
+            case "wl_seat", 0:
+                self._new(numbers[0], "pointer")
+                self._pointer = numbers[0]
+            case "wl_compositor", 0:
+                self._new(numbers[0], "surface")
+                self._surface = numbers[0]
+            case "surface", 1:
+                self.layer["buffer"] = self._states.get(numbers[0])
+            case "surface", 6 if "configured" not in self.layer:
+                self.layer["configured"] = False
+                self._event(self._layer, 0, struct.pack("=III", 5, 0, 0))
+            case "surface", 6:
+                assert self.layer["configured"], "a commit before ack_configure"
+                self.layer["shown"] = self.layer["buffer"] is not None
+            case "surface", (2 | 8 | 9):
+                pass
+            case "zwlr_layer_shell_v1", 0:
+                self._new(numbers[0], "layer")
+                assert numbers[1] == self._surface
+                self._layer, self.layer = numbers[0], {"layer": numbers[3]}
+            case "layer", 6:
+                assert numbers == (5,)
+                self.layer["configured"] = True
+            case "layer", (0 | 1 | 2 | 3 | 4):
+                names = ("size", "anchor", "zone", "margin", "keyboard")
+                self.layer[names[opcode]] = numbers
+            case ("surface", 0) | ("layer", 7) | ("pointer", 1):
+                self.layer["shown"] = False
+                self._delete(target)
+            case _:
+                return False
+        return True
+
     def _handle(self, target, kind, opcode, body):
         numbers = struct.unpack(f"={len(body) // 4}I", body)
         match kind, opcode:
@@ -122,6 +292,7 @@ class FakeCompositor:
                 self._new(numbers[0], "callback")
                 self._event(numbers[0], 0, struct.pack("=I", 0))
                 self._delete(numbers[0])
+                self._be_late()
             case "wl_display", 1:
                 self._registry = numbers[0]
                 self._new(numbers[0], "registry")
@@ -133,6 +304,7 @@ class FakeCompositor:
                 name = numbers[0]
                 self._new(numbers[-1], self.globals.get(name, "wl_output"))
                 self._states[numbers[-1]] = name
+                self._on_bound(self._objects[numbers[-1]], numbers[-1])
             case "wl_shm", 0:
                 assert len(self._fds) == 1
                 fd = self._fds.pop()
@@ -171,6 +343,10 @@ class FakeCompositor:
                 self._states[target][2] = numbers == (0, 0, *self.size)
             case "frame", 3:
                 self._capture(target)
+            case _ if self._handle_window(target, kind, opcode, numbers):
+                pass
+            case _ if self._handle_layer(target, kind, opcode, numbers):
+                pass
             case _:
                 raise AssertionError(f"unexpected request {kind}.{opcode}")
 
