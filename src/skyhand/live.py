@@ -21,8 +21,8 @@ from .frames import SIZE, Shot, changed, changed_at, covered_at
 from .input import KEY_NAMES, Desktop, key_code
 from .logging import event as log_event
 from .safety import LEVELS, Guard
-from .tools import DECLARATIONS, MOVED, checked, dispatch
-from .windows import Unknown, UserIsThere, Window
+from .tools import DECLARATIONS, checked, dispatch
+from .windows import Elsewhere, Moved, NotSent, Unknown, UserIsThere, Window
 
 log = logging.getLogger(__name__)
 
@@ -135,11 +135,8 @@ _UNSEEN = {
     "error": "nothing was sent: the focus has moved to the window named here, and there is no "
     "current picture of the screen. If this goes on, ask the user to share the screen again"
 }
-_ELSEWHERE = {
-    "error": "nothing was sent: the window that the user approved the keys for is no longer the "
-    "active one, or it was a menu or launcher, which closes when the user is asked. Look at the "
-    "screen, and click what you need there if keys cannot reach it"
-}
+_MOVED = {"error": str(Moved())}
+_ELSEWHERE = {"error": str(Elsewhere())}
 _OVERTAKEN = {"error": "not done: the user has just written or spoken to you; act on that instead"}
 _LEFT = (
     f"{_NOTE} The user has left skyhand's window. Look at the screen, and go on with what they "
@@ -678,7 +675,8 @@ class LiveBridge:
 
     async def _serve(self) -> None:
         await self._emit(protocol.status("connecting"))
-        await self._desktop.windows.open()  # unless it is
+        if not await self._desktop.windows.open():
+            await self._emit(protocol.warning("windows"))
         while not self._closed:
             handle = self._handle
             self._received = False
@@ -1004,18 +1002,18 @@ class LiveBridge:
                 picture = await self._see_result(link)
             elif result is _CHANGED:
                 picture = self._newest
-            elif result is MOVED or result is _ELSEWHERE:
+            elif result is _MOVED or result is _ELSEWHERE:
                 await self._sheet_gone()
                 picture = await self._see_result(link)
             window = None
-            if "ok" in result or result is MOVED or result is _ELSEWHERE:
+            if "ok" in result or result is _MOVED or result is _ELSEWHERE:
                 window = await self._desktop.windows.active()
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
             awaited, link.running, link.awaited = link.awaited, None, None
             await self._emit_action(call, result, self._clock() - started)
             if awaited:
-                told = (_UNSEEN if result is MOVED and not picture else result) | _name(window)
+                told = (_UNSEEN if result is _MOVED and not picture else result) | _name(window)
                 if "ok" in result:
                     told = self._report(call, picture) | _name(window)
                 used, asked = checked(call.name, call.args), checked(awaited.name, awaited.args)
@@ -1138,8 +1136,12 @@ class LiveBridge:
             return await self._attempt(link, call, generation, seen)
         except UserIsThere:
             return self._leave_to_user(link, generation)
-        except Unknown as exc:
-            return {"error": str(exc)}
+        except Moved:
+            return _MOVED
+        except Elsewhere:
+            return _ELSEWHERE
+        except NotSent as exc:
+            return self._refused({"error": str(exc)})
         finally:
             if self._announced:
                 self._announced = False
@@ -1152,7 +1154,7 @@ class LiveBridge:
     async def _attempt(
         self, link: _Link, call: types.FunctionCall, generation: int, seen: Shot | None
     ) -> dict:
-        shown, asked = None, link.unapproved
+        shown, asked, check = None, link.unapproved, None
         # A risky call never reaches dispatch unasked, even if armed just now.
         if asked and not self._guard.armed:
             return {"error": "control is off"}
@@ -1198,10 +1200,7 @@ class LiveBridge:
             if refused.is_set():
                 return _DENIED
             if aims_keys:
-                now = await self._desktop.windows.focus()
-                came = self._desktop.windows.times_focused != focused
-                if now is not target or (target is None and came):
-                    return self._refused(_ELSEWHERE)
+                check = functools.partial(self._still_active, target, focused)
             await self._announce()
             # STOP may have come since the answer. No await before dispatch.
             if not self._still_allowed(generation):
@@ -1220,13 +1219,29 @@ class LiveBridge:
             return refusal
         acted = functools.partial(setattr, link, "acted", True)
         starting = functools.partial(self._action_starts, call)
+        typing = self._note_typing()
         try:
-            return await dispatch(call.name, call.args, self._desktop, self._guard, acted, starting)
+            return await dispatch(
+                call.name, call.args, self._desktop, self._guard, acted, starting, check
+            )
+        except NotSent as exc:
+            self._forget_typing(typing, exc.copied)
+            raise
         finally:
             self._note_going()  # before any keys it looks once more
             if self._acting:
                 self._acting, self._acted_at = False, self._clock()
                 self._desktop.windows.acting(False)
+
+    async def _still_active(self, target: object | None, focused: int) -> None:
+        """Raise unless the window is active that was so when the user was asked.
+
+        If none was, as with a launcher open, skyhand must not have been active since.
+        """
+        windows = self._desktop.windows
+        now = await windows.focus()
+        if now is not target or (target is None and windows.times_focused != focused):
+            raise Elsewhere
 
     async def _wait_for_user(
         self, link: _Link, call: types.FunctionCall, generation: int
@@ -1285,7 +1300,7 @@ class LiveBridge:
         left_at = self._desktop.windows.left_at
         if not self._still_allowed(generation) or left_at == float("-inf"):
             return None
-        return None if seen and seen.after >= left_at else self._refused(MOVED)
+        return None if seen and seen.after >= left_at else self._refused(_MOVED)
 
     async def _step_aside(self, call: types.FunctionCall, generation: int) -> None:
         """Get skyhand's window off the screen before the call."""
@@ -1365,6 +1380,20 @@ class LiveBridge:
                 codes & _CTRL_KEYS and codes & _EDITING_WITH_CTRL
             ):
                 self._edited = True
+
+    def _note_typing(self) -> tuple:
+        """What _action_starts is about to change, for _forget_typing."""
+        shown = list(self._unsent), list(self._before), self._edited, self._all_selected
+        return shown, tuple(self._typed), tuple(self._just_typed)
+
+    def _forget_typing(self, before: tuple, copied: bool) -> None:
+        """Undo _action_starts for keys that were not sent."""
+        shown, typed, just_typed = before
+        self._unsent, self._before, self._edited, self._all_selected = shown
+        if copied:  # the model can still paste it into the page, with the mouse
+            return
+        self._typed = deque(typed)
+        self._just_typed = deque(just_typed, maxlen=self._just_typed.maxlen)
 
     def _note_selection(self, call: types.FunctionCall) -> None:
         # A click may keep the selection (a toolbar button), so it changes nothing.

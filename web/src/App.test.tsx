@@ -264,6 +264,11 @@ test("a refusal, a lost history and a warning show together, each closed on its 
   expect(screen.queryByRole("button", { name: /Đóng thông báo/ })).toBeNull();
 });
 
+test("says when no keys can be sent", () => {
+  show({ keysRefused: true });
+  expect(screen.getByRole("alert").textContent).toMatch(/không gõ phím/);
+});
+
 test("says when the STOP button on the screen is missing, and no longer once it is back", () => {
   const view = show({ stopMissing: true });
   expect(screen.getByRole("alert").textContent).toMatch(/Không hiện được nút STOP trên màn hình/);

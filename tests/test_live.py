@@ -4493,6 +4493,35 @@ async def test_a_window_in_sight_asks_without_closing_the_launcher(bench, rig):
     assert rig.windows.asked == ["open"]
 
 
+async def test_the_approved_window_is_checked_again_right_before_the_keys(bench, rig):
+    rig.windows.under = Window("editor", "Notes")
+    b, session = await asked_for_keys(bench, rig, ("type_text", {"text": "x\n"}))
+
+    async def copy(_):
+        rig.windows.under = Window("terminal", "~")
+
+    rig.desktop.clipboard = copy
+    approve(b)
+    assert "no longer the active one" in (await answer(session)).response["error"]
+    assert not rig.log
+    assert not b.bridge._unsent and b.bridge._is_echo("x")  # not typed, but it can be pasted
+
+
+async def test_keys_that_were_not_sent_are_not_taken_for_typed(bench, rig):
+    b, session = await watching(bench, level="full")
+    rig.windows.has_focus = rig.windows.stuck = True
+    session.say(calls(("a", "type_text", {"text": "xin chào"})))
+    assert "nothing was sent" in (await answer(session)).response["error"]
+    assert not b.bridge._unsent and not b.bridge._is_echo("xin chào")
+
+
+async def test_says_when_the_desktop_does_not_answer(bench, rig):
+    rig.windows.known = False
+    b = bench(FakeSession())
+    await b.start()
+    assert b.of("warning") == [{"type": "warning", "code": "windows"}]
+
+
 async def test_clicking_on_the_request_closes_the_launcher(bench, rig):
     rig.windows.in_sight = rig.windows.exists = True
     b, session = await asked_for_keys(bench, rig)

@@ -136,7 +136,8 @@ def text_refused(reason: str) -> dict:
 def warning(code: str) -> dict:
     """Something went wrong that does not stop the session.
 
-    code is "history": this session is no longer being saved.
+    code is "history": this session is no longer being saved; or "windows": the desktop does
+    not say which window is active, so no keys are sent.
     """
     return {"type": "warning", "code": code}
 

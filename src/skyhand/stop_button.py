@@ -120,7 +120,7 @@ class StopButton:
         stop: Callable[[], None],
         tell: Callable[[bool], None] = lambda shown: None,
     ):
-        """`tell` hears that the button cannot be shown, and when it can again."""
+        """`tell` hears that the button cannot be shown, and when that is over."""
         self._guard = guard
         self._tell = tell
         self._listener = Listener(path, lambda deadline: _Button(deadline, stop))
@@ -133,6 +133,7 @@ class StopButton:
                 if self._guard.armed:
                     self._listener.look_again()
                     await self._keep()
+                self._report(missing=False)  # none is needed now
                 self._listener.close()
                 while self._guard.armed:  # on a desktop that has no such buttons
                     await asyncio.sleep(_POLL)

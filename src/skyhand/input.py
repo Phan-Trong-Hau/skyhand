@@ -10,7 +10,7 @@ from contextlib import asynccontextmanager, suppress
 
 from evdev import AbsInfo, UInput, ecodes
 
-from .windows import Windows
+from .windows import NotSent, Windows
 
 log = logging.getLogger(__name__)
 
@@ -101,6 +101,10 @@ def _never() -> bool:
     return False
 
 
+async def _allow() -> None:
+    pass
+
+
 class Desktop:
     """Mouse and keyboard actions, one at a time, never leaving keys held."""
 
@@ -164,18 +168,22 @@ class Desktop:
                 self.wheel.syn()
                 await self._pause(abort)
 
-    async def type_text(self, text: str, abort=_never) -> None:
-        """Paste text with ctrl+v, which overwrites the clipboard."""
+    async def type_text(self, text: str, abort=_never, check=_allow) -> None:
+        """Paste text with ctrl+v, which overwrites the clipboard. For `check` see _may_send."""
         async with self._action(abort):
-            await self._leave_skyhand(abort)  # already here, to spare the clipboard
+            await self._may_send(abort, check)  # already here, to spare the clipboard
             await self.clipboard(text)
             await self._pause(abort)
-            await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort)
+            try:
+                await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort, check)
+            except NotSent as exc:
+                exc.copied = True
+                raise
 
-    async def press(self, keys: list[str], abort=_never) -> None:
+    async def press(self, keys: list[str], abort=_never, check=_allow) -> None:
         codes = [key_code(key) for key in keys]
         async with self._action(abort):
-            await self._chord(codes, abort)
+            await self._chord(codes, abort, check)
 
     def release_all(self) -> None:
         while self._held:
@@ -237,14 +245,18 @@ class Desktop:
         self._position = self._start = target
         await self._pause(abort, seconds)
 
-    async def _leave_skyhand(self, abort) -> None:
-        """Keys go to the active window, which must not be skyhand's own."""
+    async def _may_send(self, abort, check) -> None:
+        """Keys go to the active window, which must not be skyhand's own.
+
+        `check` raises NotSent if it is not the one that the keys are meant for.
+        """
         await self.windows.leave()
+        await check()
         if abort():
             raise Aborted
 
-    async def _chord(self, codes: list[int], abort) -> None:
-        await self._leave_skyhand(abort)
+    async def _chord(self, codes: list[int], abort, check) -> None:
+        await self._may_send(abort, check)
         for code in codes:
             self._down(self.keyboard, code)
         await self._pause(abort)

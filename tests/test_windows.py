@@ -323,7 +323,8 @@ async def test_a_socket_that_is_missing_or_refuses_lets_no_keys_through(tmp_path
         unheard.bind(str(refusing))
     for path in (tmp_path / "none", refusing):
         windows = Windows(path)
-        await windows.open()
+        assert not await windows.open()
+        assert "does not answer" in caplog.text
         with pytest.raises(Unknown):
             await windows.leave()
     assert "keys are not checked" not in caplog.text

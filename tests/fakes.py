@@ -44,6 +44,7 @@ class FakeWindows:
         self._has_focus = False
         self.in_sight = self.stuck = False
         self.times_away = self.times_focused = 0
+        self.known = True
         self.taken = False  # the user has gone to it
         self.exists = False  # else show() has nothing to show
         self.under = None  # the active window, when skyhand's is not
@@ -58,8 +59,9 @@ class FakeWindows:
             self.left_at = self.clock()
         self._has_focus = value
 
-    async def open(self) -> None:
+    async def open(self) -> bool:
         self.asked.append("open")
+        return self.known
 
     async def active(self):
         return Window(APP_ID, "skyhand") if self.has_focus else self.under

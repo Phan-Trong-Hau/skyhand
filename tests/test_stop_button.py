@@ -114,6 +114,7 @@ async def test_a_failed_one_is_not_tried_after_stop(desk, guard):
     guard.arm()
     await until(lambda: guard.told)
     guard.stop()
+    await until(lambda: guard.told == [False, True])  # it is no longer missed
     connections = desk.connections
     await asyncio.sleep(0.8)
     assert desk.connections == connections

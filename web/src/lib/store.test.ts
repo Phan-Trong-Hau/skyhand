@@ -137,7 +137,14 @@ describe("session", () => {
 
   it("notes that the history is no longer saved, beside any other warning", () => {
     const state = run([{ type: "warning", warning: "cũ" }, { type: "warning", code: "history" }]);
-    expect(state).toMatchObject({ warning: "cũ", unsaved: true });
+    expect(state).toMatchObject({ warning: "cũ", unsaved: true, keysRefused: false });
+    expect(run([{ type: "warning", code: "windows" }])).toMatchObject({ unsaved: false, keysRefused: true });
+  });
+
+  it("forgets the missing STOP button with the session", () => {
+    const events: ServerEvent[] = [{ type: "stop_button", shown: false }];
+    expect(run(events).stopMissing).toBe(true);
+    expect(run([...events, { type: "ended", detail: "" }]).stopMissing).toBe(false);
   });
 
   it("keeps the speaker setting, but not the microphone's", () => {

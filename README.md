@@ -140,7 +140,7 @@ không có tác dụng** (không có ai nghe): hãy dùng STOP, `Esc` hoặc ph�
 - **Đeo tai nghe** nếu skyhand tự nghe tiếng của chính nó.
 - skyhand không gửi phím vào chính cửa sổ của nó (nhận ra được trên COSMIC): khi cửa sổ đó đang được chọn, nó
   chuyển sang cửa sổ bạn dùng trước đó, chưa gõ gì mà cho model xem hình mới rồi mới gõ. Không biết chắc phím sẽ vào đâu thì nó cũng không gõ.
-- Nếu bạn tự mở cửa sổ skyhand trong lúc điều khiển đang bật (trên COSMIC), nó không tự thu nhỏ: thao tác chờ tới khi bạn sang cửa sổ khác, nhắn tin
+- Nếu bạn tự mở cửa sổ skyhand trong lúc điều khiển đang bật (trên COSMIC), nó không tự thu nhỏ: thao tác chờ tới khi bạn sang cửa sổ khác, nói, nhắn tin
   hoặc bật lại điều khiển.
 - Trong lúc model thao tác và 2 giây sau đó, ô nhắn tin bị khoá, để chữ model gõ nhầm vào đó không bị gửi như lời bạn.
 - Gõ chữ là dán qua clipboard: **clipboard bị ghi đè** và vẫn giữ đoạn chữ đó sau khi dán.

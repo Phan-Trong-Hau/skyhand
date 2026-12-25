@@ -34,7 +34,9 @@ _AFTERMATH = 2.0  # seconds after an action in which it may still move the focus
 
 
 class NotSent(Exception):
-    """Keys must not be sent now. Its text is for the model."""
+    """Keys must not be sent now, and none were. Its text is for the model."""
+
+    copied = False  # whether text has reached the clipboard all the same
 
 
 class Unknown(NotSent):
@@ -64,6 +66,17 @@ class UserIsThere(NotSent):
         super().__init__(
             "not done: the user is using skyhand's own window. Do not try again until they say or "
             "write something, or a [skyhand] note tells you that they have left it"
+        )
+
+
+class Elsewhere(NotSent):
+    """The keys were approved for another window than the one that is active now."""
+
+    def __init__(self):
+        super().__init__(
+            "nothing was sent: the window that the user approved the keys for is no longer the "
+            "active one, or it was a menu or launcher, which closes when the user is asked. Look "
+            "at the screen, and click what you need there if keys cannot reach it"
         )
 
 
@@ -276,13 +289,17 @@ class Windows:
         self._acting_until = float("-inf")  # the model, whose action may bring skyhand up
         self._taken = False  # the user has gone to it, and has not handed over again
 
-    async def open(self) -> None:
-        """At the start of each session."""
+    async def open(self) -> bool:
+        """At the start of each session. False if keys will be refused, as nothing is known."""
         self._listener.look_again()
-        with suppress(Unknown):
+        try:
             await self._look()
+        except Unknown:
+            log.warning("the desktop does not answer (is this a Wayland session?): no keys")
+            return False
         if self._listener.absent:
             log.warning("this desktop does not tell which window is active: keys are not checked")
+        return True
 
     def close(self) -> None:
         self._listener.close()
