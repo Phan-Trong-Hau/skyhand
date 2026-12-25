@@ -6,11 +6,13 @@
 :root {
   color-scheme: light dark;
   /* The logo's three colours, the same in both themes. */
-  --paper: #eef3f6;
+  --paper: #f7f7f6;
   --navy: #0b2033;
   --sea: #1c7fb3;
+  /* Near-black without a colour: what is dark in both themes. */
+  --graphite: #17181a;
   /* The orb: deep, middle and light. */
-  --orb-idle: #566b7c #9db1bf #e6eef3;
+  --orb-idle: #5f646a #a9adb2 #eeeff0;
   --orb-connecting: #4a8794 #9ccfd6 #e6f6f5;
   --orb-listening: #0a4c7a #2189c0 #b3e2f7;
   --orb-speaking: #0b2033 #3a6080 #d6e6f1;
@@ -21,14 +23,14 @@
 /* Set again on the site's scene that is always dark, to follow its colour scheme. */
 :root,
 .scene-night {
-  --canvas: light-dark(#eef3f6, #0a1725);
-  --canvas-glow: light-dark(#fafcfd, #10263a);
-  --canvas-tint: light-dark(#d8e6ee, #0c2b40);
-  --ink: light-dark(#0b2033, #e9f1f6);
-  --ink-2: light-dark(#43586a, #a8bccb);
-  --ink-3: light-dark(#6f8496, #6b8297);
-  --primary: light-dark(#0e4a72, #b4dcf0);
-  --primary-on: light-dark(#f4f9fb, #0a1f31);
+  --canvas: light-dark(#f7f7f6, #121314);
+  --canvas-glow: light-dark(#ffffff, #1a1b1d);
+  --canvas-tint: light-dark(#eeeeed, #171819);
+  --ink: light-dark(#17181a, #f0f0ee);
+  --ink-2: light-dark(#55575b, #b1b3b6);
+  --ink-3: light-dark(#7e8084, #7b7e83);
+  --primary: light-dark(#10608f, #8fcdee);
+  --primary-on: light-dark(#ffffff, #0a1f31);
   --accent: light-dark(#1c7fb3, #3d9fd2);
   --accent-ink: light-dark(#0f5f8c, #7fc8ec);
   --amber: light-dark(#eba417, #f0ae2b);
@@ -41,16 +43,16 @@
   --stop-soft: light-dark(#f7d9d8, #4a1a1f);
   --ok: light-dark(#3c8a5c, #6fbf8b);
   --ok-ink: light-dark(#1f6440, #8fd3a6);
-  --glass: light-dark(rgb(250 253 255 / 0.66), rgb(30 54 74 / 0.55));
-  --sheet: light-dark(rgb(249 252 253 / 0.94), rgb(17 37 55 / 0.94));
-  --glass-edge: light-dark(rgb(255 255 255 / 0.85), rgb(214 236 250 / 0.12));
-  --hairline: light-dark(rgb(11 32 51 / 0.15), rgb(233 241 246 / 0.14));
-  --outline: light-dark(rgb(11 32 51 / 0.12), rgb(0 0 0 / 0.6));
-  --well: light-dark(rgb(11 32 51 / 0.055), rgb(233 241 246 / 0.075));
-  --track: light-dark(rgb(11 32 51 / 0.14), rgb(233 241 246 / 0.14));
-  --control: light-dark(#fdfeff, #2b475e);
-  --control-hover: light-dark(#f1f7fa, #36566f);
-  --raised: light-dark(#fdfeff, #3b5d78);
-  --bubble: light-dark(#d5e3ec, #21394e);
-  --scrim: light-dark(rgb(9 30 48 / 0.3), rgb(0 0 0 / 0.5));
+  --glass: light-dark(rgb(255 255 255 / 0.7), rgb(48 50 54 / 0.55));
+  --sheet: light-dark(rgb(252 252 251 / 0.95), rgb(29 30 33 / 0.95));
+  --glass-edge: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.1));
+  --hairline: light-dark(rgb(23 24 26 / 0.15), rgb(255 255 255 / 0.14));
+  --outline: light-dark(rgb(23 24 26 / 0.12), rgb(0 0 0 / 0.6));
+  --well: light-dark(rgb(23 24 26 / 0.055), rgb(255 255 255 / 0.075));
+  --track: light-dark(rgb(23 24 26 / 0.14), rgb(255 255 255 / 0.14));
+  --control: light-dark(#ffffff, #2c2e31);
+  --control-hover: light-dark(#f1f1f0, #383a3e);
+  --raised: light-dark(#ffffff, #46494e);
+  --bubble: light-dark(#ebebea, #27292c);
+  --scrim: light-dark(rgb(18 19 20 / 0.32), rgb(0 0 0 / 0.5));
 }

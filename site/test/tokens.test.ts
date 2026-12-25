@@ -79,10 +79,15 @@ function hue([r, g, b]: Color): number {
   return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180) / Math.PI + (g < b ? 360 : 0);
 }
 
-test.each(themes)("in the %s theme only STOP and errors are red, only control amber, and the identity is sea blue", (theme) => {
-  for (const name of ["canvas", "canvas-tint", "ink", "ink-2", "primary", "accent", "accent-ink", "control", "bubble"]) {
+test.each(themes)("in the %s theme only STOP and errors are red, only control amber, blue is the accent and the rest is neutral", (theme) => {
+  for (const name of ["primary", "accent", "accent-ink"]) {
     expect(hue(color(name, theme)), name).toBeGreaterThan(190);
     expect(hue(color(name, theme)), name).toBeLessThan(220);
+  }
+  const neutral = ["canvas", "canvas-glow", "canvas-tint", "ink", "ink-2", "ink-3", "control", "control-hover", "raised", "bubble", "glass", "sheet"];
+  for (const name of neutral) {
+    const [r, g, b] = color(name, theme);
+    expect(Math.max(r, g, b) - Math.min(r, g, b), name).toBeLessThanOrEqual(8);
   }
   for (const name of ["amber", "amber-ink", "amber-soft"]) {
     expect(hue(color(name, theme)), name).toBeGreaterThan(30);

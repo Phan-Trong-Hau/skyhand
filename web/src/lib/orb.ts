@@ -31,7 +31,7 @@ const palette = (colors: string) => colors.split(" ").map(rgb) as Palette;
 
 /** The same as --orb-* in docs/design/tokens.css. */
 export const ORB_COLORS: Record<OrbMode, string> = {
-  idle: "#566b7c #9db1bf #e6eef3",
+  idle: "#5f646a #a9adb2 #eeeff0",
   connecting: "#4a8794 #9ccfd6 #e6f6f5",
   listening: "#0a4c7a #2189c0 #b3e2f7",
   speaking: "#0b2033 #3a6080 #d6e6f1",

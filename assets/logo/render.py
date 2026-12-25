@@ -1,8 +1,9 @@
-"""Draw the PNGs from the SVGs, and the copy of the logo that the page serves.
+"""Draw the PNGs from the SVGs, and the ring on its own, which the site uses as a mask.
 
 uv run --no-project --with resvg-py python assets/logo/render.py
 """
 
+import re
 from pathlib import Path
 
 import resvg_py
@@ -22,4 +23,6 @@ mono = (HERE / "skyhand-mono.svg").read_text()
 for name in ("black", "white"):
     for size in (16, 32, 64):
         png(mono.replace("currentColor", name), size, f"skyhand-mono-{name}")
-(HERE.parents[1] / "web/public/favicon.svg").write_text(logo)
+bare = re.sub(r"<(rect|circle)[^>]*/>", "", logo).replace("0 0 512 512", "70 72 384 384")
+ring = resvg_py.svg_to_bytes(svg_string=bare, width=768, height=768)
+(HERE.parents[1] / "site/src/img/ring.png").write_bytes(bytes(ring))
