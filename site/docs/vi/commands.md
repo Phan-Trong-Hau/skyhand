@@ -41,6 +41,6 @@ Gói .deb cài lệnh `skyhand`. AppImage nhận cùng các tham số.
 | `scripts/check_pointer.py` | Đưa con trỏ tới 5 điểm, không bấm |
 | `scripts/check_grounding.py` | Mở một trang có 10 nút ở cổng 8766, để đo độ chính xác khi bấm |
 | `scripts/probe_approval.py` | Thử duyệt bằng giọng nói với Gemini thật và giọng tổng hợp. `--action click`, `--language vi` |
-| `scripts/eval.py --yes-control-my-mouse` | Chạy 30 việc và in tỉ lệ thành công. `--only ID,ID` để chọn vài việc. Thoát skyhand trước, và nhấn phím bất kỳ để dừng |
+| `scripts/eval.py --yes-control-my-mouse` | Chạy 36 việc và in tỉ lệ thành công. `--only ID,ID` để chọn vài việc. Thoát skyhand trước, và nhấn phím bất kỳ để dừng |
 
 Chạy bằng `uv run python`. Hai script cuối tốn hạn mức API.
