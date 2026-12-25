@@ -1,4 +1,4 @@
-# Working on skyhand
+# Working on Skyhand
 
 A desktop agent for Linux (Pop!_OS COSMIC, Wayland, one monitor): Gemini Live hears the user, sees the
 screen and drives the **real** mouse and keyboard through uinput. Everything the user sees is in
@@ -34,7 +34,7 @@ cd web && npm test                            # also in desktop/ and site/
   act on the user's desktop: run them only when the user asks.
 - **Print, log or commit the API key** (`.env`, `~/.config/skyhand/.env`), the access token, or anything from the
   user's history (`~/.local/share/skyhand/history.db`). `make doctor` checks the key without showing it.
-- Run `sudo`, or kill a running skyhand: say what is needed instead.
+- Run `sudo`, or kill a running Skyhand: say what is needed instead.
 
 ## Safety rules the code must keep
 
@@ -46,11 +46,11 @@ cd web && npm test                            # also in desktop/ and site/
   text, terminals and other powerful applications), `full` (nothing). Kept in `~/.config/skyhand/settings.json`, signed with `settings.key`; no trace of either means `needed`,
   anything unsigned, damaged or half missing means `ask`. The signature stops the model editing the file, not code that
   runs as the user, such as an approved terminal command.
-- Only the user raises the level: control must be off, and 2 s past the last action. The model can click in skyhand's
+- Only the user raises the level: control must be off, and 2 s past the last action. The model can click in Skyhand's
   own window, so every new control there needs the same thought. Typed text never approves anything.
 - What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in
   `frames.py`, `SHARE` in `TargetPicture.tsx`).
-- Keys never go to skyhand's own window: `Desktop` asks `windows.py` right before each chord, in every level. Our window goes
+- Keys never go to Skyhand's own window: `Desktop` asks `windows.py` right before each chord, in every level. Our window goes
   away before an action; after that a click needs a frame from since then (`_refuse_click_behind`), and so do keys once our window has lost the focus
   (`_refuse_unseen_keys`). Approved keys go only to the window that was active when they were asked for; if none was, a chord with Super still goes to the desktop unless another window has been active since. Without COSMIC's protocols
   nothing is known, so do not rely on it elsewhere; but only the desktop's complete list may say so. Any other failure refuses keys.
@@ -75,6 +75,8 @@ cd web && npm test                            # also in desktop/ and site/
   (`language.py`), as a whole utterance with nothing else in it; "stop" and "dừng" stop in both. English words are common in talk, so: no code that
   sounds like one ("four" is transcribed as "for"), no "?" or "%", and the model may say no form of "allow" or "approve", nor read them in what we tell it.
 - The error strings of an action's result (`control is off`, `user did not approve`, ...) are looked up by the page: do not translate or reword them.
+- The name is "Skyhand" wherever people read it, and in what the model is told; `skyhand` only in identifiers: commands, packages, files,
+  paths, the app id, `productName`, the `[skyhand]` mark of a note.
 - A new text for the user needs both languages. `README.md` and `README.vi.md` say the same.
 - Claims in both READMEs, `site/src/copy.ts` and `site/docs/` must match the code; `site/test/` and `site/docs/test/` check some of them. A new endpoint, message, tool, make target or variable goes into the reference pages in both languages.
 

@@ -94,7 +94,7 @@ def _read_choice[T: (str, int)](
             signature.encode(), _sign(_read_key(key_file), name, value).encode()
         ):
             return value
-        problem = "not signed by this skyhand"
+        problem = "not signed by this Skyhand"
     except FileNotFoundError as exc:
         if not (os.path.lexists(path) or os.path.lexists(key_file)):
             return default

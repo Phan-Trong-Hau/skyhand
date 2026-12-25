@@ -76,7 +76,7 @@ test("never logs the token or the key", async () => {
 });
 
 test("reports a crash in Vietnamese", async () => {
-  await expect(start("crash")).rejects.toThrow(/The skyhand server has stopped.*code 3.*boom/s);
+  await expect(start("crash")).rejects.toThrow(/The Skyhand server has stopped.*code 3.*boom/s);
 });
 
 test("reports missing access to uinput", async () => {
@@ -187,6 +187,6 @@ test("postShow gives the token in a header, not in the address", async () => {
 
 test("errors come in Vietnamese if that is the language", async () => {
   const language = () => "vi" as const;
-  await expect(start("crash", { language })).rejects.toThrow(/Máy chủ skyhand đã dừng.*mã 3.*boom/s);
+  await expect(start("crash", { language })).rejects.toThrow(/Máy chủ Skyhand đã dừng.*mã 3.*boom/s);
   await expect(start("uinput", { language })).rejects.toThrow(/chuột và bàn phím/);
 });

@@ -42,7 +42,7 @@ cat <<EOT
 
 Then run: make doctor. The Gemini API key goes in the page's settings, or in "$repo/.env".
 
-Optional, to run skyhand as a user service:
+Optional, to run Skyhand as a user service:
 
   mkdir -p ~/.config/systemd/user
   sed "s|@REPO@|$repo|g" "$repo/deploy/skyhand.service" > ~/.config/systemd/user/skyhand.service

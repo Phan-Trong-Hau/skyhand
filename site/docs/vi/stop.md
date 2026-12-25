@@ -1,5 +1,5 @@
 ---
-title: Dừng skyhand
+title: Dừng Skyhand
 description: Mọi cách tắt điều khiển ngay lập tức, và phím tắt dừng khẩn cấp.
 group: use
 order: 4
@@ -9,7 +9,7 @@ was: stop
 Mỗi cách sau đều tắt điều khiển ngay, và chỉ bạn mới bật lại được:
 
 - nút **STOP** trong cửa sổ và, trên COSMIC, nút **DỪNG** ở góc dưới bên phải màn hình;
-- phím `Esc`, khi cửa sổ skyhand đang được chọn;
+- phím `Esc`, khi cửa sổ Skyhand đang được chọn;
 - nói hoặc gõ “dừng” hay “stop”;
 - **Dừng điều khiển** ở biểu tượng trên khay;
 - một phím tắt của riêng bạn, dùng được từ mọi cửa sổ.
@@ -36,4 +36,4 @@ Hãy bấm thử một lần khi điều khiển đang bật: công tắc **Cho 
 
 ## Giới hạn số thao tác {#limit}
 
-Sau 15 thao tác mà bạn không nói, không nhắn và không bấm Cho phép, skyhand chờ bạn. Câu trả lời trong khoảng 4 giây sau tiếng của chính nó có thể bị coi là tiếng vọng và không được tính: hãy nói lại, hoặc gõ. Ở mức Toàn quyền, giới hạn là 100.
+Sau 15 thao tác mà bạn không nói, không nhắn và không bấm Cho phép, Skyhand chờ bạn. Câu trả lời trong khoảng 4 giây sau tiếng của chính nó có thể bị coi là tiếng vọng và không được tính: hãy nói lại, hoặc gõ. Ở mức Toàn quyền, giới hạn là 100.

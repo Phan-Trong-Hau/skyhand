@@ -31,7 +31,7 @@ The address (`127.0.0.1`), the port (8765) and the action limits are fixed in th
 | `~/.config/skyhand/electron/` | The data of the app's window |
 | `~/.local/share/skyhand/history.db` | The history: SQLite, not encrypted |
 
-With neither `settings.json` nor `settings.key`, the level is When needed. To set it from the source folder, run this and restart skyhand:
+With neither `settings.json` nor `settings.key`, the level is When needed. To set it from the source folder, run this and restart Skyhand:
 
 ```sh Set the level
 uv run python -c "import os; from skyhand.config import save_level, settings_path; save_level(settings_path(os.environ), 'ask')"

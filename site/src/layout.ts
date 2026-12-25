@@ -74,7 +74,7 @@ export function layout({ lang, name, title, description, script, styles, body }:
   <header class="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-between gap-2 p-3 sm:p-4 lg:justify-center">
     <nav aria-label="${t.nav.label}" class="glass pointer-events-auto flex h-13 items-center gap-1 rounded-full p-1.5 pl-4 max-sm:gap-0.5 max-sm:pl-3">
       <a href="${home}/" ${name === "home" ? 'aria-current="page"' : ""} class="flex h-10 items-center gap-2 rounded-full sm:mr-2 text-[16px] font-semibold tracking-[-.02em]">
-        <img src="${logo}" alt="" width="24" height="24" /><span class="max-sm:sr-only">skyhand</span>
+        <img src="${logo}" alt="" width="24" height="24" /><span class="max-sm:sr-only">Skyhand</span>
       </a>
       <a href="${name === "install" ? "./" : `${home}/install/`}" ${name === "install" ? 'aria-current="page"' : ""} class="${item}">${t.nav.install}</a>
       <a href="${home}/docs/" class="${item}">${t.nav.docs}</a>
@@ -96,7 +96,7 @@ export function layout({ lang, name, title, description, script, styles, body }:
       ${each(footer, ([href, label]) => `<li><a href="${href}" class="flex min-h-9 items-center hover:text-ink">${label}</a></li>`)}
     </ul>
   </footer>
-  <p class="wordmark" aria-hidden="true"><span data-wordmark>skyhand</span></p>
+  <p class="wordmark" aria-hidden="true"><span data-wordmark>Skyhand</span></p>
 </body>
 </html>
 `;

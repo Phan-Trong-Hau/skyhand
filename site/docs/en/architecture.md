@@ -23,7 +23,7 @@ server (src/skyhand/)  <-->  Gemini Live
 1. The page sends sound in chunks of about 40 ms. Gemini gets at most one picture a second.
 2. Gemini calls a [tool](#tools). Calls run one at a time.
 3. `live.py` decides whether the call needs approval (`_is_risky`) and asks the page.
-4. skyhand's own window goes out of the way. A click needs a current picture; an approved one also needs an unchanged target.
+4. Skyhand's own window goes out of the way. A click needs a current picture; an approved one also needs an unchanged target.
 5. `tools.py` checks the arguments; `safety.py` checks blocked keys, control and the action limit.
 6. `input.py` sends the input through uinput, or opens the application. Text is pasted with `wl-copy` and Ctrl+V. STOP aborts it midway.
 7. After 0.2 to 0.6 seconds the result goes back with a new picture. It says only that the input was sent, never that it worked.
@@ -42,7 +42,7 @@ Coordinates are integers from 0 to 1000 across the screen, from the top left.
 | `press_keys` | `keys` (1 to 4 names, such as `["ctrl", "c"]`) |
 | `open_app` | `name`, of an installed application |
 
-`open_app` uses the `.desktop` entries that a launcher would show. A name that fits several is refused, with the candidates. If the application has a window, skyhand switches to it (on COSMIC); otherwise systemd starts the entry's command, without a shell and without anything from the model in it. The answer says whether the window was seen: `active`, `open` or `not seen`.
+`open_app` uses the `.desktop` entries that a launcher would show. A name that fits several is refused, with the candidates. If the application has a window, Skyhand switches to it (on COSMIC); otherwise systemd starts the entry's command, without a shell and without anything from the model in it. The answer says whether the window was seen: `active`, `open` or `not seen`.
 
 ## Screen capture {#capture}
 

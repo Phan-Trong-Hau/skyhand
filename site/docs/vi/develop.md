@@ -30,10 +30,10 @@ cd web && npm test
 
 ## Thử trên máy thật {#by-hand}
 
-> Khi đó skyhand thao tác thật trên máy bạn.
+> Khi đó Skyhand thao tác thật trên máy bạn.
 
 1. Chạy `scripts/check_pointer.py` và xem con trỏ có tới các góc và giữa màn hình không.
-2. Chạy `scripts/check_grounding.py`, mở `http://127.0.0.1:8766/` toàn màn hình, rồi bảo skyhand bấm các nút từ 1 đến 10 theo thứ tự. Phải đúng ít nhất 8 nút.
+2. Chạy `scripts/check_grounding.py`, mở `http://127.0.0.1:8766/` toàn màn hình, rồi bảo Skyhand bấm các nút từ 1 đến 10 theo thứ tự. Phải đúng ít nhất 8 nút.
 3. Mở một trình soạn thảo trống, nói “Nhấn phím Enter”, rồi “cho phép” kèm mã số. Con trỏ phải xuống dòng.
 
 ## Kiểm tra thư viện {#audit}

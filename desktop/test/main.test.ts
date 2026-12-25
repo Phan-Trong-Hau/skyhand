@@ -2,7 +2,7 @@ import { EventEmitter } from "node:events";
 import { mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi, type Mock } from "vitest";
 
 const URL_ = "http://127.0.0.1:8765/#s3cret-token";
 const PAGE = "http://127.0.0.1:8765/";
@@ -52,6 +52,7 @@ let doctor: any;
 let missing: string[]; // one for each look
 let nativeTheme: any;
 let trayImages: string[];
+let setToolTip: Mock;
 const argv = process.argv;
 
 async function boot({ key = true, language = "", packaged = false, lock = true, response = 1, args = [] as string[], switches = [] as string[] } = {}) {
@@ -80,6 +81,7 @@ async function boot({ key = true, language = "", packaged = false, lock = true, 
   dialog = { showMessageBox: vi.fn(async () => ({ response })), showErrorBox: vi.fn() };
   nativeTheme = Object.assign(new EventEmitter(), { shouldUseDarkColors: true });
   trayImages = [];
+  setToolTip = vi.fn();
   const session = () => ({
     setPermissionRequestHandler: vi.fn(),
     setPermissionCheckHandler: vi.fn(),
@@ -99,7 +101,7 @@ async function boot({ key = true, language = "", packaged = false, lock = true, 
         trayImages.push(image);
       }
       setImage = (image: string) => trayImages.push(image);
-      setToolTip = vi.fn();
+      setToolTip = setToolTip;
       destroy = vi.fn();
       setContextMenu = vi.fn();
       on = (_: string, handler: () => void) => (trayClick = handler);
@@ -182,6 +184,12 @@ test("prints and shows what to install, and looks again on a retry", async () =>
   expect(FakeWindow.all[0]!.loaded).toEqual([PAGE]);
 });
 
+test("the window and the tray bear the name as people read it", async () => {
+  await boot();
+  expect(FakeWindow.all[0]!.options.title).toBe("Skyhand");
+  expect(setToolTip).toHaveBeenCalledExactlyOnceWith("Skyhand");
+});
+
 test("the logo is the window's icon, and the tray's follows the theme", async () => {
   await boot({ packaged: true });
   expect(FakeWindow.all[0]!.options.icon).toBe("/app/logo/skyhand-512.png");
@@ -211,7 +219,7 @@ test.each([[true, 0], [false, 1]])("--doctor prints its checks and starts nothin
   const print = vi.spyOn(console, "log").mockImplementation(() => {});
   doctor.mockResolvedValue({ lines: ["ok    wayland", "ok    port"], ok });
   await boot({ args: ["--doctor"], packaged: true, switches: ["no-sandbox"] });
-  expect(print).toHaveBeenCalledExactlyOnceWith("skyhand 1.2.3\nok    wayland\nok    port");
+  expect(print).toHaveBeenCalledExactlyOnceWith("Skyhand 1.2.3\nok    wayland\nok    port");
   expect(doctor).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ language: "en", sandboxed: false }));
   expect(app.exit).toHaveBeenCalledExactlyOnceWith(code);
   expect(app.requestSingleInstanceLock).not.toHaveBeenCalled();
@@ -356,7 +364,7 @@ test("quitting while the server starts aborts it", async () => {
 test("a server that dies is reported, and can be started again", async () => {
   await boot();
   dialog.showMessageBox.mockResolvedValueOnce({ response: 0 });
-  sidecar.startSidecar.mock.calls[0][0].onExit("The skyhand server has stopped.");
+  sidecar.startSidecar.mock.calls[0][0].onExit("The Skyhand server has stopped.");
   await tick();
   expect(FakeWindow.all[0]!.gone).toBe(true);
   expect(dialog.showMessageBox.mock.calls[0][0].message).toContain("has stopped");
@@ -412,12 +420,12 @@ const labels = () => menu.map((entry) => entry.label).filter(Boolean);
 
 test("the tray and the dialogs are in English unless Vietnamese was chosen", async () => {
   await boot({ language: "fr\n" });
-  expect(labels()).toEqual(["Open skyhand", "Stop control", "Stop sharing the screen", "Change the API key…", "Quit"]);
+  expect(labels()).toEqual(["Open Skyhand", "Stop control", "Stop sharing the screen", "Change the API key…", "Quit"]);
   await boot({ language: "vi\n" });
-  expect(labels()).toEqual(["Mở skyhand", "Dừng điều khiển", "Ngừng chia sẻ màn hình", "Đổi khoá API…", "Thoát"]);
+  expect(labels()).toEqual(["Mở Skyhand", "Dừng điều khiển", "Ngừng chia sẻ màn hình", "Đổi khoá API…", "Thoát"]);
   FakeWindow.all[0]!.webContents.emit("render-process-gone", {}, { reason: "crashed" });
   await tick();
-  expect(dialog.showMessageBox.mock.calls[0][0]).toMatchObject({ message: "Cửa sổ skyhand gặp lỗi và đã đóng.", buttons: ["Thử lại", "Thoát"] });
+  expect(dialog.showMessageBox.mock.calls[0][0]).toMatchObject({ message: "Cửa sổ Skyhand gặp lỗi và đã đóng.", buttons: ["Thử lại", "Thoát"] });
 });
 
 test("the tray follows a language chosen in the page", async () => {

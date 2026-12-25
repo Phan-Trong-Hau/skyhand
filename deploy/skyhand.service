@@ -1,6 +1,6 @@
 # systemd user unit. `make setup` prints how to install it; @REPO@ is replaced then.
 [Unit]
-Description=skyhand voice desktop agent
+Description=Skyhand voice desktop agent
 After=graphical-session.target
 PartOf=graphical-session.target
 StartLimitIntervalSec=60

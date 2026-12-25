@@ -7,7 +7,7 @@ was: install
 ---
 
 {{#unreleased}}
-Chưa có bản phát hành, nên bạn tự dựng gói. Cần binutils và các công cụ ở mục [Từ mã nguồn](#source). Hãy thoát skyhand trước: bước kiểm tra cuối dùng cổng của nó.
+Chưa có bản phát hành, nên bạn tự dựng gói. Cần binutils và các công cụ ở mục [Từ mã nguồn](#source). Hãy thoát Skyhand trước: bước kiểm tra cuối dùng cổng của nó.
 
 ```sh Dựng gói
 {{build}}
@@ -29,7 +29,7 @@ Các gói không có chữ ký số. Chúng không cần Python hay Node.js.
 {{deb}}
 ```
 
-Sau đó mở skyhand từ trình mở ứng dụng. Gói cài thêm `wl-clipboard` và một luật udev cho `/dev/uinput`, tức chuột và bàn phím ảo.
+Sau đó mở Skyhand từ trình mở ứng dụng. Gói cài thêm `wl-clipboard` và một luật udev cho `/dev/uinput`, tức chuột và bàn phím ảo.
 
 > Có luật đó rồi thì mọi chương trình trong phiên đăng nhập của bạn đều giả lập được chuột và bàn phím.
 
@@ -55,7 +55,7 @@ Bước này không dùng sudo. Nó in ra các lệnh cần sudo để bạn t�
 {{access}}
 ```
 
-Rồi khởi động skyhand và mở đúng link nó in ra. Link có mã truy cập: đừng gửi cho ai.
+Rồi khởi động Skyhand và mở đúng link nó in ra. Link có mã truy cập: đừng gửi cho ai.
 
 ```sh Kiểm tra và chạy
 {{run}}
@@ -77,4 +77,4 @@ Lệnh in `ok` hoặc `FAIL` cho từng mục, kèm việc cần làm. Nó khôn
 {{doctorSource}}
 ```
 
-Khi chạy từ mã nguồn, dòng `port` cũng báo lỗi nếu skyhand đang chạy.
+Khi chạy từ mã nguồn, dòng `port` cũng báo lỗi nếu Skyhand đang chạy.

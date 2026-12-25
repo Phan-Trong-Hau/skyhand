@@ -1,4 +1,4 @@
-"""Check that this machine can run skyhand. Never prints the API key."""
+"""Check that this machine can run Skyhand. Never prints the API key."""
 
 import os
 import shutil
@@ -84,7 +84,7 @@ def run_checks(probe: Probe) -> list[Check]:
         Check(
             "port",
             probe.port_free(port),
-            f"port {port} is taken: is skyhand already running?",
+            f"port {port} is taken: is Skyhand already running?",
         ),
         Check(
             "wayland",

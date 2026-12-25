@@ -54,9 +54,9 @@ _POLICY_VIOLATION, _TOO_BIG, _INTERNAL_ERROR, _TRY_LATER = 1008, 1009, 1011, 101
 
 _PLACEHOLDERS = {
     "en": "<p>The web page is not built yet: run <code>npm run build</code> in "
-    "<code>web/</code>, then restart skyhand.</p>",
+    "<code>web/</code>, then restart Skyhand.</p>",
     "vi": "<p>Trang web chưa được dựng: hãy chạy <code>npm run build</code> trong "
-    "<code>web/</code>, rồi mở lại skyhand.</p>",
+    "<code>web/</code>, rồi mở lại Skyhand.</p>",
 }
 
 Emit = Callable[[dict | bytes], Awaitable[None]]
@@ -741,7 +741,7 @@ def create_app(
         async def placeholder() -> HTMLResponse:
             return HTMLResponse(
                 f'<!doctype html><html lang="{language.value}"><meta charset=utf-8>'
-                f"<title>skyhand</title>{_PLACEHOLDERS[language.value]}"
+                f"<title>Skyhand</title>{_PLACEHOLDERS[language.value]}"
             )
 
     return app

@@ -32,7 +32,7 @@ interface Words {
 
 export const WORDS: Record<Lang, Words> = {
   en: {
-    site: "skyhand docs",
+    site: "Skyhand docs",
     docs: "Docs",
     skip: "Skip to content",
     menu: "Menu",
@@ -53,10 +53,10 @@ export const WORDS: Record<Lang, Words> = {
     copied: "Copied",
     copyPage: "Copy page",
     markdown: "View as Markdown",
-    groups: { begin: "Get started", use: "Use skyhand", help: "Help", reference: "Developer reference" },
+    groups: { begin: "Get started", use: "Use Skyhand", help: "Help", reference: "Developer reference" },
   },
   vi: {
-    site: "tài liệu skyhand",
+    site: "tài liệu Skyhand",
     docs: "Tài liệu",
     skip: "Tới nội dung",
     menu: "Mục lục",

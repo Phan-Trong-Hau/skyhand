@@ -852,7 +852,7 @@ test("the list says which application, and whether its window was seen", () => {
 // --- the permission level
 
 const levelButton = () => button(/^Permission level/);
-const levels = () => screen.queryByRole("alertdialog", { name: /When should skyhand ask/ });
+const levels = () => screen.queryByRole("alertdialog", { name: /When should Skyhand ask/ });
 const pick = (name: RegExp) => fireEvent.click(within(levels()!).getByRole("radio", { name }));
 const use = () => within(levels()!).getByRole<HTMLButtonElement>("button", { name: /^Use/ });
 

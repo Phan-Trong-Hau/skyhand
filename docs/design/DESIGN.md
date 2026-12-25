@@ -1,6 +1,6 @@
 # Design
 
-The sea on a calm day: deep navy ink, sea blue and cool paper. The interface is quiet so that three things stand out: whether skyhand is in
+The sea on a calm day: deep navy ink, sea blue and cool paper. The interface is quiet so that three things stand out: whether Skyhand is in
 control, what it asks for, and STOP.
 
 ![Palette, components and logo in both themes](preview.png)
@@ -33,7 +33,7 @@ colour there, then here, then redraw the picture (last section).
 | `ok-ink` | `#1f6440` | `#8fd3a6` | done, allowed |
 | `control` | `#ffffff` | `#2c2e31` | a neutral button; `control-hover` under the pointer |
 | `raised` | `#ffffff` | `#46494e` | the selected segment |
-| `bubble` | `#ebebea` | `#27292c` | skyhand's messages |
+| `bubble` | `#ebebea` | `#27292c` | Skyhand's messages |
 
 `paper`, `navy` (the ink) and `sea` are the logo's own colours and do not change with the theme. The translucent
 layers (`glass`, `sheet`, `well`, `track`, `hairline`, `outline`, `scrim`) are grey, black or white at low opacity. `graphite`
@@ -46,7 +46,7 @@ is the near-black of things that are dark in both themes, such as those in the s
 - **Blue** is the accent: the main button, links, focus, the user's own messages, the logo, the orb while it listens. It never warns.
 - **STOP** is the only filled red control, a deep crimson, always in the same place, always with its word. The "delete"
   button of a confirmation shares it. With `stop-ink` and `stop-soft` for errors it is the only red anywhere.
-- **Amber** means "skyhand is or may be acting": the frame around the window, the pill, the switch, the approval sheet's
+- **Amber** means "Skyhand is or may be acting": the frame around the window, the pill, the switch, the approval sheet's
   icon, the "Toàn quyền" button. Do not use it as decoration in the app.
 - Colour never says it alone: each state also has a word or an icon.
 

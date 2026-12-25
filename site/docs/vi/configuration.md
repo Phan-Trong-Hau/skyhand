@@ -31,7 +31,7 @@ order: 5
 | `~/.config/skyhand/electron/` | Dữ liệu của cửa sổ ứng dụng |
 | `~/.local/share/skyhand/history.db` | Lịch sử: SQLite, không mã hoá |
 
-Khi không có cả `settings.json` lẫn `settings.key`, mức là Cần thiết. Để đặt mức từ thư mục mã nguồn, chạy lệnh này rồi khởi động lại skyhand:
+Khi không có cả `settings.json` lẫn `settings.key`, mức là Cần thiết. Để đặt mức từ thư mục mã nguồn, chạy lệnh này rồi khởi động lại Skyhand:
 
 ```sh Đặt mức quyền
 uv run python -c "import os; from skyhand.config import save_level, settings_path; save_level(settings_path(os.environ), 'ask')"

@@ -28,7 +28,7 @@ def _page() -> bytes:
     return f"""<!doctype html>
 <html lang="en">
 <meta charset="utf-8">
-<title>skyhand: click accuracy</title>
+<title>Skyhand: click accuracy</title>
 <style>
   body {{ margin: 0; height: 100vh; overflow: hidden; font: 18px system-ui, sans-serif;
          background: #fff; color: #111; user-select: none; }}

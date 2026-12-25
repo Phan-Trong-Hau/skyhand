@@ -3,7 +3,7 @@ import type { Text } from "./en";
 const locale = "vi";
 const number = (value: number) => value.toLocaleString(locale);
 
-const REOPEN = "Hãy đóng rồi mở lại cửa sổ ứng dụng, hoặc mở đúng link skyhand in ra.";
+const REOPEN = "Hãy đóng rồi mở lại cửa sổ ứng dụng, hoặc mở đúng link Skyhand in ra.";
 const CAN_TYPE = "Bạn vẫn có thể gõ tin nhắn.";
 
 export const vi: Text = {
@@ -70,32 +70,32 @@ export const vi: Text = {
     interruptTyping: "Gửi tin nhắn để ngắt lời.",
     ready: "Sẵn sàng",
     readyArmed: "Micro đang tắt. Hãy gõ việc bạn muốn làm.",
-    readyOff: "Micro đang tắt. Hãy gõ câu hỏi, hoặc bật điều khiển để skyhand dùng chuột và phím.",
+    readyOff: "Micro đang tắt. Hãy gõ câu hỏi, hoặc bật điều khiển để Skyhand dùng chuột và phím.",
     listening: "Đang nghe",
     listeningArmed: "Hãy nói việc bạn muốn làm.",
-    listeningOff: "Bật điều khiển để skyhand dùng chuột và phím.",
+    listeningOff: "Bật điều khiển để Skyhand dùng chuột và phím.",
     sharing:
       "Màn hình vẫn đang chia sẻ để lần sau khỏi chọn lại. Hình không được gửi đi khi không có phiên.",
     stopSharing: "Ngừng chia sẻ",
     limit: "Đã hết lượt thao tác.",
     limitText:
-      "Hãy nói hoặc gõ một câu, ví dụ “làm tiếp đi”, để skyhand được làm tiếp. Công tắc điều khiển không cấp thêm lượt.",
+      "Hãy nói hoặc gõ một câu, ví dụ “làm tiếp đi”, để Skyhand được làm tiếp. Công tắc điều khiển không cấp thêm lượt.",
   },
 
   welcome: {
     title: "Nói hoặc gõ để điều khiển máy tính",
     mic: "Cho phép micro",
-    micText: "skyhand nghe bạn nói và trả lời bằng giọng nói. Không có micro thì vẫn gõ được.",
+    micText: "Skyhand nghe bạn nói và trả lời bằng giọng nói. Không có micro thì vẫn gõ được.",
     share: "Chia sẻ màn hình",
     shareText: ["Chọn ", "toàn màn hình", ", không chọn cửa sổ hay tab."],
-    served: "Để skyhand xem màn hình",
+    served: "Để Skyhand xem màn hình",
     servedText:
-      "Trong lúc có phiên, hình toàn màn hình được gửi tới Google. skyhand không hỏi lại mỗi lần.",
+      "Trong lúc có phiên, hình toàn màn hình được gửi tới Google. Skyhand không hỏi lại mỗi lần.",
     control: "Bật điều khiển",
     controlText:
-      "Tắt thì skyhand chỉ xem và trả lời. Khi nào nó hỏi bạn: chọn ở góc trên bên phải.",
+      "Tắt thì Skyhand chỉ xem và trả lời. Khi nào nó hỏi bạn: chọn ở góc trên bên phải.",
     controlFull:
-      "Ở mức Toàn quyền, điều khiển tự bật và skyhand không hỏi. Đổi mức ở góc trên bên phải.",
+      "Ở mức Toàn quyền, điều khiển tự bật và Skyhand không hỏi. Đổi mức ở góc trên bên phải.",
     privacy:
       "Với gói Gemini miễn phí, Google có thể dùng giọng nói, tin nhắn và hình màn hình của bạn để cải thiện sản phẩm. Hãy đóng những gì riêng tư trước khi bắt đầu.",
   },
@@ -121,11 +121,11 @@ export const vi: Text = {
 
   composer: {
     label: "Soạn tin nhắn",
-    locked: "skyhand đang thao tác nên ô này tạm khoá.",
+    locked: "Skyhand đang thao tác nên ô này tạm khoá.",
     tooLong: (length, max) => `Quá dài: ${number(length)}/${number(max)}`,
     tooLongStatus: (max) => `Tin nhắn quá dài, tối đa ${number(max)} ký tự.`,
     message: "Tin nhắn",
-    placeholder: "Nhắn cho skyhand",
+    placeholder: "Nhắn cho Skyhand",
     placeholderOff: "Gửi được khi phiên đang chạy",
     mic: "Micro",
     micOn: "Bật micro",
@@ -143,12 +143,12 @@ export const vi: Text = {
     allowed: "Đã cho phép",
     arguments: "Tham số",
     characters: (count) => `${number(count)} ký tự`,
-    typed: "Chữ skyhand đã gõ từ lần Enter trước",
+    typed: "Chữ Skyhand đã gõ từ lần Enter trước",
     typedBefore: "Đã gõ trước lần Enter đó, có thể vẫn chưa gửi ở cửa sổ khác",
     typedEdited:
-      "Chữ trên có thể không đúng hẳn: skyhand còn nhấn phím sửa hoặc di chuyển con trỏ.",
+      "Chữ trên có thể không đúng hẳn: Skyhand còn nhấn phím sửa hoặc di chuyển con trỏ.",
     typedUnseen:
-      "Ô đang nhập có thể có chữ không hiện ở đây: skyhand đã nhấn phím sửa hoặc di chuyển con trỏ.",
+      "Ô đang nhập có thể có chữ không hiện ở đây: Skyhand đã nhấn phím sửa hoặc di chuyển con trỏ.",
     noArguments: "Không có tham số.",
     more: "Còn nữa, cuộn xuống",
     cancel: "Huỷ và tắt điều khiển",
@@ -158,12 +158,12 @@ export const vi: Text = {
       `Bấm nút thì có ${seconds} giây để đưa cửa sổ cần bấm ra trước, nếu nó đang bị che.`,
     delayKeys: (seconds) => `Bấm nút thì có ${seconds} giây để quay lại cửa sổ cần thao tác.`,
     timeout: "Sau 30 giây không trả lời là từ chối.",
-    unseen: "Chưa thấy chỗ sắp bấm thì không duyệt được. Hãy từ chối rồi bảo skyhand làm lại.",
+    unseen: "Chưa thấy chỗ sắp bấm thì không duyệt được. Hãy từ chối rồi bảo Skyhand làm lại.",
     phrase: (code) => `cho phép ${code}`,
     say: (phrase) => `Nói “${phrase}”`,
     readFirst: "Xem hết để hiện câu nói",
     repeat:
-      "Chưa nhận câu vừa rồi vì skyhand đang nói. Đợi skyhand nói xong rồi nói lại, hoặc bấm nút.",
+      "Chưa nhận câu vừa rồi vì Skyhand đang nói. Đợi Skyhand nói xong rồi nói lại, hoặc bấm nút.",
     quiet: "Nói xong thì im lặng một chút. Nói “không” để từ chối.",
     voiceOff: "Không duyệt bằng giọng nói được nữa. Chỉ nút bên dưới mới cho phép được.",
     micOff: "Micro đang tắt. Chỉ nút bên dưới mới cho phép được.",
@@ -172,7 +172,7 @@ export const vi: Text = {
     clickWindow: "Bấm vào cửa sổ cần thao tác",
     running: "Đang thực hiện…",
     uncoverText:
-      "Nếu bị che, hãy đưa cửa sổ đó ra trước. Không bị che thì cứ để yên. Bảng này sẽ tự ẩn trước khi bấm. Chỗ đó khác trong hình thì skyhand không bấm.",
+      "Nếu bị che, hãy đưa cửa sổ đó ra trước. Không bị che thì cứ để yên. Bảng này sẽ tự ẩn trước khi bấm. Chỗ đó khác trong hình thì Skyhand không bấm.",
     keysText: "Phím sẽ được gửi tới cửa sổ đang chọn khi đếm xong.",
   },
 
@@ -187,7 +187,7 @@ export const vi: Text = {
   },
 
   levels: {
-    title: "skyhand hỏi bạn khi nào?",
+    title: "Skyhand hỏi bạn khi nào?",
     ask: {
       name: "Hỏi tất cả",
       text: "Hỏi trước mỗi cú bấm chuột, kéo thả, mở ứng dụng và các phím có tác dụng như vậy.",
@@ -201,19 +201,19 @@ export const vi: Text = {
       text: "Không hỏi gì cả. Điều khiển tự bật khi bắt đầu phiên.",
     },
     warning:
-      "skyhand có thể tự gửi, xoá hay thanh toán, và có lỗi thì có khi không lấy lại được. Dừng bằng STOP, Esc hoặc nói “dừng”.",
+      "Skyhand có thể tự gửi, xoá hay thanh toán, và có lỗi thì có khi không lấy lại được. Dừng bằng STOP, Esc hoặc nói “dừng”.",
     paused: "Điều khiển tạm dừng trong lúc bạn chọn.",
     keep: "Giữ nguyên",
     use: (name) => `Dùng “${name}”`,
-    refused: "Chưa đổi được mức quyền: skyhand vừa thao tác. Đợi vài giây rồi thử lại.",
-    failed: "Chưa đổi được mức quyền: không kết nối được với skyhand.",
+    refused: "Chưa đổi được mức quyền: Skyhand vừa thao tác. Đợi vài giây rồi thử lại.",
+    failed: "Chưa đổi được mức quyền: không kết nối được với Skyhand.",
     unsaved: "Đã đổi mức quyền, nhưng không lưu được: lần mở sau có thể là mức khác.",
   },
 
   key: {
     needed: "Cần khoá API Gemini",
     neededText:
-      "skyhand dùng Gemini của Google để nghe và xem màn hình, nên cần một khoá API của bạn. Bạn chỉ phải thêm một lần.",
+      "Skyhand dùng Gemini của Google để nghe và xem màn hình, nên cần một khoá API của bạn. Bạn chỉ phải thêm một lần.",
     later: "Để sau",
     openSettings: "Mở Cài đặt",
     title: "Khoá API Gemini",
@@ -226,7 +226,7 @@ export const vi: Text = {
     paste: "Dán khoá vào đây",
     pasteNew: "Dán khoá mới để thay",
     locked:
-      "Không đổi khoá được khi đang có phiên, để skyhand không tự đổi. Hãy bấm Kết thúc rồi đợi vài giây.",
+      "Không đổi khoá được khi đang có phiên, để Skyhand không tự đổi. Hãy bấm Kết thúc rồi đợi vài giây.",
     saved: "Đã lưu. Phiên sau sẽ dùng khoá này.",
     close: "Đóng",
     save: "Lưu khoá",
@@ -234,14 +234,14 @@ export const vi: Text = {
     invalid: "Khoá API không hợp lệ. Hãy dán đúng khoá, không có khoảng trắng hay xuống dòng.",
     refused: "Chưa lưu: đang có phiên, hoặc phiên vừa kết thúc. Đợi vài giây rồi dán lại.",
     unsaved: "Chưa lưu được khoá: không ghi được file trong ~/.config/skyhand.",
-    failed: "Chưa lưu được khoá: không kết nối được với skyhand.",
+    failed: "Chưa lưu được khoá: không kết nối được với Skyhand.",
   },
 
   language: {
     title: "Ngôn ngữ",
     locked: "Không đổi ngôn ngữ được khi đang có phiên.",
     refused: "Chưa đổi được ngôn ngữ: đang có phiên. Hãy kết thúc phiên rồi thử lại.",
-    failed: "Chưa đổi được ngôn ngữ: không kết nối được với skyhand.",
+    failed: "Chưa đổi được ngôn ngữ: không kết nối được với Skyhand.",
   },
 
   idle: {
@@ -249,9 +249,9 @@ export const vi: Text = {
     text: "Sau chừng này thời gian bạn không nói, không nhắn và không có thao tác nào, phiên sẽ kết thúc và điều khiển tắt.",
     minutes: (count) => `${number(count)} phút`,
     never: "Không bao giờ",
-    locked: "Không đổi được khi đang có phiên, để skyhand không tự đổi.",
+    locked: "Không đổi được khi đang có phiên, để Skyhand không tự đổi.",
     refused: "Chưa đổi được: đang có phiên, hoặc phiên vừa kết thúc. Đợi vài giây rồi thử lại.",
-    failed: "Chưa đổi được: không kết nối được với skyhand, hoặc skyhand không lưu được.",
+    failed: "Chưa đổi được: không kết nối được với Skyhand, hoặc Skyhand không lưu được.",
   },
 
   past: {
@@ -259,7 +259,7 @@ export const vi: Text = {
     deleteAll: "Xoá tất cả",
     close: "Đóng lịch sử",
     closeTitle: "Đóng (Esc)",
-    armed: "skyhand đang được phép điều khiển. Tắt điều khiển để xoá.",
+    armed: "Skyhand đang được phép điều khiển. Tắt điều khiển để xoá.",
     notDeleted: (why) => `Chưa xoá được. ${why}`,
     empty:
       "Chưa có phiên nào được lưu. Lời nói, tin nhắn và thao tác của mỗi phiên sẽ được lưu trên máy này.",
@@ -271,7 +271,7 @@ export const vi: Text = {
     content: "Nội dung phiên",
     controlOn: "Điều khiển bật",
     controlOff: "Điều khiển tắt",
-    whileActing: ", ngay lúc skyhand thao tác",
+    whileActing: ", ngay lúc Skyhand thao tác",
     allowed: "Đã cho phép",
     denied: "Không được cho phép",
     askAll: "Xoá tất cả các phiên đã lưu?",
@@ -282,9 +282,9 @@ export const vi: Text = {
     loading: "Đang tải…",
     retry: "Thử lại",
     unreadable: "Không đọc được lịch sử trên máy.",
-    unreachable: "Không kết nối được với skyhand.",
+    unreachable: "Không kết nối được với Skyhand.",
     gone: "Phiên này không còn nữa.",
-    refused: "skyhand đang được phép điều khiển. Tắt điều khiển rồi thử lại.",
+    refused: "Skyhand đang được phép điều khiển. Tắt điều khiển rồi thử lại.",
   },
 
   toast: {
@@ -292,7 +292,7 @@ export const vi: Text = {
     unsaved:
       "Phiên này không được lưu vào lịch sử nữa. Hãy kiểm tra dung lượng ổ đĩa. Bạn vẫn dùng tiếp được.",
     noKeys:
-      "Không biết cửa sổ nào đang được chọn, nên skyhand không gõ phím. skyhand cần phiên Wayland.",
+      "Không biết cửa sổ nào đang được chọn, nên Skyhand không gõ phím. Skyhand cần phiên Wayland.",
     noStopButton:
       "Không hiện được nút STOP trên màn hình. Để dừng, hãy nói “dừng”, dùng biểu tượng trên khay hoặc nút STOP trong cửa sổ này.",
   },
@@ -301,7 +301,7 @@ export const vi: Text = {
     text: "Giao diện gặp lỗi nên phiên đã kết thúc và điều khiển đã tắt.",
     reopen: "Mở lại giao diện",
     stopped: "Đã dừng.",
-    failed: "Không gọi được skyhand. Hãy tắt hẳn chương trình.",
+    failed: "Không gọi được Skyhand. Hãy tắt hẳn chương trình.",
   },
 
   session: {
@@ -309,8 +309,8 @@ export const vi: Text = {
     unreachable: `Không kết nối được. ${REOPEN}`,
     pickMonitor: "Hãy chia sẻ toàn màn hình, không phải cửa sổ hay tab.",
     noFrames: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại.",
-    speakerRefused: "Chưa đổi được loa: skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
-    micRefused: "Chưa đổi được micro: skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
+    speakerRefused: "Chưa đổi được loa: Skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
+    micRefused: "Chưa đổi được micro: Skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
     manyMonitors:
       "Không bật điều khiển: máy có nhiều màn hình, nên có thể bấm nhầm sang màn hình khác. Hãy tắt bớt, chỉ để một màn hình.",
     noSession: "Chưa gửi: chưa có phiên nào đang chạy.",
@@ -318,19 +318,19 @@ export const vi: Text = {
       "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.",
     sharingEnded: "Đã ngừng chia sẻ màn hình.",
     idleEnd: (minutes) =>
-      `Bạn không nói hay nhắn gì trong ${number(minutes)} phút, nên skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.`,
+      `Bạn không nói hay nhắn gì trong ${number(minutes)} phút, nên Skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.`,
     suspendEnd:
-      "Máy vừa ở chế độ ngủ, nên skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.",
+      "Máy vừa ở chế độ ngủ, nên Skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.",
     micEnded: "Micro đã ngắt.",
-    busy: "skyhand đang bận với một cửa sổ khác.",
-    lost: "Mất kết nối với skyhand.",
+    busy: "Skyhand đang bận với một cửa sổ khác.",
+    lost: "Mất kết nối với Skyhand.",
     screenDenied: "Bạn chưa cho phép chia sẻ màn hình.",
     notStarted: (error) => `Không bắt đầu được (${error || "lỗi không rõ"}).`,
     micDenied: `Bạn chưa cho phép dùng micro. ${CAN_TYPE}`,
     micMissing: `Không tìm thấy micro. ${CAN_TYPE}`,
     micFailed: `Không mở được micro. ${CAN_TYPE}`,
-    textBusy: "Chưa gửi: skyhand đang thao tác hoặc đang kết nối lại. Đợi vài giây rồi gửi lại.",
-    textEcho: "Chưa gửi: tin này trùng với chữ skyhand vừa gõ. Hãy nói câu đó hoặc viết khác đi.",
+    textBusy: "Chưa gửi: Skyhand đang thao tác hoặc đang kết nối lại. Đợi vài giây rồi gửi lại.",
+    textEcho: "Chưa gửi: tin này trùng với chữ Skyhand vừa gõ. Hãy nói câu đó hoặc viết khác đi.",
   },
 
   actions: {
@@ -367,7 +367,7 @@ export const vi: Text = {
     button: "bấm nút dừng",
     switch: "bấm công tắc",
     start: "tự bật khi bắt đầu phiên",
-    esc: "phím Esc trong cửa sổ skyhand",
+    esc: "phím Esc trong cửa sổ Skyhand",
     monitor: "có thêm màn hình",
     level: "đổi mức quyền",
     idle: "phiên tự kết thúc vì bạn không có ở đó",
@@ -375,7 +375,7 @@ export const vi: Text = {
     word: "nói hoặc gõ “dừng”",
     overlay: "nút STOP trên màn hình",
     shortcut: "phím tắt hoặc biểu tượng trên khay",
-    other: "trang skyhand",
+    other: "trang Skyhand",
   },
 
   hints: {

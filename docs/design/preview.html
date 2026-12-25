@@ -2,7 +2,7 @@
 <!-- The source of preview.png: open it, or see DESIGN.md for how the picture is made. -->
 <html lang="vi">
 <meta charset="utf-8" />
-<title>skyhand – design</title>
+<title>Skyhand – design</title>
 <link rel="stylesheet" href="tokens.css" />
 <style>
   @font-face { font-family: Inter; font-weight: 100 900; src: url("../../web/node_modules/@fontsource-variable/inter/files/inter-latin-opsz-normal.woff2"); }
@@ -41,7 +41,7 @@
       return `<div class="orb"><i style="background:radial-gradient(circle at 34% 28%, ${light}, ${mid} 45%, ${deep})"></i>${label}</div>`;
     };
     const half = (theme) => `<section class="theme ${theme}">
-      <div class="logo"><img src="../../assets/logo/skyhand.svg" width="112" height="112" alt="" /><div><h1>skyhand</h1>
+      <div class="logo"><img src="../../assets/logo/skyhand.svg" width="112" height="112" alt="" /><div><h1>Skyhand</h1>
         <div class="row" style="margin-top:8px"><img src="../../assets/logo/skyhand-64.png" width="32" alt="" /><img src="../../assets/logo/skyhand-32.png" width="16" alt="" /><img src="../../assets/logo/skyhand-mono-${theme === "dark" ? "white" : "black"}-64.png" width="32" alt="" /><img src="../../assets/logo/skyhand-mono-${theme === "dark" ? "white" : "black"}-32.png" width="16" alt="" /></div></div></div>
       <h2>Màu (${theme})</h2><div class="swatches">${names.map((n) => `<div class="swatch"><i style="background:var(--${n})"></i><b>${n}</b><code>${hex(n, theme === "dark")}</code></div>`).join("")}</div>
       <h2>Chữ</h2><p style="font-size:28px;font-weight:600;line-height:1.18;letter-spacing:-.022em">Nói hoặc gõ để điều khiển máy tính</p><p style="font-size:19px;font-weight:600;margin-top:6px">Cho phép thao tác này?</p><p style="font-size:14px;margin-top:6px">Được, mình mở trình soạn thảo.</p><p style="color:var(--ink-2);margin-top:4px">Chữ phụ, 13 px. <span style="color:var(--accent-ink);font-weight:600">Liên kết</span></p>
@@ -52,7 +52,7 @@
         <div style="margin:14px 0;border-radius:16px;background:var(--well);padding:12px 16px;font-family:monospace">enter</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><button style="background:var(--control);color:var(--ink)">Từ chối</button><button style="background:var(--primary);color:var(--primary-on)">Cho phép</button></div></div>
       <h2>Hội thoại và cảnh báo</h2><div class="bubble" style="margin-left:auto;background:var(--primary);color:var(--primary-on)">Mở trình soạn thảo giúp mình.</div><div class="bubble" style="background:var(--bubble)">Được, mình mở trình soạn thảo.</div>
-      <p style="margin-top:12px;border-radius:16px;background:var(--amber-soft);color:var(--amber-ink);padding:12px 16px">Cảnh báo: skyhand có thể tự gửi, xoá hay thanh toán.</p>
+      <p style="margin-top:12px;border-radius:16px;background:var(--amber-soft);color:var(--amber-ink);padding:12px 16px">Cảnh báo: Skyhand có thể tự gửi, xoá hay thanh toán.</p>
       <h2>Quả cầu</h2><div class="row" style="align-items:start">${Object.entries(orbs).map(orb).join("")}</div>
     </section>`;
     document.body.innerHTML = half("light") + half("dark");

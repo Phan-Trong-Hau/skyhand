@@ -261,7 +261,7 @@ async def test_type_text_pastes(rig):
 @pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
 async def test_never_sends_keys_to_skyhand(rig, method, value):
     rig.windows.in_sight = rig.windows.has_focus = rig.windows.stuck = True
-    with pytest.raises(HasFocus, match="skyhand's own window has the focus"):
+    with pytest.raises(HasFocus, match="Skyhand's own window has the focus"):
         await getattr(rig.desktop, method)(value)
     assert rig.log == [] and rig.clip == []
 

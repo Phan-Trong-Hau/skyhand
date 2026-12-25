@@ -28,7 +28,7 @@ order: 7
 | `server.py`, `protocol.py` | HTTP và WebSocket |
 | `frames.py` | So sánh hình |
 | `wayland.py`, `screen.py` | Chụp màn hình |
-| `windows.py` | Cửa sổ nào đang được chọn; thu nhỏ cửa sổ của skyhand |
+| `windows.py` | Cửa sổ nào đang được chọn; thu nhỏ cửa sổ của Skyhand |
 | `stop_button.py` | Nút STOP trên màn hình |
 | `language.py` | Hai ngôn ngữ và các từ dùng để duyệt |
 | `history.py`, `config.py` | Các tệp trên máy |

@@ -46,9 +46,9 @@ const redirect = (lang: Lang, id: string) => `<!doctype html>
   <meta charset="utf-8" />
   <meta name="robots" content="noindex" />
   <meta http-equiv="refresh" content="0; url=../#${id}" />
-  <title>skyhand</title>
+  <title>Skyhand</title>
 </head>
-<body><a href="../#${id}">skyhand</a></body>
+<body><a href="../#${id}">Skyhand</a></body>
 </html>
 `;
 

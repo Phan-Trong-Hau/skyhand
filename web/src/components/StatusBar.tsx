@@ -29,7 +29,7 @@ export function StatusBar({ state, browsing, browse, choosing, openLevels, setti
       <div className="flex items-center gap-3">
         <span className="flex items-center gap-2 text-[15px] font-semibold tracking-[-.02em] text-ink">
           <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="size-[18px]" />
-          <span className="max-[560px]:sr-only">skyhand</span>
+          <span className="max-[560px]:sr-only">Skyhand</span>
         </span>
         <span
           role="status"

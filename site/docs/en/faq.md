@@ -8,7 +8,7 @@ was: faq faq-google
 
 ## Does it cost anything? {#faq-cost}
 
-skyhand is free, under the MIT license. Google's limits and prices apply to your API key.
+Skyhand is free, under the MIT license. Google's limits and prices apply to your API key.
 
 ## Does it work on other desktops, or on Windows and macOS? {#faq-systems}
 

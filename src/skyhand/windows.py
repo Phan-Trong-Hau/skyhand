@@ -20,7 +20,8 @@ log = logging.getLogger(__name__)
 APP_ID = "io.github.phan_trong_hau.skyhand"  # desktopName in desktop/package.json
 # In a browser the page is one tab of a window, which bears the title of the active one.
 _BROWSERS = re.compile(r"brave|chrom|firefox|edge|vivaldi|opera|zen|librewolf", re.IGNORECASE)
-_PAGE = re.compile(r"skyhand( [-–—] [^-–—]*)?")
+# In lower case in a tab that still shows the page of an older version.
+_PAGE = re.compile(r"[Ss]kyhand( [-–—] [^-–—]*)?")
 
 _LIST = "ext_foreign_toplevel_list_v1"
 _INFO = "zcosmic_toplevel_info_v1"
@@ -54,7 +55,7 @@ class HasFocus(NotSent):
 
     def __init__(self):
         super().__init__(
-            "nothing was sent: skyhand's own window has the focus and no other window could be "
+            "nothing was sent: Skyhand's own window has the focus and no other window could be "
             "activated; ask the user to click into the window they mean"
         )
 
@@ -64,7 +65,7 @@ class UserIsThere(NotSent):
 
     def __init__(self):
         super().__init__(
-            "not done: the user is using skyhand's own window. Do not try again until they say or "
+            "not done: the user is using Skyhand's own window. Do not try again until they say or "
             "write something, or a [skyhand] note tells you that they have left it"
         )
 
@@ -85,7 +86,7 @@ class Moved(NotSent):
 
     def __init__(self):
         super().__init__(
-            "nothing was sent: skyhand's own window had the focus, and now the window named here "
+            "nothing was sent: Skyhand's own window had the focus, and now the window named here "
             "has it; look at this picture, and call again if that is where the keys should go"
         )
 

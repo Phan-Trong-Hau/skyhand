@@ -38,11 +38,11 @@ _UINPUT_HELP = """\
 {afterwards}"""
 _UINPUT_WORDS = {
     "en": {
-        "problem": "skyhand cannot open /dev/uinput. Allow your login session to use it:",
+        "problem": "Skyhand cannot open /dev/uinput. Allow your login session to use it:",
         "afterwards": "(or reboot). After this, any program in your session can synthesise input.",
     },
     "vi": {
-        "problem": "skyhand không mở được /dev/uinput. Hãy cho phiên đăng nhập của bạn dùng nó:",
+        "problem": "Skyhand không mở được /dev/uinput. Hãy cho phiên đăng nhập của bạn dùng nó:",
         "afterwards": "(hoặc khởi động lại máy). Sau đó, mọi chương trình trong phiên của bạn đều "
         "giả lập được chuột và bàn phím.",
     },
@@ -114,10 +114,10 @@ def write_url_files(runtime_dir: Path, url: str) -> None:
     directory.chmod(0o700)
     link = html.escape(url)
     page = (
-        '<!doctype html><meta charset="utf-8"><title>skyhand</title>'
+        '<!doctype html><meta charset="utf-8"><title>Skyhand</title>'
         '<meta name="referrer" content="no-referrer">'
         f'<meta http-equiv="refresh" content="0;url={link}">'
-        f'<a href="{link}">skyhand</a>\n'
+        f'<a href="{link}">Skyhand</a>\n'
     )
     for path, text in zip(url_files(runtime_dir), (url + "\n", page), strict=True):
         path.unlink(missing_ok=True)  # a new file, never one with looser permissions

@@ -147,7 +147,7 @@ def test_the_users_own_entry_stands_for_the_systems(disk):
 
 
 def test_skyhand_does_not_open_itself(disk):
-    disk.add(APP_ID, Name="skyhand")
+    disk.add(APP_ID, Name="Skyhand")
     assert disk.names() == []
 
 

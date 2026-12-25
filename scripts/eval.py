@@ -1,4 +1,4 @@
-"""Measure how often skyhand completes 30 simple tasks, on a test page of its own.
+"""Measure how often Skyhand completes 30 simple tasks, on a test page of its own.
 
 This moves the REAL mouse and keyboard, so it only runs with
 --yes-control-my-mouse, and it stops for good at the first doubt.
@@ -760,7 +760,7 @@ def main(argv: list[str] | None = None) -> None:
         listener = bind(settings)
     except OSError:
         sys.exit(
-            f"Port {settings.port} is in use. Stop skyhand first (systemctl --user stop skyhand)."
+            f"Port {settings.port} is in use. Stop Skyhand first (systemctl --user stop skyhand)."
         )
     try:
         desktop = open_desktop()
