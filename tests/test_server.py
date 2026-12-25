@@ -22,6 +22,7 @@ from skyhand import __main__ as entry
 from skyhand import protocol, server
 from skyhand.config import ApiKey, Settings
 from skyhand.frames import SIZE
+from skyhand.language import Language
 from skyhand.live import LiveBridge
 from skyhand.safety import Guard
 
@@ -92,7 +93,13 @@ class FakeBridge:
 
 class Rig:
     def __init__(
-        self, static_dir=None, port=8765, make=FakeBridge, settings_file=None, open_screen=None
+        self,
+        static_dir=None,
+        port=8765,
+        make=FakeBridge,
+        settings_file=None,
+        open_screen=None,
+        language=None,
     ):
         self.guard = Guard()
         self.bridges: list[FakeBridge] = []
@@ -106,6 +113,7 @@ class Rig:
             static_dir,
             settings_file=settings_file,
             open_screen=open_screen,
+            language=language,
         )
 
     def factory(self, emit):
@@ -423,6 +431,93 @@ def test_bad_level_is_refused(kept, body):
     sent = {"host": HOST, "x-skyhand-token": TOKEN}
     assert client.put("/api/level", headers=sent, content=body).status_code == 400
     assert rig.guard.level == "needed"
+
+
+def language(client, value=None, token=TOKEN, **extra):
+    sent = {"host": HOST, **({} if token is None else {"x-skyhand-token": token}), **extra}
+    if value is None:
+        return client.get("/api/language", headers=sent)
+    return client.post("/api/language", headers=sent, json={"language": value})
+
+
+@pytest.fixture
+def chosen(tmp_path):
+    return Language(tmp_path / "skyhand" / "language")
+
+
+@pytest.fixture
+def speaking(chosen):
+    """A server that keeps the language, and a client of it."""
+    rig = Rig(language=chosen)
+    with TestClient(rig.app, base_url=BASE) as client:
+        yield rig, client
+
+
+def test_language_is_english_until_changed_and_then_kept(speaking, chosen, tmp_path):
+    client = speaking[1]
+    assert language(client).json() == {"language": "en"}
+    for value in ("vi", "en", "vi"):
+        answer = language(client, value)
+        assert answer.status_code == 200 and answer.json() == {"language": value}
+        assert language(client).json() == {"language": value}
+        assert chosen.value == Language(tmp_path / "skyhand" / "language").value == value
+
+
+@pytest.mark.parametrize(
+    "token,extra,status",
+    [
+        (None, {}, 401),
+        ("wrong", {}, 401),
+        (TOKEN, {"origin": "https://evil.example"}, 403),
+        (TOKEN, {"host": "evil.example"}, 400),
+    ],
+)
+def test_language_is_only_for_the_page(speaking, chosen, token, extra, status):
+    client = speaking[1]
+    assert language(client, token=token, **extra).status_code == status
+    assert language(client, "vi", token=token, **extra).status_code == status
+    assert chosen.value == "en"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"", b"vi", b"[]", b"{}", b'{"language":"fr"}', b'{"language":["vi"]}', b'{"language":"VI"}'],
+)
+def test_bad_language_is_refused(speaking, chosen, body):
+    answer = speaking[1].post("/api/language", headers=AUTH, content=body)
+    assert answer.status_code == 400 and chosen.value == "en"
+
+
+def test_language_stays_while_a_session_runs(speaking, chosen):
+    """Its words approve, so they may not change under the user, or by the model's click."""
+    rig, client = speaking
+    with ws(client):
+        assert language(client, "vi").status_code == 409
+        assert language(client).json() == {"language": "en"}
+    while not rig.bridge.closed:
+        time.sleep(0.01)
+    until_free(client)
+    assert language(client, "vi").status_code == 200
+
+
+def until_free(client):
+    deadline = time.monotonic() + 5
+    while language(client, "en").status_code == 409:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+def test_language_that_cannot_be_saved_is_not_used(speaking, chosen, tmp_path):
+    (tmp_path / "skyhand").write_text("in the way")
+    assert language(speaking[1], "vi").status_code == 503
+    assert chosen.value == "en"
+
+
+def test_the_page_that_stands_in_is_in_the_chosen_language(speaking):
+    client = speaking[1]
+    assert "not built yet" in client.get("/").text
+    language(client, "vi")
+    assert "chưa được dựng" in client.get("/").text
 
 
 def begin(client):
@@ -1124,6 +1219,46 @@ def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
         entry.main()
     assert stopped.value.code == 1 and calls == {}
     assert "60-skyhand-uinput.rules" in capsys.readouterr().err
+
+
+def test_main_explains_uinput_in_the_chosen_language(monkeypatch, tmp_path, capsys):
+    def denied(_):
+        raise PermissionError
+
+    Language(tmp_path / "config" / "skyhand" / "language").save("vi")
+    with launched(monkeypatch, tmp_path, denied), pytest.raises(SystemExit):
+        entry.main()
+    told = capsys.readouterr().err
+    assert "60-skyhand-uinput.rules" in told and "/dev/uinput" in told  # which the app looks for
+    assert "không mở được" in told
+
+
+def test_a_session_speaks_the_language_chosen_last(monkeypatch, tmp_path):
+    spoken, shown = [], []
+
+    def bridge(connect, desktop, guard, emit, language):
+        spoken.append(language)
+        return FakeBridge(emit)
+
+    class Button:
+        def __init__(self, path, guard, pressed, tell, language):
+            shown.append(language)
+
+        async def run(self):
+            pass
+
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
+    monkeypatch.setattr(entry, "LiveBridge", bridge)
+    monkeypatch.setattr(entry, "StopButton", Button)
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls:
+        entry.main()
+    with TestClient(calls["app"], base_url=BASE) as client:
+        for value in ("en", "vi"):
+            until_free(client)
+            assert language(client, value).status_code == 200
+            with ws(client) as sock:
+                sync(sock)
+    assert spoken == shown == ["en", "vi"]
 
 
 def test_main_starts_without_a_key_and_takes_it_from_the_page(monkeypatch, tmp_path):

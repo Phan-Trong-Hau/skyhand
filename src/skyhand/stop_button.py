@@ -17,6 +17,7 @@ from typing import ClassVar
 
 from PIL import Image, ImageDraw, ImageFont
 
+from .language import DEFAULT_LANGUAGE
 from .safety import Guard
 from .wayland import Wire, pack_text
 from .windows import Listener
@@ -38,24 +39,44 @@ _PATIENCE = 2.0  # seconds, for the compositor to have it drawn
 _RETRY, _RETRY_MOST = 0.5, 30.0  # seconds before showing it again, longer each time
 
 
-def draw() -> Image.Image:
+def draw(language: str = DEFAULT_LANGUAGE) -> Image.Image:
     size = WIDTH * _SCALE, HEIGHT * _SCALE
     image = Image.new("RGBA", size)
     pen = ImageDraw.Draw(image)
     pen.rounded_rectangle((0, 0, size[0] - 1, size[1] - 1), size[1] // 2, RED)
     middle, side = size[1] // 2, 11
     pen.rounded_rectangle((32, middle - side, 32 + 2 * side, middle + side), 4, WHITE)
-    pen.text((72, middle), "STOP", WHITE, ImageFont.load_default(36), anchor="lm")
+    font, left = ImageFont.load_default(36), 72
+    word = "DUNG" if language == "vi" else "STOP"
+    pen.text((left, middle), word, WHITE, font, anchor="lm")
+    if language == "vi":
+        start = left + font.getlength("D")
+        _make_u_horn_grave(image, start, start + font.getlength("U"), middle - 13)
     return image
+
+
+def _make_u_horn_grave(image: Image.Image, start: float, end: float, top: int) -> None:
+    """Turn the U into the "Ừ" of DỪNG, which Pillow's font lacks."""
+    smooth = 4
+    marks = Image.new("L", (image.width * smooth, image.height * smooth))
+    pen, centre = ImageDraw.Draw(marks), (start + end) / 2
+    horn = [(end - 4, top + 2), (end - 1, top + 1), (end + 1, top - 1), (end + 1, top - 5)]
+    grave = [(centre - 7, top - 11), (centre, top - 5)]
+    for line in (horn, grave):
+        points = [(x * smooth, y * smooth) for x, y in line]
+        pen.line(points, 255, 3 * smooth, joint="curve")
+    image.paste(WHITE, mask=marks.resize(image.size, Image.Resampling.LANCZOS))
 
 
 class _Button(Wire):
     needed: ClassVar = {"wl_compositor": 4, "wl_shm": 1, "wl_seat": 1, _LAYERS: 1}
 
-    def __init__(self, deadline: float, pressed: Callable[[], None]):
+    def __init__(self, deadline: float, pressed: Callable[[], None], language: str):
         super().__init__(deadline)
         self._pressed = pressed
-        self._image = draw()  # now, on the connecting thread: later the event loop would wait
+        self._image = draw(
+            language
+        )  # now, on the connecting thread: later the event loop would wait
         self.shown = self.gone = False
 
     def begin(self) -> None:
@@ -119,11 +140,12 @@ class StopButton:
         guard: Guard,
         stop: Callable[[], None],
         tell: Callable[[bool], None] = lambda shown: None,
+        language: str = DEFAULT_LANGUAGE,
     ):
         """`tell` hears that the button cannot be shown, and when it can again."""
         self._guard = guard
         self._tell = tell
-        self._listener = Listener(path, lambda deadline: _Button(deadline, stop))
+        self._listener = Listener(path, lambda deadline: _Button(deadline, stop, language))
         self._missing = False  # as last told
 
     async def run(self) -> None:

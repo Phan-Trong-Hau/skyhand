@@ -18,6 +18,7 @@ from evdev.uinput import UInputError
 from .config import ApiKey, Settings, history_path, load_settings, settings_path
 from .history import History
 from .input import open_desktop
+from .language import Language
 from .live import LiveBridge, gemini_connect
 from .logging import show_events
 from .safety import Guard
@@ -27,13 +28,24 @@ from .wayland import Screen, socket_path
 from .windows import Windows
 
 _UINPUT_HELP = """\
-skyhand cannot open /dev/uinput. Allow your login session to use it:
+{problem}
 
   echo 'KERNEL=="uinput", TAG+="uaccess", OPTIONS+="static_node=uinput"' \\
     | sudo tee /etc/udev/rules.d/60-skyhand-uinput.rules
   sudo udevadm control --reload && sudo udevadm trigger
 
-(or reboot). After this, any program in your session can synthesise input."""
+{afterwards}"""
+_UINPUT_WORDS = {
+    "en": {
+        "problem": "skyhand cannot open /dev/uinput. Allow your login session to use it:",
+        "afterwards": "(or reboot). After this, any program in your session can synthesise input.",
+    },
+    "vi": {
+        "problem": "skyhand không mở được /dev/uinput. Hãy cho phiên đăng nhập của bạn dùng nó:",
+        "afterwards": "(hoặc khởi động lại máy). Sau đó, mọi chương trình trong phiên của bạn đều "
+        "giả lập được chuột và bàn phím.",
+    },
+}
 
 
 def _frozen() -> bool:
@@ -118,6 +130,7 @@ def main() -> None:
     configure_logging()
     settings = load_settings(os.environ, Path(".env"), need_key=False)
     api_key = ApiKey(settings.api_key, settings_path(os.environ).with_name(".env"))
+    language = Language(settings_path(os.environ).with_name("language"))
     # Under systemd stdout goes to the journal, so the token must not be printed.
     service = os.environ.get("SKYHAND_SERVICE") == "1"
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
@@ -130,14 +143,14 @@ def main() -> None:
         windows = Windows(socket_path(os.environ))
         desktop = open_desktop(windows)  # blocks, so it comes before the event loop
     except (PermissionError, UInputError):
-        _fail(_UINPUT_HELP)
+        _fail(_UINPUT_HELP.format(**_UINPUT_WORDS[language.value]))
     guard = Guard(settings.max_actions)
     history = History(history_path(os.environ))
     try:
 
         def make_bridge(emit: Emit) -> LiveBridge:
             connect = gemini_connect(replace(settings, api_key=api_key.value))
-            return LiveBridge(connect, desktop, guard, emit)
+            return LiveBridge(connect, desktop, guard, emit, language=language.value)
 
         token = secrets.token_urlsafe(24)
         app = create_app(
@@ -150,8 +163,11 @@ def main() -> None:
             settings_path(os.environ),
             lambda: Screen(socket_path(os.environ)),
             windows,
-            lambda pressed, tell: StopButton(socket_path(os.environ), guard, pressed, tell),
+            lambda pressed, tell: StopButton(
+                socket_path(os.environ), guard, pressed, tell, language.value
+            ),
             api_key,
+            language,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

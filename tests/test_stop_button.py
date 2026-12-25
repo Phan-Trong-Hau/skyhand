@@ -135,8 +135,15 @@ def test_has_the_colours_of_the_design():
         assert colour in re.search(rf"--{name}: (.*);", tokens)[1]
 
 
-def test_is_drawn():
-    image = stop_button.draw()
+def test_says_stop_in_the_chosen_language():
+    english, vietnamese = stop_button.draw("en"), stop_button.draw("vi")
+    assert english.tobytes() != vietnamese.tobytes()
+    assert english.size == vietnamese.size
+
+
+@pytest.mark.parametrize("language", ["en", "vi"])
+def test_is_drawn(language):
+    image = stop_button.draw(language)
     assert image.size == (stop_button.WIDTH * 2, stop_button.HEIGHT * 2)
     assert image.getpixel((0, 0))[3] == 0  # round
     assert len(set(image.convert("RGB").tobytes())) > 5

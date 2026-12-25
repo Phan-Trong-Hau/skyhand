@@ -24,6 +24,7 @@ from . import protocol
 from .config import ApiKey, Settings, read_level, save_level
 from .frames import SIZE
 from .history import History, Recorder
+from .language import VOICES, Language
 from .live import LiveBridge
 from .safety import LEVELS, Guard
 from .screen import Grabber, Watcher
@@ -51,11 +52,12 @@ _STOPPED_BY = {"button", "switch", "esc", "monitor"}
 
 _POLICY_VIOLATION, _TOO_BIG, _INTERNAL_ERROR, _TRY_LATER = 1008, 1009, 1011, 1013
 
-_PLACEHOLDER = (
-    "<!doctype html><meta charset=utf-8><title>skyhand</title>"
-    "<p>The web page is not built yet: run <code>npm run build</code> in "
-    "<code>web/</code>, then restart skyhand.</p>"
-)
+_PLACEHOLDERS = {
+    "en": "<p>The web page is not built yet: run <code>npm run build</code> in "
+    "<code>web/</code>, then restart skyhand.</p>",
+    "vi": "<p>Trang web chưa được dựng: hãy chạy <code>npm run build</code> trong "
+    "<code>web/</code>, rồi mở lại skyhand.</p>",
+}
 
 Emit = Callable[[dict | bytes], Awaitable[None]]
 
@@ -485,6 +487,7 @@ def create_app(
     windows: Windows | None = None,
     make_stop_button: Callable[[Callable, Callable], StopButton] | None = None,
     api_key: ApiKey | None = None,
+    language: Language | None = None,
 ) -> FastAPI:
     """With a settings_file, the permission level is taken from it and kept there.
 
@@ -496,6 +499,7 @@ def create_app(
     if not token:
         raise ValueError("the token must not be empty")
     api_key = api_key or ApiKey(settings.api_key)
+    language = language or Language()
     if settings_file:
         guard.level = read_level(settings_file)
 
@@ -644,6 +648,27 @@ def create_app(
             return _reply({"ok": False}, 503)
         return _reply({"set": True})
 
+    @app.get("/api/language")
+    async def get_language(request: Request) -> JSONResponse:
+        return _refuse_stranger(request, origins, token) or _reply({"language": language.value})
+
+    @app.post("/api/language")
+    async def post_language(request: Request) -> JSONResponse:
+        """Not during a session: what approves would change under the user."""
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        given = _parse_text(await request.body(), "language")
+        if given not in VOICES:
+            return _reply({"ok": False}, 400)
+        if current is not None:
+            return _reply({"ok": False}, 409)
+        try:
+            language.save(given)
+        except OSError as exc:
+            log.warning("language not saved: %s", type(exc).__name__)
+            return _reply({"ok": False}, 503)
+        return _reply({"language": given})
+
     @app.get("/api/screen")
     async def get_screen(request: Request) -> JSONResponse:
         """Whether the server can capture the screen, so that the page need not ask to."""
@@ -685,6 +710,9 @@ def create_app(
 
         @app.get("/")
         async def placeholder() -> HTMLResponse:
-            return HTMLResponse(_PLACEHOLDER)
+            return HTMLResponse(
+                f'<!doctype html><html lang="{language.value}"><meta charset=utf-8>'
+                f"<title>skyhand</title>{_PLACEHOLDERS[language.value]}"
+            )
 
     return app

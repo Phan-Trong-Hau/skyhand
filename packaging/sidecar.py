@@ -3,6 +3,7 @@
 import sys
 
 import skyhand.__main__ as entry  # PyInstaller does not follow "from skyhand import __main__"
+from skyhand.language import VOICES
 from skyhand.screen import encode
 from skyhand.stop_button import draw
 from skyhand.wayland import Raw
@@ -26,7 +27,9 @@ def self_test() -> None:
     picture = encode(Raw(width, height, width * 4, "BGRX", 0, pixels))
     if not picture.jpeg.startswith(b"\xff\xd8\xff") or not picture.overview:
         raise SystemExit("the screen is not encoded")
-    if len(draw().getcolors(1 << 16) or ()) < 3:  # the pill, the square and letters, smooth
+    if any(
+        len(draw(name).getcolors(1 << 16) or ()) < 3 for name in VOICES
+    ):  # the pill, the square and letters, smooth
         raise SystemExit("the STOP button is not drawn")
     print("ok")
 

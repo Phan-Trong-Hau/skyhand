@@ -54,7 +54,7 @@ class Voice:
     ban: str  # the same for the model
     sure: str  # the question it asks before it deletes or sends
     denied: str  # what it is told of a refusal, without those words: it repeats what it reads
-    stop: str  # on the button on the screen
+    stop: str  # on the button on the screen, as stop_button.py draws it
     # What an answer may be written with; other signs make it an amount or a question.
     plain: re.Pattern = re.compile(r".*", re.DOTALL)
 
