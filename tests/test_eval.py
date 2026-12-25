@@ -601,10 +601,8 @@ async def test_a_declared_key_is_approved_once(rig):
 
     model = Twice(_call("press_keys", keys=["enter"]))
     await rig.evaluation(FakeConnect(model), [SEARCH]).run()
-    assert [r.response for r in model.responses] == [
-        {"ok": True},
-        {"error": "user did not approve"},
-    ]
+    first, second = (r.response for r in model.responses)
+    assert first["sent"] and second == {"error": "user did not approve"}
     assert rig.browser.count(ecodes.KEY_ENTER) == 1
 
 

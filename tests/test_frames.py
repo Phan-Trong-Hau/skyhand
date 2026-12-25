@@ -9,6 +9,7 @@ from skyhand.frames import (
     HEIGHT,
     SIZE,
     WIDTH,
+    changed,
     changed_at,
     covered_at,
 )
@@ -87,3 +88,17 @@ def test_covered_means_something_else_is_there(new, covered):
 @pytest.mark.parametrize("x,y", [(0, 0), (1000, 1000)])
 def test_covered_at_the_edges(x, y):
     assert covered_at(BLANK, bytes(SIZE), x, y) and not covered_at(BLANK, BLANK, x, y)
+
+
+@pytest.mark.parametrize(
+    ("new", "differs"),
+    [
+        (BLANK, False),
+        (drawn(10, 10, 1, 6), False),  # a text cursor
+        (drawn(10, 10, 4, 4), False),  # the pointer, where it was and where it is
+        (drawn(10, 10, 7, 4), True),  # a word
+        (drawn(0, 0, WIDTH, HEIGHT), True),
+    ],
+)
+def test_changed_anywhere(new, differs):
+    assert changed(BLANK, new) is differs

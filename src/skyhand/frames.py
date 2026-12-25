@@ -11,6 +11,8 @@ SIZE = WIDTH * HEIGHT
 # a text cursor, 4 to 6; the mouse pointer, 8; one short word for another, 12 to 28.
 _MIN_DIFFERENCE = 8
 _MAX_CHANGED = 8
+# Of the whole screen: the pointer too may have moved, from one place to another.
+_MAX_CHANGED_ANYWHERE = 16
 # What the user is shown around a target, and what is compared before the click: the same,
 # so nothing on the sheet can change unnoticed. TargetPicture.tsx has the same sizes. Not
 # larger, or skyhand's own window, which never stands still, is too often in it.
@@ -34,6 +36,12 @@ def changed_at(old: bytes, new: bytes, x: int, y: int) -> bool:
     return _count(old, new, columns, rows, _MIN_DIFFERENCE) > _MAX_CHANGED
 
 
+def changed(old: bytes, new: bytes) -> bool:
+    """Whether anything on the screen differs, but for a pointer or text cursor."""
+    differing = _count(old, new, range(WIDTH), range(HEIGHT), _MIN_DIFFERENCE)
+    return differing > _MAX_CHANGED_ANYWHERE
+
+
 def covered_at(old: bytes, new: bytes, x: int, y: int) -> bool:
     """Whether a point now shows something else altogether."""
     column, row = x * (WIDTH - 1) // 1000, y * (HEIGHT - 1) // 1000
@@ -53,7 +61,7 @@ def _count(old: bytes, new: bytes, columns: range, rows: range, difference: int)
     changed = 0
     for row in rows:
         start, end = row * WIDTH + columns.start, row * WIDTH + columns.stop
-        changed += sum(
-            abs(a - b) >= difference for a, b in zip(old[start:end], new[start:end], strict=True)
-        )
+        before, after = old[start:end], new[start:end]
+        if before != after:
+            changed += sum(abs(a - b) >= difference for a, b in zip(before, after, strict=True))
     return changed
