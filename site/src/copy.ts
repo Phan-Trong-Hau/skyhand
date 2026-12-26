@@ -217,7 +217,7 @@ const vi = {
       ["Không nối tiếp phiên cũ", "Phiên mới không nhớ phiên trước."],
     ],
   },
-  footer: { license: "Giấy phép MIT", source: "Mã nguồn", issues: "Báo lỗi", limits: "Giới hạn" },
+  footer: { license: "Giấy phép MIT", source: "Mã nguồn", issues: "Báo lỗi", limits: "Giới hạn", licenses: "Giấy phép" },
 };
 
 export type Copy = typeof vi;
@@ -435,7 +435,7 @@ const en: Copy = {
       ["Sessions don't carry over", "A new session does not remember the last one."],
     ],
   },
-  footer: { license: "MIT license", source: "Source code", issues: "Report a problem", limits: "Limits" },
+  footer: { license: "MIT license", source: "Source code", issues: "Report a problem", limits: "Limits", licenses: "Licenses" },
 };
 
 export const COPY: Record<Lang, Copy> = { vi, en };

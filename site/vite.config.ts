@@ -3,6 +3,7 @@ import { createReadStream } from "node:fs";
 import { join, relative } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { htmlFiles as docsFiles, textFiles as docsTexts } from "./docs/outputs.ts";
+import { licenses } from "./scripts/legal.ts";
 import { pageFiles, siteMap } from "./src/page.ts";
 
 const ROOT = import.meta.dirname;
@@ -12,7 +13,7 @@ const inSite = (file: string) => relative(ROOT, file);
 /** Everything but the demo's frame is made in memory: the landing pages by src/page.ts, the documentation by docs/outputs.ts. */
 const htmlFiles = () => new Map([...pageFiles(), ...docsFiles()]);
 
-const textFiles = () => new Map([...docsTexts(), ["sitemap.xml", siteMap]]);
+const textFiles = () => new Map([...docsTexts(), ["sitemap.xml", siteMap], ["licenses.txt", licenses]]);
 
 const pages: Plugin = {
   name: "skyhand-pages",
@@ -75,6 +76,7 @@ export default defineConfig({
     assetsInlineLimit: 0, // the page's CSP allows no data: URLs
     modulePreload: { polyfill: false },
     rollupOptions: {
+      output: { comments: { legal: true, annotation: false, jsdoc: false } }, // GSAP's licence forbids removing its notice
       input: ["demo/index.html", ...[...htmlFiles().keys()].map((path) => join(ROOT, path))],
       // "use client" in the demo's libraries is for servers that render React.
       onwarn: (warning, warn) => warning.code !== "MODULE_LEVEL_DIRECTIVE" && warn(warning),

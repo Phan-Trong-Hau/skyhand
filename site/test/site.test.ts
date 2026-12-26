@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { build, type Rolldown } from "vite";
 import { describe, expect, it } from "vitest";
 import { htmlFiles as docsFiles } from "../docs/outputs";
 import { COPY, type Lang } from "../src/copy";
@@ -12,7 +13,9 @@ import type { PageName } from "../src/layout";
 import { SITE } from "../src/meta";
 import { MOVED, pageFiles, PAGES, REDIRECTS, renderPage, siteMap } from "../src/page";
 import { downloads, RELEASE, REPO } from "../src/release";
+import { licenses, lostNotices } from "../scripts/legal";
 import { brokenLinks } from "../scripts/links";
+import config from "../vite.config";
 
 const repo = join(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(join(repo, path), "utf8");
@@ -57,10 +60,17 @@ describe.each(pages)("the %s %s page", (lang, name) => {
     const site = new Map([...pageFiles(), ...docsFiles()]);
     for (const href of all(html, /<a href="([^"h][^"]*)"/g)) {
       const { pathname, hash } = new URL(href, url);
+      if (pathname === "/licenses.txt") continue; // not a page: the build looks for it
       const target = site.get(`${pathname.slice(1)}index.html`);
       expect(target, href).toBeDefined();
       if (hash) expect(target!(), href).toContain(`id="${hash.slice(1)}"`);
     }
+  });
+
+  it("links to the licences in its footer", () => {
+    const footer = /<footer[^]*?<\/footer>/.exec(html)![0];
+    const hrefs = all(footer, /<a href="([^"]+)"/g).map((href) => new URL(href, url).href);
+    expect(hrefs).toContain("https://site.test/licenses.txt");
   });
 
   it("has a title and a description of its own", () => {
@@ -356,6 +366,23 @@ it("is deployed only by hand, from main", () => {
   const workflow = read(".github/workflows/site.yml");
   expect(/^on:\n((?: .*\n)+)/m.exec(workflow)![1]).toBe("  workflow_dispatch:\n");
   expect(workflow).toContain("if: github.ref == 'refs/heads/main'");
+});
+
+it("publishes the licences of what it is made of", () => {
+  const text = licenses();
+  for (const part of ["https://gsap.com/standard-license", "\n@fontsource-variable/inter ", "\nlucide ", "\nreact ", "\ntailwindcss ", "SIL OPEN FONT LICENSE", "Permission is hereby granted"]) {
+    expect(text).toContain(part);
+  }
+});
+
+it("keeps GSAP's copyright notices in the scripts, or the build fails", async () => {
+  const js = async (output?: Rolldown.OutputOptions) => {
+    const input = join(repo, "site/src/motion.ts");
+    const built = await build({ configFile: false, logLevel: "silent", build: { write: false, rollupOptions: { input, output } } });
+    return (built as Rolldown.RolldownOutput).output.map((file) => (file.type === "chunk" ? file.code : "")).join("\n");
+  };
+  expect(lostNotices(await js(config.build!.rollupOptions!.output as Rolldown.OutputOptions))).toEqual([]);
+  expect(lostNotices(await js())).toHaveLength(4);
 });
 
 it("finds broken links in a built site, which the build then refuses", () => {

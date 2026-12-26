@@ -3,11 +3,12 @@ import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { SITE } from "../src/meta.ts";
+import { lostNotices } from "./legal.ts";
 import { brokenLinks } from "./links.ts";
 
 /** For each page, in KB, gzipped: what it loads at once, and with all that comes later. */
 const PAGES = {
-  "": [5, 70], // the orb; then GSAP and ScrollTrigger (45), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
+  "": [5, 71], // the orb; then GSAP and ScrollTrigger (45), the 3D scenes, the keyboard to try, the sounds, the demo's desktop
   "install/": [3, 48],
   "docs/": [3, 3], // the search, copying and the theme
 };
@@ -68,7 +69,7 @@ const docs = ["en", "vi"].flatMap((lang) =>
     return [path, path.replace(/index\.md$/, "index.html").replace(/\.md$/, "/index.html")];
   }));
 const old = ["try", "features", "safety", "privacy"].flatMap((name) => [`${name}/index.html`, `vi/${name}/index.html`]);
-for (const page of ["demo/index.html", ...old, "404.html", "card-en.jpg", "card-vi.jpg", "sitemap.xml", "llms.txt", "llms-full.txt", ...docs]) {
+for (const page of ["demo/index.html", ...old, "404.html", "card-en.jpg", "card-vi.jpg", "sitemap.xml", "licenses.txt", "llms.txt", "llms-full.txt", ...docs]) {
   if (!files.includes(page)) problems.push(`${page} is missing`);
 }
 for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {
@@ -92,6 +93,8 @@ const heard = sounds.reduce((sum, file) => sum + readFileSync(join(dist, file)).
 console.log(`Sounds: ${heard.toFixed(1)} KB of ${SOUNDS} KB`);
 if (!sounds.length || heard > SOUNDS) problems.push(`the sounds are missing or over ${SOUNDS} KB`);
 for (const file of files.filter((file) => /\.(css|html)$/.test(file))) if (read(file).includes(".mp3")) problems.push(`${file} loads a sound at once`);
+
+for (const name of lostNotices([...scripts.values()].join("\n"))) problems.push(`the copyright notice of GSAP's ${name} is not in the scripts`);
 
 for (const link of brokenLinks(dist, new URL(SITE).pathname)) problems.push(`broken link in ${link}`);
 

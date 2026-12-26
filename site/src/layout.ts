@@ -50,7 +50,7 @@ export function layout({ lang, name, title, description, script, styles, body }:
   const item = "flex h-10 items-center rounded-full px-3 text-[14px] font-medium text-ink-2 hover:text-ink aria-[current]:bg-raised aria-[current]:text-ink aria-[current]:shadow-control whitespace-nowrap max-sm:px-2 max-sm:text-[13px]";
   const footer = [
     [`${home}/docs/`, t.nav.docs], [`${name === "home" ? "" : `${home}/`}#limits`, t.footer.limits],
-    [REPO, t.footer.source], [`${REPO}/issues`, t.footer.issues],
+    [REPO, t.footer.source], [`${REPO}/issues`, t.footer.issues], [`${root}/licenses.txt`, t.footer.licenses],
   ] as const;
 
   return `<!doctype html>
