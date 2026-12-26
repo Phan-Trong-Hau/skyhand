@@ -301,10 +301,12 @@ def test_the_entry_in_the_launcher_has_the_name_that_people_read(tmp_path):
     check._entry(tmp_path)
 
 
-def test_the_stand_in_is_opened_like_the_real_desktop():
+def test_the_stand_in_is_opened_like_the_real_desktop(monkeypatch):
     """CI checks a package with it, where there is no /dev/uinput."""
     stand_in = importlib.util.spec_from_file_location("sidecar", ROOT / "packaging" / "sidecar.py")
     sidecar = importlib.util.module_from_spec(stand_in)
+    monkeypatch.setattr(entry, "main", lambda: None)  # loading the script runs it
+    monkeypatch.setattr(sys, "argv", ["sidecar.py"])
     stand_in.loader.exec_module(sidecar)
     real = inspect.signature(open_desktop).parameters
     assert list(inspect.signature(sidecar.NoDesktop).parameters) == list(real)
