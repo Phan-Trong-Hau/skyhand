@@ -49,14 +49,14 @@ Thông điệp nhị phân là giọng của Gemini: PCM, 24 kHz, mono, 16-bit. 
 | `confirm_voice` | `id`, `state`: `off` (chỉ còn duyệt được bằng nút) hoặc `repeat` |
 | `confirm_closed` | `id`, `allowed` |
 | `confirm_done` | `id`: đã hết thời gian chờ sau khi bấm Cho phép |
-| `armed` | `value`: điều khiển có đang bật không; `by` (`idle`, `suspend`, `lock`) nếu một phiên tự kết thúc đã tắt nó |
+| `armed` | `value`: điều khiển có đang bật không; `by` (`idle`, `suspend`, `lock`) nếu một phiên tự kết thúc đã tắt nó, hoặc `monitor` nếu các màn hình thay đổi |
 | `session_ended` | `reason` (`idle`, `suspend`, `lock`), `minutes`: phiên đã [tự kết thúc](sessions.md#idle) |
 | `level` | `level` |
 | `mic_answer`, `speaker_answer` | `on`, `allowed` |
 | `text_refused` | `reason`: `busy` hoặc `echo` |
-| `screen` | `watching`, `many` (hơn một màn hình) |
+| `screen` | `watching`, `many` (có nhiều màn hình mà không phân biệt được) |
 | `stop_button` | `shown`: nút STOP có trên màn hình không |
-| `warning` | `code`: `history`, `windows` hoặc `lock` (không nhận ra được khi màn hình khoá) |
+| `warning` | `code`: `history`, `windows`, `lock` (không nhận ra được khi màn hình khoá) hoặc `monitors` (các màn hình thay đổi nên điều khiển đã tắt) |
 
 ## Giới hạn và mã đóng {#close}
 

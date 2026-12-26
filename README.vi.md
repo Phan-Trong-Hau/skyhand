@@ -2,7 +2,7 @@
 
 [English](README.md) · **Tiếng Việt**
 
-Trợ lý điều khiển máy tính bằng giọng nói, cho Pop!_OS COSMIC (Wayland), một màn hình.
+Trợ lý điều khiển máy tính bằng giọng nói, cho Pop!_OS COSMIC (Wayland).
 Gemini Live nghe bạn nói và nhìn màn hình; Skyhand di chuột thật và nhấn phím thật.
 
 > **Dữ liệu rời khỏi máy.** Giọng nói, tin nhắn bạn gõ, hình toàn màn hình và, trên COSMIC, tên và tiêu đề cửa sổ đang dùng
@@ -12,7 +12,7 @@ Gemini Live nghe bạn nói và nhìn màn hình; Skyhand di chuột thật và 
 > **Hãy ngồi trước máy khi bật điều khiển.** AI có thể hiểu sai, bấm nhầm, hoặc bị chữ trên màn hình lừa.
 > Ở mức Toàn quyền, nó còn xóa, gửi và thanh toán mà không hỏi. Xem [rủi ro còn lại](site/docs/vi/safety-model.md#risks).
 
-> **Một màn hình, chỉ Wayland.** Có nhiều màn hình thì không bật điều khiển được. Đừng dùng Skyhand trên X11: ứng dụng có thể chia sẻ màn hình
+> **Chỉ Wayland, và tốt nhất là một màn hình.** Trên COSMIC, Skyhand làm việc được với nhiều màn hình, mỗi lúc một màn hình, nhưng chưa được thử trên màn hình thật. Ở nơi khác, có hơn một màn hình thì không bật điều khiển được. Đừng dùng Skyhand trên X11: ứng dụng có thể chia sẻ màn hình
 > mà không hỏi bạn, và chưa tự chặn việc này.
 
 **[Tài liệu](site/docs/vi/index.md)**: [mức quyền](site/docs/vi/permissions.md) ·
@@ -24,7 +24,7 @@ Gemini Live nghe bạn nói và nhìn màn hình; Skyhand di chuột thật và 
 > **Chưa có bản phát hành.** [Trang Releases](https://github.com/Phan-Trong-Hau/skyhand/releases) còn trống cho tới bản đầu tiên.
 > Trong lúc chờ, hãy [tự dựng gói](#tự-dựng-gói).
 
-Cần máy x86-64 với phiên Wayland và một màn hình, cùng một [Gemini API key](#lần-chạy-đầu). Không bắt buộc có micro.
+Cần máy x86-64 với phiên Wayland, cùng một [Gemini API key](#lần-chạy-đầu). Không bắt buộc có micro.
 Các gói mới thử trên Pop!_OS 24.04 (COSMIC).
 
 ### Tải về và kiểm tra

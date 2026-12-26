@@ -8,6 +8,8 @@ The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](h
 ### Added
 
 - A setting for the language you speak (any, Vietnamese or English), so that noise is not taken for another.
+- Control with more than one monitor on COSMIC, one at a time: `switch_screen` goes to another. Not yet tried on real monitors:
+  `scripts/try_monitors.py` does that.
 
 ### Fixed
 

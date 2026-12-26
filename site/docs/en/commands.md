@@ -34,11 +34,12 @@ The .deb installs `skyhand`. The AppImage takes the same flags.
 
 ## Scripts {#scripts}
 
-> `check_pointer.py`, `check_grounding.py` and `eval.py` act on your real desktop.
+> `check_pointer.py`, `try_monitors.py`, `check_grounding.py` and `eval.py` act on your real desktop.
 
 | Script | What it does |
 | --- | --- |
 | `scripts/check_pointer.py` | Moves the pointer to 5 points, without clicking |
+| `scripts/try_monitors.py` | Moves the pointer between two monitors, without clicking or taking pictures, and says whether Skyhand can work on them |
 | `scripts/check_grounding.py` | Serves a page with 10 buttons on port 8766, to measure click accuracy |
 | `scripts/probe_approval.py` | Tests voice approval with real Gemini and a synthetic voice. `--action click`, `--language vi` |
 | `scripts/probe_usage.py --yes-use-quota` | Finds out with real Gemini how the reported tokens add up. Skyhand shows no tokens or cost until that is known |

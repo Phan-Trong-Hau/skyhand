@@ -20,7 +20,10 @@ Model không được tin: nó đọc màn hình, và chữ trên màn hình có
 | Chỉ mở ứng dụng đã cài, theo tên: không đường dẫn, tham số hay shell. Thứ đã được xét và cho xem là thứ được chạy. | `apps.py`, `live.py` |
 | Cú bấm đã duyệt chỉ chạy nếu hình quanh đích không đổi. | `frames.py` |
 | Phím không bao giờ tới cửa sổ của chính Skyhand (chỉ biết được trên COSMIC). | `windows.py` |
-| Không điều khiển khi có hơn một màn hình. | trang, và `server.py` khi nó chụp |
+| Có nhiều màn hình thì chỉ bấm hay gõ khi chắc chắn con trỏ, hoặc cửa sổ đang dùng, ở trên màn hình mà model thấy (chỉ trên COSMIC). | `monitors.py`, `input.py`, `windows.py` |
+| Lời duyệt chỉ có giá trị cho màn hình được hỏi. | `live.py` |
+| Cắm, rút hoặc sắp xếp lại màn hình thì điều khiển tắt. | `monitors.py`, `live.py` |
+| Không điều khiển khi có nhiều màn hình mà không phân biệt được. | trang, và `server.py` khi nó chụp |
 | Không nhận khoá API mới và thời gian bỏ quên mới trong phiên và 2 giây sau đó. | `server.py` |
 | [Phiên bị bỏ quên](sessions.md#idle) tự kết thúc và tắt điều khiển. | `live.py`, `_until_left_alone` |
 
@@ -53,3 +56,4 @@ Log có một dòng cho mỗi sự kiện, không có lời nói, chữ đã gõ
 - **Giọng nói không được nhận diện.** Ai trong phòng cũng duyệt được. Lời có thể là tiếng vọng từ loa thì không đặt lại giới hạn thao tác, nhưng tiếng vọng tới muộn bất thường thì có thể.
 - **Chương trình khác chạy dưới tài khoản của bạn** nằm ngoài phạm vi, và cả lệnh mà bạn để model chạy trong terminal. Cả hai đều sửa được cài đặt.
 - **Số màn hình** do Chromium báo và, trên COSMIC, cả máy chủ. Trình duyệt không báo số này thì không được bảo vệ.
+- **Nhiều màn hình** mới chỉ được thử trong test với desktop giả lập. Hãy chạy `scripts/try_monitors.py` trước khi tin dùng.

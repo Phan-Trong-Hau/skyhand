@@ -1,6 +1,6 @@
 # Working on Skyhand
 
-A desktop agent for Linux (Pop!_OS COSMIC, Wayland, one monitor): Gemini Live hears the user, sees the
+A desktop agent for Linux (Pop!_OS COSMIC, Wayland, one monitor at a time): Gemini Live hears the user, sees the
 screen and drives the **real** mouse and keyboard through uinput. Everything the user sees is in
 English by default and in Vietnamese if they choose it; code, comments and commits are in English.
 
@@ -8,7 +8,7 @@ English by default and in Vietnamese if they choose it; code, comments and commi
 
 | Path | What it is |
 | --- | --- |
-| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `apps.py` installed applications; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `lock.py` whether the screen is locked; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk; `trace.py` the records of a session, `usage.py` its tokens, `stats.py` the numbers made of them |
+| `src/skyhand/` | the server (Python 3.14, FastAPI): `live.py` the Gemini session, approvals and click checks; `safety.py` STOP, permission levels, action limit; `input.py` uinput; `apps.py` installed applications; `frames.py` picture comparison; `wayland.py` the Wayland client that captures, `screen.py` its pictures for the bridge; `monitors.py` how the monitors lie, which one is worked on and has the pointer; `windows.py` which window is active, and minimising ours; `stop_button.py` STOP on the screen; `lock.py` whether the screen is locked; `server.py` HTTP and WebSocket; `language.py` the two languages and the words that approve; `history.py`, `config.py` files on disk; `trace.py` the records of a session, `usage.py` its tokens, `stats.py` the numbers made of them |
 | `web/` | the page (React 19, TypeScript, Tailwind 4). `src/lib/protocol.ts` mirrors `src/skyhand/protocol.py`; `/?demo=<scene>` in a dev build shows made-up states |
 | `desktop/` | the Electron shell: a window, a tray icon and the server as a child process; `text.ts` has its words |
 | `site/` | the landing pages, in English at `/` and Vietnamese at `/vi/`: the first page and Install; `src/page.ts` lists them and the redirects (their HTML is made in memory), `src/sections.ts` has the parts of the first, `src/pages/` and `src/css/` what only one of them loads, `src/gl/` the 3D scenes, `src/motion*.ts` what follows the scroll, and a demo made of the app's own window over a made-up session (`web/src/playground/`). The documentation is in `site/docs/`, apart from the rest: a Markdown file for each page and language, see its `README.md`. `release.ts` holds every command shown, and `RELEASE`, which switches the downloads on |
@@ -31,7 +31,7 @@ uv run python scripts/eval_report.py compare --base RUN... --new RUN...  # exits
 ## Never
 
 - **Real input or screen capture in a test, or to try something out.** Tests use the fakes in `tests/fakes.py` and
-  `tests/fake_compositor.py`, and fake media in `web/`. `scripts/check_pointer.py`, `check_grounding.py`, `eval.py`, `make run` and `make app`
+  `tests/fake_compositor.py`, and fake media in `web/`. `scripts/check_pointer.py`, `try_monitors.py`, `check_grounding.py`, `eval.py`, `make run` and `make app`
   act on the user's desktop, and `probe_approval.py` and `probe_usage.py` use the API quota: run them only when the user asks.
 - **Print, log or commit the API key** (`.env`, `~/.config/skyhand/.env`), the access token, or anything from the
   user's history (`~/.local/share/skyhand/history.db`). `make doctor` checks the key without showing it.
@@ -51,6 +51,8 @@ uv run python scripts/eval_report.py compare --base RUN... --new RUN...  # exits
   own window, so every new control there needs the same thought. Typed text never approves anything.
 - What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in
   `frames.py`, `SHARE` in `TargetPicture.tsx`).
+- With several monitors, nothing is pressed or typed unless it is certain that the pointer, or the active window, is on the
+  monitor that the model sees. An approval holds only for the monitor it was asked about. A change of monitors ends control.
 - Keys never go to Skyhand's own window: `Desktop` asks `windows.py` right before each chord, in every level. Our window goes
   away before an action; after that a click needs a frame from since then (`_refuse_click_behind`), and so do keys once our window has lost the focus
   (`_refuse_unseen_keys`). Approved keys go only to the window that was active when they were asked for; if none was, a chord with Super still goes to the desktop unless another window has been active since. Without COSMIC's protocols

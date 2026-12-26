@@ -28,6 +28,7 @@ order: 7
 | `server.py`, `protocol.py` | HTTP and WebSocket |
 | `frames.py` | Compares pictures |
 | `wayland.py`, `screen.py` | Screen capture |
+| `monitors.py` | How the monitors lie, and which one has the pointer |
 | `windows.py` | Which window is active; minimises Skyhand's own |
 | `stop_button.py` | STOP on the screen |
 | `lock.py` | Notices that the screen is locked |

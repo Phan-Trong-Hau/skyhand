@@ -8,7 +8,7 @@ was: stop
 
 Any of these turns control off at once, and only you can turn it on again:
 
-- the **STOP** button in the window and, on COSMIC, at the bottom right of the screen;
+- the **STOP** button in the window and, on COSMIC, at the bottom right of the screen that Skyhand works on;
 - the `Esc` key, while Skyhand's window has the focus;
 - saying or typing “stop” or “<span lang='vi'>dừng</span>”;
 - **Stop control** in the tray menu;
