@@ -207,6 +207,7 @@ class Bench:
             asleep=lambda: self.asleep,
             locked=self.until_locked,
             find_app=self.find_app,
+            aim=self.aim,
         )
         rig.windows.clock = lambda: self.now
         if blind:  # most tests send no pictures, without which no click is allowed
@@ -214,6 +215,15 @@ class Bench:
             self.bridge._refuse_covered_click = allow
             self.bridge._refuse_click_behind = lambda *_: None
         self.task = None
+        self.aims = []  # what a second look was asked for
+        self.point = None  # what it finds
+        self.aiming = asyncio.Event()  # clear to hold it
+        self.aiming.set()
+
+    async def aim(self, *asked):
+        self.aims.append(asked)
+        await self.aiming.wait()
+        return self.point
 
     async def until_locked(self, unnoticed):
         self.lock_unnoticed = unnoticed
@@ -2029,6 +2039,196 @@ async def test_click_is_refused_where_the_screen_has_changed(bench, rig):
     session.say(calls(click("b")))  # now it knows
     assert (await answer(session, 2)).response == SENT
     assert button_presses(rig) == 1
+
+
+# A second look moves a click onto what the model says it clicks.
+
+
+def aimed_click(i, target="nút  Gửi\ncủa thư", **more):
+    return (i, "click", {"target": target, "x": 700, "y": 700, **more})
+
+
+async def test_a_click_goes_where_the_second_look_finds_its_target(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.point = (800, 300)
+    await show_screen(b, b"latest", screen())
+    session.say(calls(aimed_click("a", count=2)))
+    told = (await answer(session)).response
+    assert told == Sent(used={"x": 800, "y": 300, "count": 2})
+    assert b.aims == [(b"latest", 700, 700, "nút Gửi của thư")]
+    assert b.of("action")[0]["args"] == {"x": 800, "y": 300, "count": 2}
+    assert (ecodes.EV_ABS, ecodes.ABS_X, round(800 * 65535 / 1000)) in rig.log
+    assert (ecodes.EV_ABS, ecodes.ABS_X, round(700 * 65535 / 1000)) not in rig.log
+
+
+async def test_a_click_stays_where_it_was_without_an_answer(bench, rig):
+    b, session = await watching(bench, level="full")
+    session.say(calls(aimed_click("a")))
+    assert (await answer(session)).response == SENT
+    assert len(b.aims) == 1
+    assert (ecodes.EV_ABS, ecodes.ABS_X, round(700 * 65535 / 1000)) in rig.log
+
+
+@pytest.mark.parametrize("target", ["", "  ", None, 5])
+async def test_no_second_look_at_a_click_without_a_target(bench, rig, target):
+    b, session = await watching(bench, level="full")
+    b.point = (800, 300)
+    session.say(calls(aimed_click("a", target)))
+    assert (await answer(session)).response == SENT
+    assert not b.aims and "target" not in b.of("action")[0]["args"]
+
+
+async def test_no_second_look_while_control_is_off(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.guard.stop()
+    session.say(calls(aimed_click("a")))
+    assert "error" in (await answer(session)).response
+    assert not b.aims and not rig.log
+
+
+async def test_the_user_is_asked_about_the_point_that_was_found(bench, rig):
+    b, session = await watching(bench, auto=False)
+    b.point = (800, 300)
+    session.say(calls(aimed_click("a")))
+    await until(lambda: b.of("confirm_request"))
+    assert b.of("confirm_request")[0]["args"] == {"x": 800, "y": 300}  # and not in what words
+    b.bridge.confirm("a", True)
+    assert (await answer(session)).response == Sent(used={"x": 800, "y": 300})
+    assert len(b.aims) == 1  # what was approved is what is clicked
+
+
+async def test_the_place_that_was_found_must_look_as_the_model_saw_it(bench, rig):
+    b, session = await watching(bench, level="needed")
+    b.point = (1, 2)
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(aimed_click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert not rig.log
+
+
+async def test_stop_ends_a_second_look(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.point = (800, 300)
+    b.aiming.clear()
+    session.say(calls(aimed_click("a")))
+    await until(lambda: b.aims)
+    b.guard.stop()
+    assert "error" in (await answer(session)).response
+    assert not rig.log
+
+
+async def test_a_click_reissued_during_the_second_look_runs_once(bench, rig):
+    b, session = await watching(bench, auto=False)
+    b.point = (800, 300)
+    session.say(calls(aimed_click("a")))
+    await until(lambda: b.of("confirm_request"))
+    await withdraw(b, session, "a")
+    session.say(calls(aimed_click("a2", "cái nút đó")))
+    await say_and_pause(b, session, "cho phép {c}")
+    response = await answer(session)
+    assert (response.id, response.response) == ("a2", Sent(used={"x": 800, "y": 300}))
+    await asyncio.sleep(0.01)
+    assert button_presses(rig) == 1 and len(b.aims) == 1
+
+
+# It takes a second or more, in which anything may happen.
+
+EVERY_LEVEL = pytest.mark.parametrize("level", ["ask", "needed", "full"])
+
+
+async def looking(bench, point=(1, 2), **options):
+    """A second look is under way."""
+    b, session = await watching(bench, **options)
+    b.point = point
+    b.aiming.clear()
+    session.say(calls(aimed_click("a")))
+    await until(lambda: b.aims)
+    return b, session
+
+
+@EVERY_LEVEL
+async def test_a_place_that_changes_during_the_look_is_not_clicked(bench, rig, level):
+    b, session = await looking(bench, level=level)
+    await show_screen(b, b"new", screen(255))
+    b.aiming.set()
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert pictures(session) == [[("image/jpeg", b"new")]] and not rig.log
+    assert not b.of("confirm_request")
+    b.now += 0.5
+    session.say(calls(aimed_click("b")))  # now it knows, and a video would change for ever
+    assert (await answer(session, 2)).response == SENT
+    assert len(b.aims) == 1 and button_presses(rig) == 1
+
+
+async def test_the_first_point_too_must_look_as_before_the_look(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.aiming.clear()  # and nothing is found
+    session.say(calls(("a", "click", {"target": "OK", "x": 1, "y": 2})))
+    await until(lambda: b.aims)
+    await show_screen(b, b"new", screen(255))
+    b.aiming.set()
+    assert "screen changed" in (await answer(session)).response["error"] and not rig.log
+
+
+@EVERY_LEVEL
+async def test_a_change_elsewhere_during_the_look_does_not_matter(bench, rig, level):
+    b, session = await looking(bench, level=level)
+    await show_screen(b, b"clock ticks", screen(255, column=200))
+    b.aiming.set()
+    assert (await answer(session)).response == Sent(used={"x": 1, "y": 2})
+
+
+@EVERY_LEVEL
+async def test_no_click_if_the_pictures_end_during_the_look(bench, rig, level):
+    b, session = await looking(bench, level=level)
+    b.now += 1
+    b.aiming.set()
+    assert "not clicked" in (await answer(session)).response["error"]
+    assert not rig.log and not b.of("confirm_request")
+
+
+@EVERY_LEVEL
+async def test_a_click_waits_for_a_user_who_came_during_the_look(bench, rig, level):
+    b, session = await looking(bench, level=level)
+    b.hold.clear()
+    rig.windows.in_sight = rig.windows.has_focus = rig.windows.taken = True
+    b.aiming.set()
+    await until(lambda: b.holds)
+    assert not rig.log and not b.of("confirm_request")
+    b.hold.set()
+    assert "the user is using Skyhand" in (await answer(session)).response["error"]
+    assert not rig.log
+
+
+@EVERY_LEVEL
+async def test_skyhand_goes_away_again_if_it_came_during_the_look(bench, rig, level):
+    b, session = await looking(bench, level=level)
+    rig.windows.asked.clear()
+    rig.windows.in_sight = True
+    b.aiming.set()
+    # Its going makes every picture so far one that may show it.
+    await assert_no_current_picture(b, session)
+    assert "aside" in rig.windows.asked and not rig.log
+
+
+async def test_what_skyhand_hid_is_judged_at_the_point_that_was_found(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.point = (1, 2)
+    b.bridge._clear_from = b.now  # it has just gone; the model has not seen that
+    b.now += 0.1
+    await show_screen(b, b"new", screen(255))
+    b.now += 0.1
+    await show_screen(b, b"new", screen(255))
+    session.say(calls(aimed_click("a")))  # where nothing was hidden
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert len(b.aims) == 1 and not rig.log
+
+
+async def test_a_message_during_the_look_replaces_the_click(bench, rig):
+    b, session = await looking(bench, level="full")
+    await b.bridge.text("thôi, mở tệp kia")
+    b.aiming.set()
+    assert "just written" in (await answer(session)).response["error"] and not rig.log
 
 
 @pytest.mark.parametrize("ends", [(1, 2, 900, 900), (900, 900, 1, 2)], ids=["start", "drop"])

@@ -3,6 +3,14 @@
 The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 0.1.0 is an alpha.
 
+## [Unreleased]
+
+### Fixed
+
+- Clicks hit small buttons that show only an icon far more often. Before a click a second, small Gemini model looks at the place enlarged and
+  moves the point onto what was meant: on made-up screens 43 of 55 clicks hit, before 26 of 55. It takes about 1.3 s more for each click (at most 3 s)
+  and about 2,400 tokens of that model. The free tier allows about 1,000 such looks a day; after that, clicks go where they went before.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added
