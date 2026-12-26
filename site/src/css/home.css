@@ -75,6 +75,14 @@
     }
   }
 
+  .mark {
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 1px 8px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
   /* The logo's ring, which can draw itself. Each half shows as much of it as its inner box has
      turned into view; the ring itself turns back by as much, and so stays where it is. Only
      transforms change. */

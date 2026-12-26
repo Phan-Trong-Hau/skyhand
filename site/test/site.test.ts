@@ -314,6 +314,14 @@ it("has no colours of its own", () => {
   }
 });
 
+it("says that it is an alpha, and for which system", () => {
+  const docs = docsFiles();
+  for (const lang of langs) {
+    expect(renderPage(lang)).toMatch(/<span class="mark">Alpha<\/span>Pop!_OS COSMIC, /);
+    expect(docs.get(`${fileOf(lang, "home")}docs/index.html`)!()).toContain('<span class="mark">Alpha</span>');
+  }
+});
+
 describe("the hand", () => {
   const hand: Hand = {
     spread: 0.05,

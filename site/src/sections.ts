@@ -104,6 +104,7 @@ function opening(lang: Lang): string {
           <a href="./install/" class="button bg-primary text-primary-on">${t.hero.install}</a>
           <a href="${REPO}" class="button bg-control text-ink">${t.hero.github}${icon("ArrowUpRight", "size-4")}</a>
         </div>
+        <p class="mt-5 flex items-center gap-2.5 text-[14px] text-ink-2 max-lg:justify-center"><span class="mark">Alpha</span>${t.hero.runs}</p>
       </div>
     </section>
 

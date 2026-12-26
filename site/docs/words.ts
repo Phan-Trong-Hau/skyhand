@@ -16,7 +16,6 @@ interface Words {
   next: string;
   turn: string; // the name of the links to the previous and next page
   warning: string;
-  unreleased: string;
   language: string;
   theme: string;
   themes: Record<"system" | "light" | "dark", string>;
@@ -42,7 +41,6 @@ export const WORDS: Record<Lang, Words> = {
     next: "Next",
     turn: "Previous and next page",
     warning: "Warning",
-    unreleased: "unreleased",
     language: "Language",
     theme: "Theme",
     themes: { system: "System", light: "Light", dark: "Dark" },
@@ -66,7 +64,6 @@ export const WORDS: Record<Lang, Words> = {
     next: "Tiếp",
     turn: "Trang trước và trang tiếp",
     warning: "Lưu ý",
-    unreleased: "chưa phát hành",
     language: "Ngôn ngữ",
     theme: "Giao diện",
     themes: { system: "Hệ thống", light: "Sáng", dark: "Tối" },

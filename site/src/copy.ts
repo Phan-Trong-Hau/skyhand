@@ -22,6 +22,7 @@ const vi = {
     text: "Bạn nói hoặc gõ việc cần làm. Skyhand di chuột, bấm và gõ thay bạn.",
     install: "Cài đặt",
     github: "GitHub",
+    runs: "Pop!_OS COSMIC, một màn hình",
     heard: "Mở trình soạn thảo và gõ xin chào giúp mình.",
   },
   story: {
@@ -239,6 +240,7 @@ const en: Copy = {
     text: "Say or type what you need done. Skyhand moves the mouse, clicks and types for you.",
     install: "Install",
     github: "GitHub",
+    runs: "Pop!_OS COSMIC, one monitor",
     heard: "Open the text editor and type hello for me.",
   },
   story: {

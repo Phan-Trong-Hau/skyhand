@@ -81,7 +81,7 @@ export function renderDocs(lang: Lang, name: string, release = RELEASE): string 
     <button type="button" class="menu-button" popovertarget="menu">${t.menu}</button>
     <a href="${home}/" class="brand"><img src="${logo}" alt="" width="22" height="22" />Skyhand</a>
     <a href="${docs}/" class="docs-link">${t.docs}</a>
-    <span class="version">${release ? `v${release}` : `v${VERSION} · ${t.unreleased}`}</span>
+    <span class="version">v${release ?? VERSION}<span class="mark">Alpha</span></span>
     <search hidden>
       <input type="search" placeholder="${t.search}" aria-label="${t.search}" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" /><kbd aria-hidden="true">/</kbd>
       <ul id="results" role="listbox" aria-label="${t.search}" hidden></ul>
