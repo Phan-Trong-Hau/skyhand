@@ -23,4 +23,12 @@ Chọn tiếng Anh hoặc tiếng Việt trong **Cài đặt** khi không có ph
 
 ## Clipboard của bạn {#clipboard}
 
-Skyhand gõ chữ bằng cách dán: nó ghi đè clipboard, và đoạn chữ đã gõ vẫn nằm ở đó.
+Skyhand gõ chữ bằng cách dán. Trên COSMIC, nó trả lại đoạn chữ bạn đã sao chép trước đó, khoảng một giây sau khi chữ được dán xong. Nó chỉ giữ đoạn chữ ấy trong bộ nhớ, không lưu và không gửi tới Google.
+
+Đoạn chữ vừa gõ sẽ nằm lại trong clipboard:
+
+- nếu thứ bạn đã sao chép không phải chữ, dài hơn 1 MB, hoặc là mật khẩu được trình quản lý mật khẩu đánh dấu, thứ mà Skyhand không đọc;
+- nếu trong một phút không ứng dụng nào nhận đoạn chữ;
+- nếu một chương trình khác, như trình quản lý clipboard, đọc nó trước.
+
+Hình, tệp và định dạng không được trả lại. Nếu trong lúc đó bạn sao chép thứ mới, thứ đó được giữ.

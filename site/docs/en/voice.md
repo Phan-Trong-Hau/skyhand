@@ -23,4 +23,12 @@ Choose English or Vietnamese in **Settings** while there is no session. If you s
 
 ## Your clipboard {#clipboard}
 
-Skyhand types by pasting: it overwrites your clipboard, and the typed text stays there.
+Skyhand types by pasting. On COSMIC it puts the text that you had copied back about a second after the paste has arrived. It keeps that text in memory only, and neither saves it nor sends it to Google.
+
+The typed text stays on the clipboard instead:
+
+- if you had copied something other than text, more than 1 MB, or a password that your password manager marks as one, which Skyhand does not read;
+- if no application takes the text within a minute;
+- if another program, such as a clipboard manager, reads it first.
+
+Pictures, files and formatting are not put back. If you copy something new meanwhile, that stays.

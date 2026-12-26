@@ -19,6 +19,7 @@ TOPLEVELS, INFO, WINDOW_MANAGER = (
     "zcosmic_toplevel_manager_v1",
 )
 LAYERS = "zwlr_layer_shell_v1"
+CLIPBOARD = "ext_data_control_manager_v1"
 MINIMISED, ACTIVE = 1, 2
 _VERSIONS = {INFO: 3, "wl_compositor": 6, "wl_seat": 9, LAYERS: 4}
 
@@ -44,7 +45,12 @@ class FakeCompositor:
         self.size, self.formats, self.transform = size, list(formats), 0
         self.paint = paint or (lambda width, height, stride: bytes(stride * height))
         self.globals = {1: "wl_shm", 2: MANAGER, 3: SOURCES, 4: "wl_seat", 5: TOPLEVELS}
-        self.globals |= {6: INFO, 7: WINDOW_MANAGER, 8: "wl_compositor", 9: LAYERS}
+        self.globals |= {6: INFO, 7: WINDOW_MANAGER, 8: "wl_compositor", 9: LAYERS, 10: CLIPBOARD}
+        self.copied = {}  # what an application has on the clipboard, by type
+        self.source = None  # or the client's own source, which then is there instead
+        self.hangs = False  # that application does not answer
+        self.reads = 0  # how often its text was asked for
+        self._device = None
         self.windows = []  # the one used last comes last
         self.asked = []  # of the window manager: (what, app)
         self.late = 0  # so many questions pass before it says which window is active
@@ -117,6 +123,67 @@ class FakeCompositor:
         self._event(window.handle, 2, _string(title))
         self._event(window.handle, 1)
 
+    def copy(self, copied):
+        """As an application that the user copies something in."""
+        self.copied, source, self.source = copied, self.source, None
+        with suppress(OSError):  # the client may just have gone
+            if source:
+                self._event(source, 1)
+            if self._device:
+                self._offer(copied)
+
+    def paste(self, kind="text/plain;charset=utf-8"):
+        """What an application gets that asks for the clipboard."""
+        if not self.source:
+            return self.copied.get(kind)
+        ours, theirs = os.pipe()
+        self._event(self.source, 0, _string(kind), theirs)
+        os.close(theirs)
+        with open(ours, "rb") as file:
+            return file.read()
+
+    def _offer(self, kinds):
+        number, self._server_top = self._server_top, self._server_top + 1
+        if kinds:
+            self._objects[number] = "offer"
+            self._event(self._device, 0, struct.pack("=I", number))
+            for kind in kinds:
+                self._event(number, 0, _string(kind))
+        self._event(self._device, 1, struct.pack("=I", number if kinds else 0))
+
+    def _handle_clipboard(self, target, kind, opcode, numbers, body):
+        match kind, opcode:
+            case "ext_data_control_manager_v1", 0:
+                self._new(numbers[0], "clipboard source")
+                self._states[numbers[0]] = []
+            case "ext_data_control_manager_v1", 1:
+                self._new(numbers[0], "clipboard")
+                assert self._objects[numbers[1]] == "wl_seat"
+                self._device = numbers[0]
+                self._offer(self.copied)
+            case "clipboard source", 0:
+                self._states[target].append(body[4 : 3 + numbers[0]].decode())
+            case "clipboard source", 1:
+                self._delete(target)
+            case "clipboard", 0:
+                if self.source:
+                    self._event(self.source, 1)
+                self.source = numbers[0]
+                self._offer(self._states[self.source])
+            case "offer", 0:
+                fd = self._fds.pop()
+                self.reads += 1
+                if self.hangs:
+                    self._hung = fd
+                    return True
+                os.write(fd, self.copied[body[4 : 3 + numbers[0]].decode()])
+                os.close(fd)
+            case "offer", 1:
+                del self._objects[target]
+            case _:
+                return False
+        return True
+
     def press_button(self, state=1, button=0x110):
         self._event(self._pointer, 3, struct.pack("=IIII", 1, 0, button, state))
 
@@ -163,10 +230,14 @@ class FakeCompositor:
             self._objects, self._fds, self._data = {1: "wl_display"}, [], b""
             self._states, self._areas, self._next = {}, [], 2
             self._server_top = 0xFF000000
+            self._device = None
             for window in self.windows:
                 window.cosmic = 0
             with suppress(OSError), self._client:
                 self._talk()
+            self._device = None
+            if self.source:  # it goes with its client
+                self.source, self.copied = None, {}
             for area in self._areas:
                 area.close()
             self.gone.set()
@@ -187,8 +258,12 @@ class FakeCompositor:
                 body, self._data = self._data[8 : word >> 16], self._data[word >> 16 :]
                 self._handle(target, self._objects[target], word & 0xFFFF, body)
 
-    def _event(self, target, opcode, body=b""):
-        self._client.sendall(struct.pack("=II", target, (len(body) + 8) << 16 | opcode) + body)
+    def _event(self, target, opcode, body=b"", fd=None):
+        message = struct.pack("=II", target, (len(body) + 8) << 16 | opcode) + body
+        if fd is None:
+            self._client.sendall(message)
+        else:
+            socket.send_fds(self._client, [message], [fd])
 
     def _announce(self, name, interface):
         body = struct.pack("=I", name) + _string(interface)
@@ -358,6 +433,8 @@ class FakeCompositor:
             case _ if self._handle_window(target, kind, opcode, numbers):
                 pass
             case _ if self._handle_layer(target, kind, opcode, numbers):
+                pass
+            case _ if self._handle_clipboard(target, kind, opcode, numbers, body):
                 pass
             case _:
                 raise AssertionError(f"unexpected request {kind}.{opcode}")

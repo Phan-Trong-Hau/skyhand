@@ -3,7 +3,9 @@
 import asyncio
 import logging
 import math
+import os
 import string
+import subprocess
 import time
 from collections.abc import Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
@@ -11,6 +13,8 @@ from contextlib import asynccontextmanager, suppress
 from evdev import AbsInfo, UInput, ecodes
 
 from .apps import App, launch
+from .clipboard import Clipboard
+from .wayland import socket_path
 from .windows import NotSent, Unknown, Windows
 
 log = logging.getLogger(__name__)
@@ -129,13 +133,16 @@ class Desktop:
         wheel=None,
         windows: Windows | None = None,
         launch: Callable[[tuple[str, ...]], Awaitable[None]] = _launch_nothing,
+        keeper: Clipboard | None = None,
     ):
+        """`keeper` gives the user's clipboard back after a paste."""
         self.pointer = pointer
         self.keyboard = keyboard
         self.wheel = pointer if wheel is None else wheel
         self.clipboard = clipboard
         self.sleep = sleep
         self.launch = launch
+        self.keeper = keeper
         self.windows = windows or Windows(None)
         self._held: list[tuple[object, int]] = []
         self._position: tuple[int, int] | None = None  # the pointer's axes
@@ -185,16 +192,27 @@ class Desktop:
                 self.wheel.syn()
 
     async def type_text(self, text: str, abort=_never, check=_allow) -> None:
-        """Paste text with ctrl+v, which overwrites the clipboard. For `check` see _may_send."""
+        """Paste text with ctrl+v, by way of the clipboard. For `check` see _may_send."""
+        going = False
+
+        def goes() -> None:
+            nonlocal going
+            going = True
+            if self.keeper:
+                self.keeper.pasting(True)
+
         async with self._action(abort):
             await self._may_send(abort, check)  # already here, to spare the clipboard
-            await self.clipboard(text)
-            await self._pause(abort)
             try:
-                await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort, check)
+                await self.clipboard(text)
+                await self._pause(abort)
+                await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort, check, goes)
             except NotSent as exc:
                 exc.copied = True
                 raise
+            finally:
+                if self.keeper and not going:
+                    self.keeper.pasting(False)
 
     async def press(self, keys: list[str], abort=_never, check=_allow) -> None:
         # Modifiers first, in whatever order they are named: a key that went down before
@@ -244,6 +262,8 @@ class Desktop:
 
     def close(self) -> None:
         self.release_all()
+        if self.keeper:
+            self.keeper.close()
         for device in {id(d): d for d in (self.pointer, self.keyboard, self.wheel)}.values():
             device.close()
 
@@ -302,8 +322,10 @@ class Desktop:
         if abort():
             raise Aborted
 
-    async def _chord(self, codes: list[int], abort, check) -> None:
+    async def _chord(self, codes: list[int], abort, check, goes=lambda: None) -> None:
+        """`goes` is called right before the first key goes down."""
         await self._may_send(abort, check)
+        goes()
         for code in codes:
             self._down(self.keyboard, code)
         await self._pause(abort)
@@ -342,6 +364,21 @@ async def _wl_copy(text: str) -> None:
         raise
     if process.returncode:
         raise RuntimeError(f"wl-copy failed with status {process.returncode}")
+
+
+def _wl_copy_at_exit(text: str) -> None:
+    """The same without an event loop, which has ended by then."""
+    try:
+        subprocess.run(
+            _WL_COPY,
+            input=text.encode(),
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=2,
+            check=True,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:  # by type: it may quote its input
+        log.warning("clipboard not given back: %s", type(exc).__name__)
 
 
 class _VirtualDevice(UInput):
@@ -386,7 +423,16 @@ def open_desktop(windows: Windows | None = None) -> Desktop:
         raise
     time.sleep(0.5)  # let the compositor pick the devices up
     pointer, keyboard, wheel = devices
-    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel, windows=windows, launch=launch)
+    clipboard = Clipboard(socket_path(os.environ), _wl_copy, _wl_copy_at_exit)
+    desktop = Desktop(
+        pointer,
+        keyboard,
+        clipboard,
+        wheel=wheel,
+        windows=windows,
+        launch=launch,
+        keeper=clipboard,
+    )
     desktop._position = (0, 0)  # a new device's axes start at zero
     desktop._start = (to_abs(500), to_abs(500))  # nowhere is far from there
     return desktop
