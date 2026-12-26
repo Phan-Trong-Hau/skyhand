@@ -352,6 +352,12 @@ it("says that it is an alpha, and for which system", () => {
   }
 });
 
+it("is deployed only by hand, from main", () => {
+  const workflow = read(".github/workflows/site.yml");
+  expect(/^on:\n((?: .*\n)+)/m.exec(workflow)![1]).toBe("  workflow_dispatch:\n");
+  expect(workflow).toContain("if: github.ref == 'refs/heads/main'");
+});
+
 it("finds broken links in a built site, which the build then refuses", () => {
   const dist = mkdtempSync(join(tmpdir(), "skyhand-links-"));
   const files = {
