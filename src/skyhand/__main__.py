@@ -23,6 +23,7 @@ from .language import Hearing, Language
 from .live import LiveBridge, gemini_connect
 from .lock import until_locked
 from .logging import show_events
+from .monitors import Monitors
 from .safety import Guard
 from .server import MAX_MESSAGE, Emit, create_app
 from .stop_button import StopButton
@@ -145,7 +146,8 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         windows = Windows(socket_path(os.environ))
-        desktop = open_desktop(windows)  # blocks, so it comes before the event loop
+        monitors = Monitors(socket_path(os.environ))
+        desktop = open_desktop(windows, monitors)  # blocks, so it comes before the event loop
     except (PermissionError, UInputError):
         _fail(_UINPUT_HELP.format(**_UINPUT_WORDS[language.value]))
     guard = Guard(settings.max_actions)
@@ -179,7 +181,12 @@ def main() -> None:
             lambda: Screen(socket_path(os.environ)),
             windows,
             lambda pressed, tell: StopButton(
-                socket_path(os.environ), guard, pressed, tell, language.value
+                socket_path(os.environ),
+                guard,
+                pressed,
+                tell,
+                language.value,
+                lambda: monitors.current,
             ),
             api_key,
             language,

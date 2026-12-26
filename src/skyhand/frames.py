@@ -29,6 +29,7 @@ class Shot(NamedTuple):
     jpeg: bytes
     overview: bytes | None  # None if the page sent none
     after: float = -math.inf  # grabbed later than this, by the bridge's clock
+    screen: str | None = None  # the monitor that it shows, if there are several
 
 
 def changed_at(old: bytes, new: bytes, x: int, y: int) -> bool:

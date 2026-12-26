@@ -1,6 +1,6 @@
 """The tools offered to the model, and the gate every call goes through."""
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 
 from .apps import App
 from .input import Aborted, Desktop, key_code
@@ -11,6 +11,7 @@ _MAX_TEXT = 2000
 _MAX_KEYS = 4
 _MAX_SCROLL = 10
 _MAX_NAME = 100
+_MAX_SCREEN = 40
 # Seconds from an action until the screen shows its result.
 SETTLE = {
     "move": 0.2,
@@ -20,6 +21,7 @@ SETTLE = {
     "drag": 0.6,
     "press_keys": 0.6,
     "open_app": 0.6,
+    "switch_screen": 0.2,
 }
 
 _COORD = {"type": "integer", "minimum": 0, "maximum": 1000}
@@ -119,6 +121,22 @@ DECLARATIONS: list[dict] = [
 ]
 
 
+def declarations(screens: Sequence[str]) -> list[dict]:
+    """The tools; the last one only with several monitors, which are called so."""
+    if not screens:
+        return DECLARATIONS
+    switch = _declare(
+        "switch_screen",
+        (
+            "Look at another screen of the desktop and work there. The answer has its picture. It "
+            "moves the pointer there and presses nothing."
+        ),
+        {"screen": {"type": "string", "enum": list(screens)}},
+        ["screen"],
+    )
+    return [*DECLARATIONS, switch]
+
+
 def _int(
     args: Mapping, name: str, low: int = 0, high: int = 1000, default: int | None = None
 ) -> int:
@@ -171,6 +189,13 @@ def _name_args(args: Mapping) -> dict:
     return {"name": name}
 
 
+def _screen_args(args: Mapping) -> dict:
+    screen = args.get("screen")
+    if not isinstance(screen, str) or not 0 < len(screen) <= _MAX_SCREEN:
+        raise ValueError("screen must be the name of one of the screens")
+    return {"screen": screen}
+
+
 # Tool name -> (argument validator, Desktop method).
 _TOOLS = {
     "move": (lambda a: {n: _int(a, n) for n in ("x", "y")}, "move"),
@@ -187,6 +212,7 @@ _TOOLS = {
     "type_text": (_text_args, "type_text"),
     "press_keys": (_key_args, "press"),
     "open_app": (_name_args, "open_app"),
+    "switch_screen": (_screen_args, "switch_screen"),
 }
 
 

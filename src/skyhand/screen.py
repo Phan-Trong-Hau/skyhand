@@ -35,14 +35,17 @@ class Grabber(Protocol):
     outputs: int
 
     def available(self) -> bool: ...
-    def grab(self, read: Callable[[Raw], Picture]) -> Picture: ...
+    def grab(self, read: Callable[[Raw], Picture], output: str | None) -> Picture: ...
     def end(self) -> None: ...
     def close(self) -> None: ...
 
 
 class Bridge(Protocol):
     def overview(self, pixels: bytes) -> None: ...
-    async def frame(self, jpeg: bytes, grabbed_at: float | None = None) -> None: ...
+    async def which_screen(self) -> str | None: ...
+    async def frame(
+        self, jpeg: bytes, grabbed_at: float | None = None, screen: str | None = None
+    ) -> None: ...
 
 
 def frame_size(width: int, height: int) -> tuple[int, int]:
@@ -84,7 +87,7 @@ class Watcher:
         self._told: tuple[bool, bool] | None = None
         self._failing_since: float | None = None
         self.looks = 0  # pictures taken, or tried
-        self.many = False  # whether there is more than one output
+        self.many = False  # whether there are more outputs than can be told apart
 
     def look(self) -> None:
         self._asked.set()
@@ -95,13 +98,17 @@ class Watcher:
         try:
             while True:
                 await self._asked.wait()
+                screen = await self._bridge.which_screen()
                 began = self._clock()
-                picture = await loop.run_in_executor(thread, self._grab)
+                picture = await loop.run_in_executor(thread, self._grab, screen)
+                self.many = self._screen.outputs > 1 and not (
+                    screen or await self._bridge.which_screen()  # plugged in meanwhile
+                )
                 self._note(picture is not None)  # first: it may turn control off
                 if picture:
                     self._bridge.overview(picture.overview)
                     # With the time, by which the bridge knows if it is newer than an action.
-                    await self._bridge.frame(picture.jpeg, began)
+                    await self._bridge.frame(picture.jpeg, began, screen)
                 self._asked.clear()
                 self.looks += 1
         finally:
@@ -109,16 +116,15 @@ class Watcher:
             thread.submit(self._screen.close)
             thread.shutdown(wait=False)
 
-    def _grab(self) -> Picture | None:
+    def _grab(self, screen: str | None) -> Picture | None:
         try:
-            return self._screen.grab(encode)
+            return self._screen.grab(encode, screen)
         except Exception as exc:  # noqa: BLE001 - there will be another picture
             if self._failing_since is None:
                 log.warning("no picture of the screen: %s: %s", type(exc).__name__, exc)
             return None
 
     def _note(self, ok: bool) -> None:
-        self.many = self._screen.outputs > 1
         now = self._clock()
         if ok:
             self._failing_since = None

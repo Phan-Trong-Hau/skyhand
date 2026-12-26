@@ -103,7 +103,7 @@ def status(state: str, detail: str = "") -> dict:
 
 def armed(value: bool, by: str = "") -> dict:
     """Whether control is on. by, for the history, is "idle", "suspend" or "lock" if a session that
-    ends by itself has turned it off; left out if a stop word did.
+    ends by itself has turned it off, "monitor" if a monitor came or went; left out if a stop word did.
     """
     event = {"type": "armed", "value": value}
     return {**event, "by": by} if by else event
@@ -151,8 +151,9 @@ def warning(code: str) -> dict:
     """Something went wrong that does not stop the session.
 
     code is "history": this session is no longer being saved; "windows": the desktop does
-    not say which window is active, so no keys are sent; or "lock": it will not be noticed if
-    the screen is locked, so that does not end the session.
+    not say which window is active, so no keys are sent; "lock": it will not be noticed if
+    the screen is locked, so that does not end the session; or "monitors": one was plugged in or
+    out, or they were arranged anew, so control is off.
     """
     return {"type": "warning", "code": code}
 
@@ -165,6 +166,6 @@ def stop_button(shown: bool) -> dict:
 def screen(watching: bool, many: bool) -> dict:
     """Whether the server gets pictures of the screen, for a page that leaves that to it.
 
-    many: there is more than one output, so control stays off.
+    many: there is more than one output and it is not known how they lie, so control stays off.
     """
     return {"type": "screen", "watching": watching, "many": many}

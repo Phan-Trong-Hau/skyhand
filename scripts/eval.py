@@ -282,6 +282,7 @@ class PageDesktop:
         self._used = 0
         self._chords = _SAFE_CHORDS
         self.windows = inner.windows
+        self.monitors = inner.monitors
         self.busy = False
 
     def allow(self, approve: list[dict]) -> None:

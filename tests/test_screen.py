@@ -109,13 +109,15 @@ def test_the_click_checks_see_what_they_saw_in_the_pages_pictures():
 class FakeScreen:
     def __init__(self):
         self.outputs, self.failing, self.grabs = 1, False, 0
+        self.wanted = []
         self.gate = threading.Event()
         self.gate.set()
         self.ended = threading.Event()
         self.closed = threading.Event()
 
-    def grab(self, read):
+    def grab(self, read, output=None):
         self.grabs += 1
+        self.wanted.append(output)
         assert self.gate.wait(5)
         if self.failing or self.ended.is_set():
             raise CaptureError("no")
@@ -131,12 +133,17 @@ class FakeScreen:
 
 class FakeBridge:
     def __init__(self):
-        self.taken, self.times = [], []
+        self.taken, self.times, self.screens = [], [], []
+        self.shown = None  # the monitor worked on, if there are several
+
+    async def which_screen(self):
+        return self.shown
 
     def overview(self, pixels):
         self.taken.append(len(pixels))
 
-    async def frame(self, jpeg, grabbed_at):
+    async def frame(self, jpeg, grabbed_at, screen=None):
+        self.screens.append(screen)
         self.times.append(grabbed_at)
         self.taken.append(jpeg[:3])
 
@@ -244,8 +251,31 @@ async def test_another_output(rig):
     assert not rig.watcher.many
 
 
+async def test_takes_the_monitor_that_is_worked_on(rig):
+    rig.screen.outputs = 2
+    for shown in ("HDMI-A-1", "eDP-1"):
+        rig.bridge.shown = shown
+        await rig.look()
+    assert rig.screen.wanted == rig.bridge.screens == ["HDMI-A-1", "eDP-1"]
+    assert rig.told == [(True, False)]  # so control may be on
+
+
+async def test_a_monitor_plugged_in_during_the_picture(rig):
+    """The picture was of the only one; by its end it is known how the two lie."""
+    await rig.look()
+    grab = rig.screen.grab
+
+    def plugged(read, output):
+        rig.screen.outputs, rig.bridge.shown = 2, "HDMI-A-1"
+        return grab(read, output)
+
+    rig.screen.grab = plugged
+    await rig.look()
+    assert rig.told == [(True, False)] and not rig.watcher.many
+
+
 async def test_an_unexpected_error_is_a_failure_too(rig, caplog):
-    rig.screen.grab = lambda read: 1 // 0
+    rig.screen.grab = lambda read, output: 1 // 0
     await rig.look()
     assert not rig.task.done()
     assert "ZeroDivisionError" in caplog.text
