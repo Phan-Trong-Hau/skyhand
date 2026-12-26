@@ -286,6 +286,13 @@ async def bench(rig):
     assert asyncio.all_tasks() == {asyncio.current_task()}, "leaked tasks"
 
 
+def test_the_model_is_led_away_from_the_launcher():
+    config = build_config(None, "needed")
+    assert "always call open_app" in config.system_instruction
+    tools = {t.name: t.description for t in config.tools[0].function_declarations}
+    assert "open_app" in tools["press_keys"] and "launcher" in tools["open_app"]
+
+
 def test_config_has_compression_resumption_tools_minimal_thinking():
     config = build_config("h1", "ask")
     assert config.response_modalities == ["AUDIO"]
@@ -4686,6 +4693,7 @@ async def test_approved_keys_go_only_to_the_window_that_was_active(bench, rig, c
     approve(b)
     told = (await answer(session)).response
     assert "no longer the active one" in told["error"] and not rig.log
+    assert "launcher" not in told["error"]
     assert told["active_window"]["app"] == "terminal"
 
 
@@ -4695,7 +4703,24 @@ async def test_approved_keys_for_a_launcher_that_the_request_closed(bench, rig, 
     rig.windows.exists = True
     b, session = await asked_for_keys(bench, rig, call)
     approve(b)
-    assert "launcher" in (await answer(session)).response["error"] and not rig.log
+    assert_points_to_open_app((await answer(session)).response, rig)
+
+
+async def test_enter_in_a_launcher_over_a_window_that_gets_the_focus_back(bench, rig):
+    """The launcher closes for the request, so the window under it is active afterwards."""
+    rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig)
+    rig.windows.under = Window("editor", "Notes")
+    approve(b)
+    told = (await answer(session)).response
+    assert_points_to_open_app(told, rig)
+    assert told["active_window"]["app"] == "editor"
+
+
+def assert_points_to_open_app(told, rig):
+    """Asking again would close it again, so the model hears of the way that works."""
+    assert "launcher" in told["error"] and "call open_app" in told["error"]
+    assert not rig.log
 
 
 SUPER = ("press_keys", {"keys": ["super"]})
@@ -4773,7 +4798,7 @@ async def test_clicking_on_the_request_closes_the_launcher(bench, rig):
     rig.windows.has_focus = True
     rig.windows.times_focused += 1
     approve(b)
-    assert "launcher" in (await answer(session)).response["error"] and not rig.log
+    assert_points_to_open_app((await answer(session)).response, rig)
 
 
 async def test_approved_keys_when_the_desktop_stops_telling(bench, rig):

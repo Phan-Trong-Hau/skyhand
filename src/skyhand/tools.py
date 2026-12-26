@@ -87,7 +87,10 @@ DECLARATIONS: list[dict] = [
     ),
     _declare(
         "press_keys",
-        "Press keys together, for example ['ctrl', 'c'] or ['enter'].",
+        (
+            "Press keys together, for example ['ctrl', 'c'] or ['enter']. To open an application "
+            "use open_app instead."
+        ),
         {
             "keys": {
                 "type": "array",
@@ -102,7 +105,8 @@ DECLARATIONS: list[dict] = [
         "open_app",
         (
             "Open an installed application by its name, or switch to its window if it is open "
-            "already. It takes only the name: no file, address, command or option."
+            "already. Use this and never the app launcher. It takes only the name: no file, "
+            "address, command or option."
         ),
         {
             "name": {

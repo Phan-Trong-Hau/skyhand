@@ -30,7 +30,7 @@ from .safety import LEVELS, Guard
 from .tools import DECLARATIONS, checked, dispatch
 from .trace import Tracer
 from .usage import from_gemini
-from .windows import Elsewhere, Moved, NotSent, Unknown, UserIsThere, Window
+from .windows import Closed, Elsewhere, Moved, NotSent, Unknown, UserIsThere, Window
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +61,8 @@ _INSTRUCTION = (
     "does not ask and neither do you: the user wants whatever they ask for done, so do it at "
     "once. Only a [skyhand] note says which mode is on. "
     "{ban}"
-    "To open an application or switch to one, call open_app with its name. "
+    "To open an application or switch to one, always call open_app with its name, even if the app "
+    "launcher is open: when the program asks the user about Enter there, the launcher closes. "
     "Do one action, look at the result, then continue. A tool's answer only says that the input "
     "was sent, never that it worked; the picture in it is the screen afterwards. Before you say "
     "anything about the result, find in that picture what should have changed: the window, the "
@@ -197,6 +198,8 @@ _UNSEEN = {
 }
 _MOVED = {"error": str(Moved())}
 _ELSEWHERE = {"error": str(Elsewhere())}
+_CLOSED = {"error": str(Closed())}
+_FOCUS_WENT = (_MOVED, _ELSEWHERE, _CLOSED)  # told with a picture and the window active now
 _OVERTAKEN = {"error": "not done: the user has just written or spoken to you; act on that instead"}
 _LEFT = (
     f"{_NOTE} The user has left Skyhand's window. Look at the screen, and go on with what they "
@@ -1316,6 +1319,7 @@ class LiveBridge:
             self.tracer.call_result(call.id, result)
             # The model should see what the action did before it hears that it ran.
             picture = None
+            focus_went = any(result is refusal for refusal in _FOCUS_WENT)
             if "ok" in result:
                 picture = await self._see_result(link)
                 self.tracer.seen(call.id)
@@ -1323,11 +1327,11 @@ class LiveBridge:
                 picture = self._newest
             elif result is _NO_FRAME:  # with it, the model's next click has something to go by
                 picture = self._current(_MAX_FRAME_AGE if risky else _STALLED)
-            elif result is _MOVED or result is _ELSEWHERE:
+            elif focus_went:
                 await self._sheet_gone()
                 picture = await self._see_result(link)
             window = None
-            if "ok" in result or result is _MOVED or result is _ELSEWHERE:
+            if "ok" in result or focus_went:
                 window = await self._desktop.windows.active()
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
@@ -1509,6 +1513,8 @@ class LiveBridge:
             return _MOVED
         except Elsewhere:
             return _ELSEWHERE
+        except Closed:
+            return _CLOSED
         except NotSent as exc:
             return self._refused({"error": str(exc)})
         finally:
@@ -1621,15 +1627,14 @@ class LiveBridge:
         """
         windows = self._desktop.windows
         now = await windows.focus()
-        if now is not target:
-            raise Elsewhere
-        if target is None:
+        if target is None and windows.times_focused != focused:
             for_desktop = call.name == "press_keys" and (
                 {_code(key) for key in call.args["keys"]} & _META_KEYS
             )
-            asked_over = windows.times_focused != focused and not for_desktop
-            if asked_over or windows.others_focused != others:
-                raise Elsewhere
+            if not for_desktop:
+                raise Closed
+        if now is not target or (target is None and windows.others_focused != others):
+            raise Elsewhere
 
     async def _wait_for_user(
         self, link: _Link, call: types.FunctionCall, generation: int

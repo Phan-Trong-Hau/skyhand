@@ -76,8 +76,19 @@ class Elsewhere(NotSent):
     def __init__(self):
         super().__init__(
             "nothing was sent: the window that the user was asked about is no longer the "
-            "active one, or it was a menu or launcher, which closes when the user is asked. Look "
-            "at the screen, and click what you need there if keys cannot reach it"
+            "active one. Look at the screen, and click what you need there if keys cannot reach it"
+        )
+
+
+class Closed(NotSent):
+    """No window was active when the user was asked, and asking has taken the focus."""
+
+    def __init__(self):
+        super().__init__(
+            "nothing was sent: no window had the focus when the user was asked. If the app "
+            "launcher or a menu was open, asking has closed it, and would do so again. To open an "
+            "application, call open_app with its name. For anything else look at the screen, and "
+            "click what you need there"
         )
 
 
