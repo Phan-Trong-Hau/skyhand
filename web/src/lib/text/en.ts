@@ -437,7 +437,9 @@ export const en = {
     micRefused:
       "The microphone was not changed: Skyhand is working. Wait a few seconds and press again.",
     manyMonitors:
-      "Control stays off: this computer has more than one screen, so clicks could land on the wrong one. Leave only one screen on.",
+      "Control stays off: this computer has more than one screen, and Skyhand cannot tell them apart here, so clicks could land on the wrong one. Leave only one screen on, or use the app on COSMIC.",
+    monitorsChanged:
+      "A screen was plugged in, unplugged or moved, so control is off. Turn it on again to go on.",
     noSession: "Not sent: there is no session.",
     checkMonitor:
       "The browser does not say what you are sharing. Make sure that you chose your entire screen.",
@@ -468,6 +470,7 @@ export const en = {
     type_text: "Type text",
     press_keys: "Press keys",
     open_app: "Open an application",
+    switch_screen: "Go to another screen",
     click: "Click",
     doubleClick: "Double-click",
     rightClick: "Right-click",
@@ -481,6 +484,9 @@ export const en = {
 
   errors: {
     controlOff: "Control is off",
+    otherScreen: "Not done: another screen is in view now",
+    offScreen: "Not pressed: the pointer did not stay on the right screen",
+    windowElsewhere: "Not typed: the active window is on another screen",
     denied: "You did not allow it",
     stopped: "Stopped",
     busy: "Busy, so the action was skipped",
@@ -498,7 +504,7 @@ export const en = {
     switch: "switch pressed",
     start: "turned on by itself as the session began",
     esc: "Esc key in Skyhand's window",
-    monitor: "another screen was connected",
+    monitor: "a screen was connected, disconnected or moved",
     level: "permission level changed",
     idle: "the session ended by itself, as you were away",
     suspend: "the computer was asleep",

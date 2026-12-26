@@ -6,6 +6,7 @@ import {
   CircleHelp,
   Command,
   Keyboard,
+  Monitor,
   MousePointer2,
   MousePointerClick,
   Move,
@@ -27,6 +28,7 @@ const ICONS = new Map([
   ["type_text", Keyboard],
   ["press_keys", Command],
   ["open_app", AppWindow],
+  ["switch_screen", Monitor],
 ]);
 
 export function ActionFeed({ actions }: { actions: Action[] }) {

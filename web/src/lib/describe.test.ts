@@ -12,6 +12,7 @@ test.each([
   ["type_text", {}, "Type text"],
   ["press_keys", {}, "Press keys"],
   ["open_app", { name: "Firefox" }, "Open an application"],
+  ["switch_screen", { screen: "bottom" }, "Go to another screen"],
   ["constructor", {}, "constructor"],
 ])("%s %j is %s", (name, args, label) => {
   expect(actionLabel(name, args)).toBe(label);
@@ -31,5 +32,8 @@ test("a refused key says where to change it, in the app and from source", () => 
 
 test("known errors are translated and unknown ones kept", () => {
   expect(errorText("control is off")).toBe("Control is off");
+  expect(errorText(
+    "nothing was pressed: the pointer could not be kept on the screen that you see. Look at the picture and try once more, then tell the user",
+  )).toMatch(/pointer/);
   expect(errorText("toString")).toBe("toString");
 });

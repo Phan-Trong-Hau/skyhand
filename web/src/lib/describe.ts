@@ -8,7 +8,7 @@ type Args = Record<string, unknown>;
 type Label = keyof Text["actions"];
 
 /** The tools that need no more than their name. */
-const NAMED: Label[] = ["move", "drag", "type_text", "press_keys", "open_app"];
+const NAMED: Label[] = ["move", "drag", "type_text", "press_keys", "open_app", "switch_screen"];
 /** For one click and for two. */
 const CLICKS = new Map<unknown, [Label, Label]>([
   ["right", ["rightClick", "doubleRightClick"]],
@@ -39,6 +39,18 @@ const ERRORS = new Map<string, keyof Text["errors"]>([
     "manyApps",
   ],
   ["not opened: the application could not be started", "notStarted"],
+  [
+    "nothing was done: another screen is shown now than the one you had seen; look at this picture, and call again if that is still right, or call switch_screen",
+    "otherScreen",
+  ],
+  [
+    "nothing was pressed: the pointer could not be kept on the screen that you see. Look at the picture and try once more, then tell the user",
+    "offScreen",
+  ],
+  [
+    "nothing was sent: the active window is not on the screen that you see, so keys would go where you cannot see them. Click into a window on this screen, or call switch_screen",
+    "windowElsewhere",
+  ],
   [LIMIT_ERROR, "limit"],
 ]);
 

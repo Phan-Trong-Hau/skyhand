@@ -139,6 +139,9 @@ describe("session", () => {
     const state = run([{ type: "warning", warning: "cũ" }, { type: "warning", code: "history" }]);
     expect(state).toMatchObject({ warning: "cũ", unsaved: true, keysRefused: false });
     expect(run([{ type: "warning", code: "windows" }])).toMatchObject({ unsaved: false, keysRefused: true });
+    const changed = run([{ type: "warning", code: "monitors" }]);
+    expect(changed).toMatchObject({ keysRefused: false, unsaved: false });
+    expect(changed.armProblem?.text).toMatch(/plugged in/);
     expect(run([{ type: "warning", code: "lock" }])).toMatchObject({ keysRefused: false, lockUnseen: true });
   });
 
