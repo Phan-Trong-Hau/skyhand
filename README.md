@@ -21,9 +21,6 @@ Gemini Live hears you and sees your screen; Skyhand moves the real mouse and pre
 
 ## Install
 
-> **No release yet.** The [Releases page](https://github.com/Phan-Trong-Hau/skyhand/releases) is empty until the first one is out.
-> Until then, [build the packages yourself](#build-the-packages-yourself).
-
 You need an x86-64 computer with a Wayland session, and a [Gemini API key](#first-run). A microphone is optional.
 The packages have been tried only on Pop!_OS 24.04 (COSMIC).
 

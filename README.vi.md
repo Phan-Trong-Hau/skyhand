@@ -21,9 +21,6 @@ Gemini Live nghe bạn nói và nhìn màn hình; Skyhand di chuột thật và 
 
 ## Cài đặt
 
-> **Chưa có bản phát hành.** [Trang Releases](https://github.com/Phan-Trong-Hau/skyhand/releases) còn trống cho tới bản đầu tiên.
-> Trong lúc chờ, hãy [tự dựng gói](#tự-dựng-gói).
-
 Cần máy x86-64 với phiên Wayland, cùng một [Gemini API key](#lần-chạy-đầu). Không bắt buộc có micro.
 Các gói mới thử trên Pop!_OS 24.04 (COSMIC).
 

@@ -5,7 +5,7 @@ import { TEXT } from "../../../desktop/src/text";
 import { en } from "../../../web/src/lib/text/en";
 import { vi } from "../../../web/src/lib/text/vi";
 import type { Lang } from "../../src/copy";
-import { REPO } from "../../src/release";
+import { RELEASE, REPO } from "../../src/release";
 import { fill, markdown, plain } from "../markdown";
 import { htmlFiles, llmsFull, llmsIndex, searchIndex, textFiles } from "../outputs";
 import { parse, pathOf, readPages, wayTo } from "../pages";
@@ -161,7 +161,7 @@ describe("for agents", () => {
 
   it("has all of the English pages in llms-full.txt", () => {
     const full = llmsFull();
-    for (const page of readPages("en")) expect(full).toContain(plain(page, "en", null));
+    for (const page of readPages("en")) expect(full).toContain(plain(page, "en", RELEASE));
     expect(text.get("llms-full.txt")).toBe(full);
   });
 });
