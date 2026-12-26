@@ -96,7 +96,8 @@ describe.each(pages)("the %s %s page", (lang, name) => {
 
   it("links out only to the repository and the API key page", () => {
     const out = new Set(all(html, /href="(https?:[^"]+)"/g));
-    const install = name === "install" ? ["https://aistudio.google.com/apikey", `${REPO}/releases`] : [];
+    const files = Object.values(downloads(RELEASE).links ?? {});
+    const install = name === "install" ? ["https://aistudio.google.com/apikey", `${REPO}/releases`, ...files] : [];
     expect([...out].sort()).toEqual([REPO, `${REPO}/issues`, ...install].sort());
   });
 

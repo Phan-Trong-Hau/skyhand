@@ -3,7 +3,7 @@
 export const REPO = "https://github.com/Phan-Trong-Hau/skyhand";
 
 /** The newest published release, such as "0.1.0". Null while there is none: see CONTRIBUTING.md. */
-export const RELEASE: string | null = null;
+export const RELEASE: string | null = "0.1.0";
 
 /** What `make package` builds, as in desktop/package.json. */
 export const VERSION = "0.1.0";
