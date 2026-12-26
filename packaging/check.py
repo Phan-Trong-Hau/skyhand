@@ -1,4 +1,4 @@
-"""Check the finished .deb and AppImage: contents, fuses, nothing private, a server that runs.
+"""Check the finished .deb and AppImage: contents, licences, fuses, nothing private, a server that runs.
 
     uv run --group package python packaging/check.py [--without-input] dist/packages
 
@@ -29,7 +29,10 @@ URL = "http://127.0.0.1:8765"
 UINPUT = "/dev/uinput"
 DESKTOP = "io.github.phan_trong_hau.skyhand.desktop"
 CHUNK = 1 << 20
-_NAMES = re.compile(r"\.env(\..*)?|.*\.(db|sqlite3?)(-\w+)?")
+_NAMES = re.compile(
+    r"\.env(\..*)?|.*\.(db|sqlite3?)(-\w+)?"
+    r"|direct_url\.json|uv_(build|cache)\.json"  # of an installed package: the build's folder
+)
 _KEY = re.compile(rb"AIza[\w-]{35}|AQ\.[\w-]{40,}")
 _OVERLAP = 600  # longer than any key
 # As set in desktop/electron-builder.yml, in the words of `electron-fuses read`.
@@ -46,9 +49,9 @@ class Failed(Exception):
     """The package is not fit to ship."""
 
 
-def leaks(root: Path, secrets: list[str]) -> list[str]:
-    """What must not be shipped, by name and by content. Never quotes a secret."""
-    known = [secret.encode() for secret in secrets if secret]
+def leaks(root: Path, secrets: list[str], folders: list[str]) -> list[str]:
+    """What must not be shipped, by name and by content. Never quotes a secret or a folder."""
+    search = _Search(secrets, folders)
     found = []
     for path in sorted(root.rglob("*")):
         if path.is_symlink() or not path.is_file():
@@ -56,44 +59,47 @@ def leaks(root: Path, secrets: list[str]) -> list[str]:
         name = path.relative_to(root)
         if _NAMES.fullmatch(path.name):
             found.append(f"{name}: private file")
-        elif _holds_secret(path, known):
-            found.append(f"{name}: holds a key")
+        elif problem := search.file(path):
+            found.append(f"{name}: {problem}")
     return found
 
 
-def _holds_secret(path: Path, known: list[bytes]) -> bool:
-    with path.open("rb") as file:
-        if _stream_holds_secret(file, known):
-            return True
-    if path.suffix == ".gz":
-        with gzip.open(path) as file:
-            return _stream_holds_secret(file, known)
-    if path.suffix == ".zip":
-        with zipfile.ZipFile(path) as archive:
-            return any(
-                _stream_holds_secret(io.BytesIO(archive.read(name)), known)
-                for name in archive.namelist()
-            )
-    return False
+class _Search:
+    def __init__(self, secrets: list[str], folders: list[str]):
+        self._secrets = [secret.encode() for secret in secrets if secret]
+        self._folders = [folder.encode() for folder in folders if folder]
+
+    def file(self, path: Path) -> str | None:
+        with path.open("rb") as file:
+            if problem := self.stream(file):
+                return problem
+        if path.suffix == ".gz":
+            with gzip.open(path) as file:
+                return self.stream(file)
+        if path.suffix == ".zip":
+            with zipfile.ZipFile(path) as archive:
+                found = (self.stream(io.BytesIO(archive.read(name))) for name in archive.namelist())
+                return next(filter(None, found), None)
+        return None
+
+    def stream(self, file: BinaryIO) -> str | None:
+        tail = b""
+        while block := file.read(CHUNK):
+            data = tail + block
+            if _KEY.search(data) or any(secret in data for secret in self._secrets):
+                return "holds a key"
+            if any(folder in data for folder in self._folders):
+                return "holds a folder of the machine that built it"
+            tail = data[-_OVERLAP:]
+        return None
 
 
-def _stream_holds_secret(file: BinaryIO, known: list[bytes]) -> bool:
-    tail = b""
-    while block := file.read(CHUNK):
-        data = tail + block
-        if _KEY.search(data) or any(secret in data for secret in known):
-            return True
-        tail = data[-_OVERLAP:]
-    return False
-
-
-def module_leaks(modules: Mapping[str, CodeType], secrets: list[str]) -> list[str]:
-    known = [secret.encode() for secret in secrets if secret]
-    return [
-        f"module {name}: holds a key"
-        for name, code in modules.items()
-        if _stream_holds_secret(io.BytesIO(marshal.dumps(code)), known)
-    ]
+def module_leaks(
+    modules: Mapping[str, CodeType], secrets: list[str], folders: list[str]
+) -> list[str]:
+    search = _Search(secrets, folders)
+    found = {name: search.stream(io.BytesIO(marshal.dumps(code))) for name, code in modules.items()}
+    return [f"module {name}: {problem}" for name, problem in found.items() if problem]
 
 
 def frozen_modules(server: Path) -> dict[str, CodeType]:
@@ -123,6 +129,47 @@ def own_secrets() -> list[str]:
             if name.strip().endswith("KEY"):
                 secrets.append(value.strip().strip("\"'"))
     return secrets
+
+
+def own_folders(home: Path | None = None) -> list[str]:
+    """The repository, and the home, which names the user. Not one such as /root: every machine
+    has that, also those that built the parts we take from others."""
+    home = home or Path.home()
+    return [str(ROOT)] + ([str(home)] if len(home.parts) > 2 else [])
+
+
+def license_problems(app: Path, modules: Mapping[str, CodeType]) -> list[str]:
+    """What must be there for others' licences, and what must not be there at all."""
+    problems = [
+        f"{name} is missing"
+        for name in ("LICENSE.txt", "LICENSE.electron.txt", "LICENSES.chromium.html")
+        if not (app / name).is_file()
+    ]
+    notices = app / "THIRD_PARTY_NOTICES.txt"
+    text = notices.read_text(encoding="utf-8") if notices.is_file() else ""
+    problems += [
+        f"THIRD_PARTY_NOTICES.txt does not name {name}"
+        for name in (
+            "CPython",
+            "OpenSSL",
+            "google-genai",
+            "certifi",
+            "react",
+            "libfuse",
+            "SIL OPEN",
+        )
+        if name not in text
+    ]
+    problems += [f"{path.relative_to(app)} may not be shipped" for path in _copyleft(app)]
+    return problems + [f"module {name} may not be shipped" for name in _COPYLEFT & set(modules)]
+
+
+_COPYLEFT = {"_dbm", "_gdbm"}
+_COPYLEFT_FILES = re.compile(r"(libstdc\+\+|libgcc_s|lib(app)?indicator|libgconf|_g?dbm\.).*")
+
+
+def _copyleft(app: Path) -> list[Path]:
+    return sorted(path for path in app.rglob("*") if _COPYLEFT_FILES.fullmatch(path.name))
 
 
 def _get(path: str) -> str | None:
@@ -229,6 +276,8 @@ def check_deb(deb: Path, out: Path) -> Path:
         if not re.search(pattern, control, re.MULTILINE):
             raise Failed(f"control does not match {pattern}")
     _entry(out / "usr/share/applications")
+    if not (out / "usr/share/doc/skyhand/copyright").is_file():
+        raise Failed("usr/share/doc/skyhand/copyright is missing")
     return out / "opt/skyhand"
 
 
@@ -248,7 +297,9 @@ def check_app(app: Path, without_input: bool) -> None:
     modules = frozen_modules(server)
     if "skyhand.server" not in modules:
         raise Failed("the server's modules were not found, so they were not searched")
-    if problems := fuse_problems(fuses) + module_leaks(modules, own_secrets()):
+    problems = fuse_problems(fuses) + license_problems(app, modules)
+    problems += module_leaks(modules, own_secrets(), own_folders())
+    if problems:
         raise Failed("\n".join(problems))
     smoke(server, without_input)
 
@@ -261,7 +312,7 @@ def main(packages: Path, without_input: bool) -> int:
             out = Path(directory) / "package"
             try:
                 app = unpack(_only(packages, pattern), out)
-                if found := leaks(out, own_secrets()):
+                if found := leaks(out, own_secrets(), own_folders()):
                     raise Failed("\n".join(found))
                 check_app(app, without_input)
             except Failed as error:
@@ -269,7 +320,9 @@ def main(packages: Path, without_input: bool) -> int:
                 print(f"FAIL  {pattern[2:]}: {error}")
                 continue
         how = "with no mouse and keyboard" if without_input else "with uinput"
-        print(f"ok    {pattern[2:]}: contents, fuses, no private data; /healthz answers ({how})")
+        print(
+            f"ok    {pattern[2:]}: contents, licences, fuses, no private data; /healthz answers ({how})"
+        )
     return failed
 
 
