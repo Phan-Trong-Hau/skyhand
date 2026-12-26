@@ -271,6 +271,11 @@ test("says when no keys can be sent", () => {
   expect(screen.getByRole("alert").textContent).toMatch(/types no keys/);
 });
 
+test("says when a locked screen would not end the session", () => {
+  show({ lockUnseen: true });
+  expect(screen.getByRole("alert").textContent).toMatch(/lock.*Press End/);
+});
+
 test("says when the STOP button on the screen is missing, and no longer once it is back", () => {
   const view = show({ stopMissing: true });
   expect(screen.getByRole("alert").textContent).toMatch(/STOP button could not be shown on the screen/);

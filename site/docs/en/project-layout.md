@@ -30,6 +30,7 @@ order: 7
 | `wayland.py`, `screen.py` | Screen capture |
 | `windows.py` | Which window is active; minimises Skyhand's own |
 | `stop_button.py` | STOP on the screen |
+| `lock.py` | Notices that the screen is locked |
 | `language.py` | The two languages and the words that approve |
 | `history.py`, `config.py` | Files on disk |
 | `trace.py`, `usage.py`, `stats.py` | What happens in a session, as records; the tokens it used; the numbers made of them |

@@ -81,6 +81,8 @@ export interface AppState {
   unsaved: boolean;
   /** The desktop does not say which window is active, so no keys are sent. */
   keysRefused: boolean;
+  /** Locking the screen would not end the session, as nobody would notice. */
+  lockUnseen: boolean;
   /** The STOP button that should be on the screen itself could not be shown. */
   stopMissing: boolean;
   /** Whether the server has an API key; null until it has said. */
@@ -148,6 +150,7 @@ export const initialState: AppState = {
   levelProblem: null,
   unsaved: false,
   keysRefused: false,
+  lockUnseen: false,
   stopMissing: false,
   hasKey: null,
   keyWanted: 0,
@@ -164,6 +167,7 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return { ...initialState, warning: ev.warning, failures: state.failures + 1, ...kept };
     case "warning":
       if (!("code" in ev)) return { ...state, warning: ev.warning };
+      if (ev.code === "lock") return { ...state, lockUnseen: true };
       return ev.code === "history" ? { ...state, unsaved: true } : { ...state, keysRefused: true };
     case "not_sent":
       return { ...state, refusal: { text: ev.reason } };

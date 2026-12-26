@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 _DRAG_STEPS = 20
 _PAUSE = 0.05
 _STEP_PAUSE = 0.01
+_WHEEL_PAUSE = 0.02
 _ABS_MAX = 65535
 # Seconds on the way to a target, so that the user can follow the pointer: a little more
 # for a longer way, up to the most, which is for the screen's whole width.
@@ -154,11 +155,12 @@ class Desktop:
         code = _BUTTONS[button]
         async with self._action(abort):
             await self._glide(x, y, abort)
-            for _ in range(count):
+            for n in range(count):
+                if n:
+                    await self._pause(abort)
                 self._down(self.pointer, code)
                 await self._pause(abort)
                 self._up(self.pointer, code)
-                await self._pause(abort)
 
     async def drag(self, x1: int, y1: int, x2: int, y2: int, abort=_never) -> None:
         async with self._action(abort):
@@ -175,11 +177,12 @@ class Desktop:
         """Scroll at a point; dy > 0 scrolls down."""
         async with self._action(abort):
             await self._glide(x, y, abort)
-            for _ in range(abs(dy)):
+            for n in range(abs(dy)):
+                if n:
+                    await self._pause(abort, _WHEEL_PAUSE)
                 # REL_WHEEL is positive when scrolling up.
                 self.wheel.write(ecodes.EV_REL, ecodes.REL_WHEEL, -1 if dy > 0 else 1)
                 self.wheel.syn()
-                await self._pause(abort)
 
     async def type_text(self, text: str, abort=_never, check=_allow) -> None:
         """Paste text with ctrl+v, which overwrites the clipboard. For `check` see _may_send."""

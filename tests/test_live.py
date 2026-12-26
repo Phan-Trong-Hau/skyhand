@@ -178,6 +178,7 @@ class Bench:
         self.events, self.sleeps = [], []
         self.now = 100.0
         self.asleep = 0.0
+        self.locked = asyncio.Event()  # set to lock the screen
         self.app = an_app()  # what any name leads to, or the exception
         self.asked_for = []
         self.expire = False
@@ -204,6 +205,7 @@ class Bench:
             language=language,
             idle_minutes=idle,
             asleep=lambda: self.asleep,
+            locked=self.until_locked,
             find_app=self.find_app,
         )
         rig.windows.clock = lambda: self.now
@@ -212,6 +214,10 @@ class Bench:
             self.bridge._refuse_covered_click = allow
             self.bridge._refuse_click_behind = lambda *_: None
         self.task = None
+
+    async def until_locked(self, unnoticed):
+        self.lock_unnoticed = unnoticed
+        await self.locked.wait()
 
     def find_app(self, name):
         self.asked_for.append(name)
@@ -284,6 +290,13 @@ async def bench(rig):
         if b.task:
             await asyncio.wait_for(b.task, 2)
     assert asyncio.all_tasks() == {asyncio.current_task()}, "leaked tasks"
+
+
+def test_the_model_is_led_away_from_the_launcher():
+    config = build_config(None, "needed")
+    assert "always call open_app" in config.system_instruction
+    tools = {t.name: t.description for t in config.tools[0].function_declarations}
+    assert "open_app" in tools["press_keys"] and "launcher" in tools["open_app"]
 
 
 def test_config_has_compression_resumption_tools_minimal_thinking():
@@ -667,6 +680,21 @@ async def test_frame_allows_for_the_age_of_the_captured_picture(bench, gap, sent
         await asyncio.sleep(0.001)
         b.now += gap  # "first" comes the moment the action ends
     assert [v.data for v in session.video] == [b"before", sent]
+
+
+async def test_a_frame_that_says_when_it_was_grabbed_needs_no_margin(bench):
+    """The server's own pictures: the first one from after the action is good enough."""
+    b, session = await moved(bench)
+    ended = b.now
+    b.now += 0.05
+    await b.bridge.frame(b"during", ended - 0.01)
+    await asyncio.sleep(0.001)
+    assert session.responses == []
+    b.now += 0.1
+    await b.bridge.frame(b"after", ended)
+    await until(lambda: session.responses)
+    assert [v.data for v in session.video] == [b"before", b"after"]
+    assert b.bridge._newest.after == ended
 
 
 async def test_frame_after_the_wait_has_timed_out_is_still_sent_at_once(bench):
@@ -4686,6 +4714,7 @@ async def test_approved_keys_go_only_to_the_window_that_was_active(bench, rig, c
     approve(b)
     told = (await answer(session)).response
     assert "no longer the active one" in told["error"] and not rig.log
+    assert "launcher" not in told["error"]
     assert told["active_window"]["app"] == "terminal"
 
 
@@ -4695,7 +4724,24 @@ async def test_approved_keys_for_a_launcher_that_the_request_closed(bench, rig, 
     rig.windows.exists = True
     b, session = await asked_for_keys(bench, rig, call)
     approve(b)
-    assert "launcher" in (await answer(session)).response["error"] and not rig.log
+    assert_points_to_open_app((await answer(session)).response, rig)
+
+
+async def test_enter_in_a_launcher_over_a_window_that_gets_the_focus_back(bench, rig):
+    """The launcher closes for the request, so the window under it is active afterwards."""
+    rig.windows.exists = True
+    b, session = await asked_for_keys(bench, rig)
+    rig.windows.under = Window("editor", "Notes")
+    approve(b)
+    told = (await answer(session)).response
+    assert_points_to_open_app(told, rig)
+    assert told["active_window"]["app"] == "editor"
+
+
+def assert_points_to_open_app(told, rig):
+    """Asking again would close it again, so the model hears of the way that works."""
+    assert "launcher" in told["error"] and "call open_app" in told["error"]
+    assert not rig.log
 
 
 SUPER = ("press_keys", {"keys": ["super"]})
@@ -4773,7 +4819,7 @@ async def test_clicking_on_the_request_closes_the_launcher(bench, rig):
     rig.windows.has_focus = True
     rig.windows.times_focused += 1
     approve(b)
-    assert "launcher" in (await answer(session)).response["error"] and not rig.log
+    assert_points_to_open_app((await answer(session)).response, rig)
 
 
 async def test_approved_keys_when_the_desktop_stops_telling(bench, rig):
@@ -5636,6 +5682,42 @@ async def test_it_ends_after_the_computer_has_slept(bench, rig, quick):
     await ends_by_itself(b, "suspend", 0)
     assert b.of("armed") == [protocol.armed(False, "suspend")]
     assert not rig.log
+
+
+async def test_it_ends_at_once_when_the_screen_is_locked(bench, rig):
+    """Whoever is there then is not to be heard, nor to act. Without waiting for a poll."""
+    session = FakeSession([calls(("a", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session, idle=0)
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    stops = b.guard.stops
+    b.locked.set()
+    await asyncio.wait_for(asyncio.shield(b.task), 0.5)
+    assert b.events[-1] == protocol.session_ended("lock", 0)
+    assert b.of("armed") == [protocol.armed(False, "lock")]
+    assert b.guard.stops == stops + 1 and not b.guard.armed
+    assert b.connect.closed == [session] and not rig.log
+
+
+async def test_the_page_hears_that_a_lock_would_not_be_noticed(bench):
+    b = bench(FakeSession())
+    await b.start()
+    await until(lambda: hasattr(b, "lock_unnoticed"))
+    assert not b.of("warning")
+    await b.lock_unnoticed()
+    assert b.of("warning") == [protocol.warning("lock")]
+
+
+async def test_a_lock_cuts_an_action_short(bench, rig):
+    session = FakeSession([calls(click("a"))])
+    b = bench(session)
+    entered, release = b.block_desktop()
+    await b.start()
+    await entered.wait()
+    b.locked.set()
+    await asyncio.wait_for(asyncio.shield(b.task), 0.5)
+    release.set()
+    assert button_presses(rig) == 0 and not b.guard.armed
 
 
 async def test_a_session_does_not_outlive_its_watch(bench, quick):

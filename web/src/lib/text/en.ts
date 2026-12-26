@@ -405,6 +405,8 @@ export const en = {
       "This session is no longer being saved to the history. Check the free disk space. You can go on using Skyhand.",
     noKeys:
       "Skyhand cannot tell which window is focused, so it types no keys. It needs a Wayland session.",
+    lockUnseen:
+      "Skyhand cannot notice when the screen is locked, so that does not end the session. Press End before you leave.",
     noStopButton:
       "The STOP button could not be shown on the screen. To stop, say “stop”, use the tray icon or the STOP button in this window.",
   },
@@ -435,6 +437,8 @@ export const en = {
       `You said and typed nothing for ${many(minutes, "minute", "minutes")}, so Skyhand ended the session and turned control off. Press Start to go on.`,
     suspendEnd:
       "The computer was asleep, so Skyhand ended the session and turned control off. Press Start to go on.",
+    lockEnd:
+      "The screen was locked, or Skyhand could no longer tell whether it was, so it ended the session and turned control off. Press Start to go on.",
     micEnded: "The microphone was disconnected.",
     busy: "Skyhand is busy with another window.",
     lost: "The connection to Skyhand was lost.",
@@ -489,6 +493,7 @@ export const en = {
     level: "permission level changed",
     idle: "the session ended by itself, as you were away",
     suspend: "the computer was asleep",
+    lock: "the screen was locked, or could no longer be watched",
     word: "“stop” was said or typed",
     overlay: "STOP button on the screen",
     shortcut: "keyboard shortcut or tray icon",

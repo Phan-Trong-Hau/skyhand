@@ -24,6 +24,7 @@ from skyhand.config import ApiKey, Idle, Settings
 from skyhand.frames import SIZE
 from skyhand.language import Language
 from skyhand.live import LiveBridge
+from skyhand.lock import until_locked
 from skyhand.safety import Guard
 
 TOKEN = "s3cret-token"
@@ -77,7 +78,7 @@ class FakeBridge:
     def overview(self, pixels):
         self.overviews.append((pixels, len(self.frames)))
 
-    async def frame(self, jpeg):
+    async def frame(self, jpeg, grabbed_at=None):
         self.frames.append(jpeg)
 
     def confirm(self, id, allow):
@@ -1237,7 +1238,8 @@ def test_main_explains_uinput_in_the_chosen_language(monkeypatch, tmp_path, caps
 def test_a_session_speaks_the_language_chosen_last(monkeypatch, tmp_path):
     spoken, shown = [], []
 
-    def bridge(connect, desktop, guard, emit, language, **_):
+    def bridge(connect, desktop, guard, emit, language, locked, **_):
+        assert locked is until_locked
         spoken.append(language)
         return FakeBridge(emit)
 

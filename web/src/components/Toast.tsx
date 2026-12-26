@@ -11,7 +11,7 @@ import type { AppState } from "../lib/store";
  */
 export function Toasts({ state }: { state: AppState }) {
   const t = useText();
-  const { warning, failures, unsaved, keysRefused, stopMissing, refusal, armProblem, micProblem, speakerProblem, levelProblem, confirm } = state;
+  const { warning, failures, unsaved, keysRefused, lockUnseen, stopMissing, refusal, armProblem, micProblem, speakerProblem, levelProblem, confirm } = state;
   const held = confirm !== null;
   return (
     <div
@@ -22,6 +22,7 @@ export function Toasts({ state }: { state: AppState }) {
       <Toast text={warning} about={`${failures} ${warning}`} held={held} />
       <Toast text={unsaved ? t.toast.unsaved : null} about={unsaved} held={held} />
       <Toast text={keysRefused ? t.toast.noKeys : null} about={keysRefused} held={held} />
+      <Toast text={lockUnseen ? t.toast.lockUnseen : null} about={lockUnseen} held={held} />
       <Toast text={stopMissing ? t.toast.noStopButton : null} about={stopMissing} held={held} />
       <Toast text={armProblem?.text} about={armProblem} held={held} />
       <Toast text={micProblem?.text} about={micProblem} held={held} />

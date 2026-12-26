@@ -39,7 +39,9 @@ describe("parseEvent", () => {
     { type: "warning", code: "history" },
     { type: "session_ended", reason: "idle", minutes: 5 },
     { type: "session_ended", reason: "suspend", minutes: 0 },
+    { type: "session_ended", reason: "lock", minutes: 0 },
     { type: "warning", code: "windows" },
+    { type: "warning", code: "lock" },
   ];
   it.each(valid)("accepts $type", (event) => {
     expect(parseEvent(JSON.stringify(event))).toEqual(event);

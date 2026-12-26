@@ -513,6 +513,7 @@ describe("ending", () => {
   it.each([
     ["idle", /nothing for 5 minutes/],
     ["suspend", /asleep/],
+    ["lock", /locked/],
   ])("says why a session ended by itself, and starts nothing again: %s", async (reason, words) => {
     const client = await live();
     const { length } = FakeSocket.all;

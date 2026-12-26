@@ -19,7 +19,7 @@ export type ServerEvent =
   /** "by" is for the history. */
   | { type: "armed"; value: boolean; by?: string }
   /** By itself: nobody was there for so many minutes, or the computer has been asleep. */
-  | { type: "session_ended"; reason: "idle" | "suspend"; minutes: number }
+  | { type: "session_ended"; reason: "idle" | "suspend" | "lock"; minutes: number }
   | {
       type: "confirm_request";
       id: string;
@@ -56,7 +56,7 @@ export type ServerEvent =
   /** Whether the STOP button on the screen, outside this page, could be shown. */
   | { type: "stop_button"; shown: boolean }
   /** "history": this session is no longer being saved. */
-  | { type: "warning"; code: "history" | "windows" };
+  | { type: "warning"; code: "history" | "windows" | "lock" };
 
 export type StopBy = "button" | "switch" | "esc" | "monitor";
 
@@ -110,7 +110,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
   acting: (e) => typeof e.value === "boolean",
   armed: (e) => typeof e.value === "boolean",
   session_ended: (e) =>
-    (e.reason === "idle" || e.reason === "suspend") && typeof e.minutes === "number",
+    ["idle", "suspend", "lock"].includes(e.reason as string) && typeof e.minutes === "number",
   confirm_request: (e) =>
     isString(e.id) &&
     isString(e.name) &&
@@ -132,7 +132,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
   screen: (e) => typeof e.watching === "boolean" && typeof e.many === "boolean",
   stop_button: (e) => typeof e.shown === "boolean",
   level: (e) => isLevel(e.level),
-  warning: (e) => e.code === "history" || e.code === "windows",
+  warning: (e) => ["history", "windows", "lock"].includes(e.code as string),
 };
 
 /** A server event, or null for anything malformed or unknown. */

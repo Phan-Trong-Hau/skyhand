@@ -102,7 +102,7 @@ def status(state: str, detail: str = "") -> dict:
 
 
 def armed(value: bool, by: str = "") -> dict:
-    """Whether control is on. by, for the history, is "idle" or "suspend" if a session that
+    """Whether control is on. by, for the history, is "idle", "suspend" or "lock" if a session that
     ends by itself has turned it off; left out if a stop word did.
     """
     event = {"type": "armed", "value": value}
@@ -113,7 +113,8 @@ def session_ended(reason: str, minutes: int) -> dict:
     """The session is over by itself, and nothing more is sent to the model.
 
     reason is "idle" (for so many minutes the user has said and typed nothing, and nothing was
-    done) or "suspend" (the computer was asleep).
+    done), "suspend" (the computer was asleep) or "lock" (the screen was locked, or
+    it could no longer be told whether it was).
     """
     return {"type": "session_ended", "reason": reason, "minutes": minutes}
 
@@ -149,8 +150,9 @@ def text_refused(reason: str) -> dict:
 def warning(code: str) -> dict:
     """Something went wrong that does not stop the session.
 
-    code is "history": this session is no longer being saved; or "windows": the desktop does
-    not say which window is active, so no keys are sent.
+    code is "history": this session is no longer being saved; "windows": the desktop does
+    not say which window is active, so no keys are sent; or "lock": it will not be noticed if
+    the screen is locked, so that does not end the session.
     """
     return {"type": "warning", "code": code}
 

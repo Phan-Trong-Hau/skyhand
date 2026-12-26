@@ -30,7 +30,7 @@ from .safety import LEVELS, Guard
 from .tools import DECLARATIONS, checked, dispatch
 from .trace import Tracer
 from .usage import from_gemini
-from .windows import Elsewhere, Moved, NotSent, Unknown, UserIsThere, Window
+from .windows import Closed, Elsewhere, Moved, NotSent, Unknown, UserIsThere, Window
 
 log = logging.getLogger(__name__)
 
@@ -61,7 +61,8 @@ _INSTRUCTION = (
     "does not ask and neither do you: the user wants whatever they ask for done, so do it at "
     "once. Only a [skyhand] note says which mode is on. "
     "{ban}"
-    "To open an application or switch to one, call open_app with its name. "
+    "To open an application or switch to one, always call open_app with its name, even if the app "
+    "launcher is open: when the program asks the user about Enter there, the launcher closes. "
     "Do one action, look at the result, then continue. A tool's answer only says that the input "
     "was sent, never that it worked; the picture in it is the screen afterwards. Before you say "
     "anything about the result, find in that picture what should have changed: the window, the "
@@ -197,6 +198,8 @@ _UNSEEN = {
 }
 _MOVED = {"error": str(Moved())}
 _ELSEWHERE = {"error": str(Elsewhere())}
+_CLOSED = {"error": str(Closed())}
+_FOCUS_WENT = (_MOVED, _ELSEWHERE, _CLOSED)  # told with a picture and the window active now
 _OVERTAKEN = {"error": "not done: the user has just written or spoken to you; act on that instead"}
 _LEFT = (
     f"{_NOTE} The user has left Skyhand's window. Look at the screen, and go on with what they "
@@ -336,6 +339,10 @@ def time_asleep() -> float:
     return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
 
+async def _never(_unnoticed: Callable[[], Awaitable[None]]) -> None:
+    await asyncio.Event().wait()
+
+
 def _find_none(_name: str) -> App:
     raise NoSuchApp
 
@@ -466,7 +473,7 @@ class _Link:
         self.audio: deque[bytes] = deque(maxlen=_MAX_AUDIO_CHUNKS)  # drops the oldest
         self.frame: Shot | None = None
         self.media_ready = asyncio.Event()
-        # After an action, the next frame sent must be grabbed later than this,
+        # After an action, the next frame sent must show the screen later than this,
         # and `fresh` gets that frame once it has gone.
         self.after: float | None = None
         self.fresh: asyncio.Future[Shot] | None = None
@@ -571,10 +578,13 @@ class LiveBridge:
         idle_minutes: int = DEFAULT_IDLE,
         asleep: Callable[[], float] = time_asleep,
         find_app: Callable[[str], App] = _find_none,
+        locked: Callable[[Callable[[], Awaitable[None]]], Awaitable[object]] = _never,
         model: str = "",
     ):
         """After idle_minutes without the user and without an action the session ends; 0: never.
 
+        It also ends when `locked` returns: the screen has been locked, or that can no longer
+        be told. `locked` calls what it is given if it could not be told from the start.
         The model is only named in the trace.
         """
         self.tracer = Tracer(None)  # set before run() to trace the session
@@ -590,6 +600,7 @@ class LiveBridge:
         self._idle_minutes = idle_minutes
         self._asleep = asleep
         self._find_app = find_app
+        self._locked = locked
         self._user_at = clock()  # the latest sign of the user, or the start
         self._link: _Link | None = None
         self._main: asyncio.Task | None = None
@@ -684,14 +695,25 @@ class LiveBridge:
         A call that is running or waiting for approval is not cut short for idleness, but
         calls that do nothing do not keep the session alive.
         """
+        locking = asyncio.ensure_future(self._locked(self._warn_of_lock))
+        try:
+            return await self._until_nobody_is_there(locking)
+        finally:
+            locking.cancel()
+            await asyncio.wait([locking])
+
+    async def _warn_of_lock(self) -> None:
+        await self._emit(protocol.warning("lock"))
+
+    async def _until_nobody_is_there(self, locking: asyncio.Future) -> dict:
         slept = self._asleep()
         while True:
             running = self._running_call()
-            if running:
-                await asyncio.wait([running], timeout=_IDLE_POLL)
-            else:
-                await asyncio.sleep(_IDLE_POLL)
-            if self._asleep() - slept >= _ASLEEP:
+            watched = [locking, running] if running else [locking]
+            await asyncio.wait(watched, timeout=_IDLE_POLL, return_when=asyncio.FIRST_COMPLETED)
+            if locking.done():
+                reason = "lock"
+            elif self._asleep() - slept >= _ASLEEP:
                 reason = "suspend"
             elif self._is_idle() and (not self._running_call() or (running and running.done())):
                 reason = "idle"
@@ -727,21 +749,28 @@ class LiveBridge:
         if len(pixels) == SIZE:
             self._overview = pixels
 
-    async def frame(self, jpeg: bytes) -> None:
+    async def frame(self, jpeg: bytes, grabbed_at: float | None = None) -> None:
+        """Take a frame; grabbed_at is when its capture began, if that is known.
+
+        The page grabs a frame only after sending the one before, so without it a frame is
+        newer than that one's arrival, however long it took to encode, but for the lag.
+        """
         now = self._clock()
         previous, self._frame_arrived = self._frame_arrived, now
+        if grabbed_at is None:
+            after, surely_after = previous, previous - _CAPTURE_LAG
+        else:
+            after = surely_after = grabbed_at
         self._frames += 1
-        shot = self._newest = Shot(jpeg, self._overview, previous)
-        self._newest_after = previous
+        shot = self._newest = Shot(jpeg, self._overview, after)
+        self._newest_after = after
         self._overview = None
         if not (link := self._link):
             return
         if link.after is None:
             if now - self._last_frame < _FRAME_INTERVAL:
                 return
-        # The page grabs a frame only after sending the one before, so this one
-        # is newer than that one's arrival, however long it took to encode.
-        elif previous < link.after:
+        elif surely_after < link.after:
             return
         link.after = None
         self._last_frame = now
@@ -1316,6 +1345,7 @@ class LiveBridge:
             self.tracer.call_result(call.id, result)
             # The model should see what the action did before it hears that it ran.
             picture = None
+            focus_went = any(result is refusal for refusal in _FOCUS_WENT)
             if "ok" in result:
                 picture = await self._see_result(link)
                 self.tracer.seen(call.id)
@@ -1323,11 +1353,11 @@ class LiveBridge:
                 picture = self._newest
             elif result is _NO_FRAME:  # with it, the model's next click has something to go by
                 picture = self._current(_MAX_FRAME_AGE if risky else _STALLED)
-            elif result is _MOVED or result is _ELSEWHERE:
+            elif focus_went:
                 await self._sheet_gone()
                 picture = await self._see_result(link)
             window = None
-            if "ok" in result or result is _MOVED or result is _ELSEWHERE:
+            if "ok" in result or focus_went:
                 window = await self._desktop.windows.active()
             if generation != self._guard.generation:  # stopped: nothing to act on
                 picture = None
@@ -1395,7 +1425,7 @@ class LiveBridge:
         """Send the next frame at once and return it, or None if it takes too long."""
         link.frame = None  # taken too early
         link.fresh = sent = asyncio.get_running_loop().create_future()
-        link.after = self._clock() + _CAPTURE_LAG
+        link.after = self._clock()
         await _first_of(sent, self._sleep(_RESULT_WAIT))  # which cancels it if late
         return None if sent.cancelled() else sent.result()
 
@@ -1509,6 +1539,8 @@ class LiveBridge:
             return _MOVED
         except Elsewhere:
             return _ELSEWHERE
+        except Closed:
+            return _CLOSED
         except NotSent as exc:
             return self._refused({"error": str(exc)})
         finally:
@@ -1621,15 +1653,14 @@ class LiveBridge:
         """
         windows = self._desktop.windows
         now = await windows.focus()
-        if now is not target:
-            raise Elsewhere
-        if target is None:
+        if target is None and windows.times_focused != focused:
             for_desktop = call.name == "press_keys" and (
                 {_code(key) for key in call.args["keys"]} & _META_KEYS
             )
-            asked_over = windows.times_focused != focused and not for_desktop
-            if asked_over or windows.others_focused != others:
-                raise Elsewhere
+            if not for_desktop:
+                raise Closed
+        if now is not target or (target is None and windows.others_focused != others):
+            raise Elsewhere
 
     async def _wait_for_user(
         self, link: _Link, call: types.FunctionCall, generation: int

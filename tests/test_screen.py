@@ -131,12 +131,13 @@ class FakeScreen:
 
 class FakeBridge:
     def __init__(self):
-        self.taken = []
+        self.taken, self.times = [], []
 
     def overview(self, pixels):
         self.taken.append(len(pixels))
 
-    async def frame(self, jpeg):
+    async def frame(self, jpeg, grabbed_at):
+        self.times.append(grabbed_at)
         self.taken.append(jpeg[:3])
 
 
@@ -178,6 +179,22 @@ async def test_a_picture_goes_to_the_bridge(rig):
     await rig.look()
     assert rig.bridge.taken == FRAME * 2
     assert rig.told == [(True, False)]
+
+
+async def test_the_bridge_hears_when_the_grab_began(rig):
+    """Not when it ended: what the picture shows may be as old as that."""
+    rig.now = 5.0
+    rig.screen.gate.clear()
+    rig.watcher.look()
+    async with asyncio.timeout(5):
+        while not rig.screen.grabs:
+            await asyncio.sleep(0.001)
+    rig.now = 6.0
+    rig.screen.gate.set()
+    async with asyncio.timeout(5):
+        while not rig.bridge.times:
+            await asyncio.sleep(0.001)
+    assert rig.bridge.times == [5.0]
 
 
 async def test_one_picture_at_a_time(rig):
