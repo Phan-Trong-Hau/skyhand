@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { htmlFiles as docsFiles } from "../docs/outputs";
 import { COPY, type Lang } from "../src/copy";
@@ -8,8 +9,10 @@ import { LEVELS } from "../../web/src/lib/level";
 import { CODE } from "../../web/src/playground/session";
 import { KEYS } from "../src/keys";
 import type { PageName } from "../src/layout";
-import { MOVED, pageFiles, PAGES, REDIRECTS, renderPage } from "../src/page";
+import { SITE } from "../src/meta";
+import { MOVED, pageFiles, PAGES, REDIRECTS, renderPage, siteMap } from "../src/page";
 import { downloads, RELEASE, REPO } from "../src/release";
+import { brokenLinks } from "../scripts/links";
 
 const repo = join(import.meta.dirname, "../..");
 const read = (path: string) => readFileSync(join(repo, path), "utf8");
@@ -314,11 +317,59 @@ it("has no colours of its own", () => {
   }
 });
 
+const site = new Map([...pageFiles(), ...docsFiles()]);
+const isPage = (html: string) => !html.includes('content="noindex"');
+
+it("tells those who show a link where each page is, with a picture", () => {
+  for (const [file, render] of site) {
+    const html = render();
+    if (!isPage(html)) continue;
+    const lang = file.startsWith("vi/") ? "vi" : "en";
+    const property = (name: string) => new RegExp(`<meta (?:property|name)="${name}" content="([^"]+)"`).exec(html)?.[1];
+    expect(property("og:url"), file).toBe(`${SITE}${file.replace(/index\.html$/, "")}`);
+    expect(property("og:image"), file).toBe(`${SITE}card-${lang}.jpg`);
+    expect(property("og:title"), file).toBe(/<title>([^<]+)</.exec(html)![1]);
+    expect(property("twitter:card"), file).toBe("summary_large_image");
+  }
+  for (const lang of langs) expect(existsSync(join(repo, `site/public/card-${lang}.jpg`))).toBe(true);
+});
+
+it("lists every page in the sitemap, and nothing else", () => {
+  const listed = all(siteMap(), /<loc>([^<]+)</g).map((url) => `${url.slice(SITE.length)}index.html`);
+  expect(listed.sort()).toEqual([...site].filter(([, render]) => isPage(render())).map(([file]) => file).sort());
+});
+
+it("has a page for addresses that are not there, whose links work in any folder", () => {
+  const html = site.get("404.html")!();
+  const base = new URL(/<base href="([^"]+)"/.exec(html)![1]!, "https://site.test/skyhand/no/such/page");
+  expect(all(html, /<a href="([^"]+)"/g).map((href) => new URL(href, base).pathname)).toEqual(["", "vi/"].map((path) => new URL(SITE).pathname + path));
+});
+
 it("says that it is an alpha, and for which system", () => {
-  const docs = docsFiles();
   for (const lang of langs) {
     expect(renderPage(lang)).toMatch(/<span class="mark">Alpha<\/span>Pop!_OS COSMIC, /);
-    expect(docs.get(`${fileOf(lang, "home")}docs/index.html`)!()).toContain('<span class="mark">Alpha</span>');
+    expect(site.get(`${fileOf(lang, "home")}docs/index.html`)!()).toContain('<span class="mark">Alpha</span>');
+  }
+});
+
+it("finds broken links in a built site, which the build then refuses", () => {
+  const dist = mkdtempSync(join(tmpdir(), "skyhand-links-"));
+  const files = {
+    "index.html": '<a href="./docs/#here"></a><a href="docs/#gone"></a><a href="/docs/"></a><a href="https://example.com/x"></a><img src="./a.png">',
+    "docs/index.html": '<h2 id="here"></h2><a href="../"></a><a href="../none/"></a>',
+    "404.html": '<base href="/skyhand/"><a href="./docs/"></a>',
+    "a.css": 'a { background: url("./b.png") }',
+  };
+  try {
+    for (const [file, text] of Object.entries(files)) {
+      mkdirSync(dirname(join(dist, file)), { recursive: true });
+      writeFileSync(join(dist, file), text);
+    }
+    expect(brokenLinks(dist).sort()).toEqual([
+      "a.css: ./b.png", "docs/index.html: ../none/", "index.html: ./a.png", "index.html: /docs/", "index.html: docs/#gone has no such part",
+    ]);
+  } finally {
+    rmSync(dist, { recursive: true });
   }
 });
 

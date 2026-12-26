@@ -1,7 +1,9 @@
 /** The landing pages, in each language, and the files that each one loads. Runs at build time, in vite.config.ts. */
+import { pathOf, readPages } from "../docs/pages.ts";
 import { COPY, type Lang } from "./copy.ts";
 import { installSection } from "./install.ts";
 import { layout, type PageName } from "./layout.ts";
+import { icons, SITE, sitemap } from "./meta.ts";
 import { RELEASE } from "./release.ts";
 import { attribute, home } from "./sections.ts";
 
@@ -52,13 +54,45 @@ const redirect = (lang: Lang, id: string) => `<!doctype html>
 </html>
 `;
 
+/**
+ * GitHub Pages shows it for any address that is not there, in any folder: so links start at the site's top, from <base>.
+ * The language is not known, so it speaks both.
+ */
+const missing = () => `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; img-src 'self'; font-src 'self'; base-uri 'self'; form-action 'none'" />
+  <base href="${new URL(SITE).pathname}" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="robots" content="noindex" />
+  <title>Page not found · Skyhand</title>
+  ${icons("../assets/logo")}
+  <link rel="stylesheet" href="/src/css/missing.css" />
+</head>
+<body>
+  <main>
+    <img src="../assets/logo/skyhand.svg" alt="" width="64" height="64" />
+    <h1>Page not found</h1>
+    <p lang="vi">Không tìm thấy trang</p>
+    <div><a href="./">Home</a> <a href="./vi/" lang="vi">Trang chủ</a></div>
+  </main>
+</body>
+</html>
+`;
+
+/** Every page of its own, in both languages; not the redirects. */
+export const siteMap = (): string =>
+  sitemap([...(Object.keys(PAGES) as PageName[]).map((name) => (name === "home" ? "" : `${name}/`)), ...readPages("en").map(({ name }) => pathOf(name))]);
+
 /** Every page by its file in the site. */
 export const pageFiles = (): Map<string, () => string> =>
-  new Map((["en", "vi"] as const).flatMap((lang) => {
+  new Map([["404.html", missing] as const, ...(["en", "vi"] as const).flatMap((lang) => {
     const folder = lang === "vi" ? "vi/" : "";
     return [
       ...(Object.keys(PAGES) as PageName[]).map((name) =>
         [`${folder}${name === "home" ? "" : `${name}/`}index.html`, () => renderPage(lang, name)] as const),
       ...Object.entries(REDIRECTS).map(([path, id]) => [`${folder}${path}/index.html`, () => redirect(lang, id)] as const),
     ];
-  }));
+  })]);
