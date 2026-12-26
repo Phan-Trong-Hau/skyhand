@@ -213,6 +213,25 @@ async def test_click_order(rig):
     assert names(rig.ptr.events) == ["ABS_X", "ABS_Y", "BTN_LEFT:1", "BTN_LEFT:0"]
 
 
+async def test_no_wait_once_the_last_input_is_out(rig):
+    """What the screen needs after that is the settle's, see tools.py."""
+    await placed(rig, 500, 500)
+    waits = []
+    for act, args in (("click", ()), ("scroll", (3,))):
+        rig.sleeps.clear()
+        rig.log.clear()
+        rig.hook = lambda: waits.append(len(rig.log))
+        await getattr(rig.desktop, act)(500, 500, *args)
+        assert waits[-1] < len(rig.log)
+
+
+async def test_a_long_scroll_is_quick(rig):
+    await placed(rig, 500, 500)
+    await rig.desktop.scroll(500, 500, 10)
+    assert len(rig.wheel.events) == 10
+    assert sum(rig.sleeps) < 0.25
+
+
 @pytest.mark.parametrize("button", ["right", "middle"])
 async def test_other_buttons(rig, button):
     await rig.desktop.click(1, 1, button=button)
