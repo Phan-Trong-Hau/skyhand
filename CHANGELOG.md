@@ -1,9 +1,9 @@
 # Changelog
 
 The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-Nothing has been released yet: what is below will be 0.1.0.
+0.1.0 is an alpha.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-26
 
 ### Added
 
