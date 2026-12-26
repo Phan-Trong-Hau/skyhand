@@ -254,6 +254,15 @@ export const en = {
     failed: "The language was not changed: cannot reach Skyhand.",
   },
 
+  hearing: {
+    title: "I speak",
+    text: "With one language chosen, Skyhand listens for it alone, so that noise is not taken for another.",
+    any: "Any language",
+    locked: "The language you speak is fixed during a session.",
+    refused: "Not changed: there is a session. End it and try again.",
+    failed: "Not changed: cannot reach Skyhand, or it could not save this.",
+  },
+
   idle: {
     title: "End a forgotten session",
     text: "After this long without a word or message from you and without an action, the session ends and control turns off.",

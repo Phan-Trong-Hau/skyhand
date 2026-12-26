@@ -13,6 +13,11 @@ from .config import replace_file
 log = logging.getLogger(__name__)
 
 
+ANY = "any"
+# What Gemini is told the speech may be, by the user's choice.
+HEARD: dict[str, tuple[str, ...]] = {ANY: (), "vi": ("vi-VN",), "en": ("en-US",)}
+
+
 class Language:
     """The user's choice, kept in a file that holds only its code. Any other means English."""
 
@@ -29,15 +34,32 @@ class Language:
         self.value = value
 
 
-def _read(path: Path | None) -> str:
+class Hearing:
+    """Which language the user speaks, so that noise is not heard as another. "any": not said."""
+
+    def __init__(self, path: Path | None = None):
+        self._path = path
+        self.value = _read(path, HEARD, ANY)
+
+    def save(self, value: str) -> None:
+        if value not in HEARD:
+            raise ValueError("unknown language")
+        if self._path:
+            self._path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            replace_file(self._path, f"{value}\n".encode())
+        self.value = value
+
+
+def _read(path: Path | None, known=None, default: str = "") -> str:
+    known, default = known or VOICES, default or DEFAULT_LANGUAGE
     try:
-        saved = path.read_text(encoding="utf-8").strip() if path else DEFAULT_LANGUAGE
+        saved = path.read_text(encoding="utf-8").strip() if path else default
     except FileNotFoundError:
-        return DEFAULT_LANGUAGE
+        return default
     except (OSError, UnicodeError) as exc:
         log.warning("language unreadable (%s)", type(exc).__name__)
-        return DEFAULT_LANGUAGE
-    return saved if saved in VOICES else DEFAULT_LANGUAGE
+        return default
+    return saved if saved in known else default
 
 
 @dataclass(frozen=True)

@@ -3,6 +3,16 @@
 The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 0.1.0 is an alpha.
 
+## [Unreleased]
+
+### Added
+
+- A setting for the language you speak (any, Vietnamese or English), so that noise is not taken for another.
+
+### Fixed
+
+- Skyhand answers in the language you speak.
+
 ## [0.1.0] - 2026-12-26
 
 ### Added

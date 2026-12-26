@@ -1891,3 +1891,12 @@ def test_a_session_gets_the_idle_time_chosen_last(monkeypatch, tmp_path):
             with ws(client) as sock:
                 sync(sock)
     assert given == [5, 30]
+
+
+def test_the_spoken_language_is_any_until_chosen(speaking):
+    client = speaking[1]
+    assert client.get("/api/hearing", headers=AUTH).json() == {"hearing": "any"}
+    assert client.put("/api/hearing", headers=AUTH, json={"hearing": "vi"}).status_code == 200
+    assert client.get("/api/hearing", headers=AUTH).json() == {"hearing": "vi"}
+    assert client.put("/api/hearing", headers=AUTH, json={"hearing": "xx"}).status_code == 400
+    assert client.get("/api/hearing").status_code == 401

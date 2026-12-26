@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { KeyRound } from "lucide-react";
 import { type FormEvent, type RefObject, useEffect, useState } from "react";
+import { type Hearing, HEARING, readHearing, writeHearing } from "../lib/hearing";
 import { changeLanguage, type Language, LANGUAGES, useLanguage, useText } from "../lib/language";
 import { IDLE_MINUTES, readIdle, writeIdle } from "../lib/idle";
 import { type KeyState, readKeyState, writeKey } from "../lib/key";
@@ -103,6 +104,7 @@ function Settings({ close, saved, sheet }: ContentProps) {
     <form onSubmit={(event) => void save(event)} className="contents">
       <Title>{t.settings}</Title>
       <Languages locked={state?.locked ?? false} changed={() => setResult(null)} />
+      <HearingChoice locked={state?.locked ?? true} />
       <IdleTime locked={state?.locked ?? true} />
       <div id="settings-text" className="mt-4 shrink-0 text-pretty text-[13px] text-ink-2">
         <p className="text-[15px] font-semibold text-ink">{t.key.title}</p>
@@ -196,6 +198,55 @@ function Languages({ locked, changed }: { locked: boolean; changed: () => void }
         ))}
       </div>
       <p id="settings-language-note" role="status" className={clsx("px-1", problem && "text-stop-ink")}>
+        {locked ? t.locked : problem}
+      </p>
+    </div>
+  );
+}
+
+/** Each language by its own name, as above. */
+function HearingChoice({ locked }: { locked: boolean }) {
+  const t = useText().hearing;
+  const [hearing, setHearing] = useState<Hearing | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  useEffect(() => {
+    let over = false;
+    void readHearing().then((found) => !over && setHearing(found));
+    return () => {
+      over = true;
+    };
+  }, []);
+  if (hearing === null) return null;
+  const change = async (wanted: Hearing) => {
+    const problem = await writeHearing(wanted);
+    setProblem(problem);
+    if (!problem) setHearing(wanted);
+  };
+  return (
+    <div className="mt-4 shrink-0 text-[13px] text-ink-2">
+      <div className="flex items-center justify-between gap-3">
+        <label htmlFor="settings-hearing" className="text-[15px] font-semibold text-ink">
+          {t.title}
+        </label>
+        <select
+          id="settings-hearing"
+          aria-describedby="settings-hearing-text settings-hearing-note"
+          value={hearing}
+          disabled={locked}
+          onChange={(event) => void change(event.target.value as Hearing)}
+          className="h-9 shrink-0 rounded-[14px] bg-well px-3 text-[14px] text-ink outline-none focus-visible:outline-3 focus-visible:outline-accent/70 disabled:text-ink-2"
+        >
+          {HEARING.map((id) => (
+            <option key={id} value={id}>
+              {LANGUAGES.find((known) => known.id === id)?.name ?? t.any}
+            </option>
+          ))}
+        </select>
+      </div>
+      <p id="settings-hearing-text" className="mt-1 text-pretty">
+        {t.text}
+      </p>
+      <p id="settings-hearing-note" role="status" className={clsx("px-1", problem && "text-stop-ink")}>
         {locked ? t.locked : problem}
       </p>
     </div>

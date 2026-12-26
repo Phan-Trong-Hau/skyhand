@@ -244,6 +244,15 @@ export const vi: Text = {
     failed: "Chưa đổi được ngôn ngữ: không kết nối được với Skyhand.",
   },
 
+  hearing: {
+    title: "Tôi nói",
+    text: "Khi chọn một ngôn ngữ, Skyhand chỉ nghe ngôn ngữ đó, để tiếng ồn không bị hiểu thành tiếng khác.",
+    any: "Tự động",
+    locked: "Không đổi ngôn ngữ bạn nói được khi đang có phiên.",
+    refused: "Chưa đổi được: đang có phiên. Hãy kết thúc phiên rồi thử lại.",
+    failed: "Chưa đổi được: không kết nối được với Skyhand, hoặc Skyhand không lưu được.",
+  },
+
   idle: {
     title: "Kết thúc phiên bị bỏ quên",
     text: "Sau chừng này thời gian bạn không nói, không nhắn và không có thao tác nào, phiên sẽ kết thúc và điều khiển tắt.",
