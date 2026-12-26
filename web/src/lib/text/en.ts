@@ -254,6 +254,15 @@ export const en = {
     failed: "The language was not changed: cannot reach Skyhand.",
   },
 
+  hearing: {
+    title: "I speak",
+    text: "With one language chosen, Skyhand listens for it alone, so that noise is not taken for another.",
+    any: "Any language",
+    locked: "The language you speak is fixed during a session.",
+    refused: "Not changed: there is a session. End it and try again.",
+    failed: "Not changed: cannot reach Skyhand, or it could not save this.",
+  },
+
   idle: {
     title: "End a forgotten session",
     text: "After this long without a word or message from you and without an action, the session ends and control turns off.",
@@ -428,7 +437,9 @@ export const en = {
     micRefused:
       "The microphone was not changed: Skyhand is working. Wait a few seconds and press again.",
     manyMonitors:
-      "Control stays off: this computer has more than one screen, so clicks could land on the wrong one. Leave only one screen on.",
+      "Control stays off: Skyhand cannot tell your screens apart here, so clicks could land on the wrong one. Leave only one screen on.",
+    monitorsChanged:
+      "A screen was plugged in or out, so control is off.",
     noSession: "Not sent: there is no session.",
     checkMonitor:
       "The browser does not say what you are sharing. Make sure that you chose your entire screen.",
@@ -459,6 +470,7 @@ export const en = {
     type_text: "Type text",
     press_keys: "Press keys",
     open_app: "Open an application",
+    switch_screen: "Go to another screen",
     click: "Click",
     doubleClick: "Double-click",
     rightClick: "Right-click",
@@ -472,6 +484,7 @@ export const en = {
 
   errors: {
     controlOff: "Control is off",
+    otherScreen: "Not done: this was on another screen",
     denied: "You did not allow it",
     stopped: "Stopped",
     busy: "Busy, so the action was skipped",
@@ -489,7 +502,7 @@ export const en = {
     switch: "switch pressed",
     start: "turned on by itself as the session began",
     esc: "Esc key in Skyhand's window",
-    monitor: "another screen was connected",
+    monitor: "a screen was plugged in or out",
     level: "permission level changed",
     idle: "the session ended by itself, as you were away",
     suspend: "the computer was asleep",

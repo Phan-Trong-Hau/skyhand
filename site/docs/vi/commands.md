@@ -34,11 +34,12 @@ Gói .deb cài lệnh `skyhand`. AppImage nhận cùng các tham số.
 
 ## Script {#scripts}
 
-> `check_pointer.py`, `check_grounding.py` và `eval.py` thao tác thật trên máy bạn.
+> `check_pointer.py`, `try_monitors.py`, `check_grounding.py` và `eval.py` thao tác thật trên máy bạn.
 
 | Script | Tác dụng |
 | --- | --- |
 | `scripts/check_pointer.py` | Đưa con trỏ tới 5 điểm, không bấm |
+| `scripts/try_monitors.py` | Đưa con trỏ qua lại giữa hai màn hình, không bấm và không chụp, rồi cho biết Skyhand có làm việc được với chúng không |
 | `scripts/check_grounding.py` | Mở một trang có 10 nút ở cổng 8766, để đo độ chính xác khi bấm |
 | `scripts/probe_approval.py` | Thử duyệt bằng giọng nói với Gemini thật và giọng tổng hợp. `--action click`, `--language vi` |
 | `scripts/probe_usage.py --yes-use-quota` | Tìm hiểu với Gemini thật xem số token được báo cộng lại ra sao. Khi chưa biết điều đó, Skyhand không hiện token hay chi phí |

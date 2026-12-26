@@ -32,7 +32,7 @@ cd web && npm test
 
 > Khi đó Skyhand thao tác thật trên máy bạn.
 
-1. Chạy `scripts/check_pointer.py` và xem con trỏ có tới các góc và giữa màn hình không.
+1. Chạy `scripts/check_pointer.py` và xem con trỏ có tới các góc và giữa màn hình không. Nếu có hai màn hình, chạy thêm `scripts/try_monitors.py`: kết quả cuối phải là `VERDICT: PASS`.
 2. Chạy `scripts/check_grounding.py`, mở `http://127.0.0.1:8766/` toàn màn hình, rồi bảo Skyhand bấm các nút từ 1 đến 10 theo thứ tự. Phải đúng ít nhất 8 nút.
 3. Mở một trình soạn thảo trống, nói “Nhấn phím Enter”, rồi “cho phép” kèm mã số. Con trỏ phải xuống dòng.
 

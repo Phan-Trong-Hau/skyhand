@@ -24,7 +24,7 @@ from . import protocol
 from .config import ApiKey, Idle, Settings, read_level, save_level
 from .frames import SIZE
 from .history import TRACE_DAYS, History, Recorder
-from .language import VOICES, Language
+from .language import HEARD, VOICES, Hearing, Language
 from .live import LiveBridge
 from .safety import LEVELS, Guard
 from .screen import Grabber, Watcher
@@ -521,6 +521,7 @@ def create_app(
     api_key: ApiKey | None = None,
     language: Language | None = None,
     idle: Idle | None = None,
+    hearing: Hearing | None = None,
 ) -> FastAPI:
     """With a settings_file, the permission level is taken from it and kept there.
 
@@ -534,6 +535,7 @@ def create_app(
     api_key = api_key or ApiKey(settings.api_key)
     language = language or Language()
     idle = idle or Idle()
+    hearing = hearing or Hearing()
     if settings_file:
         guard.level = read_level(settings_file)
 
@@ -705,6 +707,27 @@ def create_app(
             return _reply({"ok": False}, 503)
         return _reply({"minutes": idle.value})
 
+    @app.get("/api/hearing")
+    async def get_hearing(request: Request) -> JSONResponse:
+        return _refuse_stranger(request, origins, token) or _reply({"hearing": hearing.value})
+
+    @app.put("/api/hearing")
+    async def put_hearing(request: Request) -> JSONResponse:
+        """Not during a session: the model could make itself deaf to the user's "stop"."""
+        if stranger := _refuse_stranger(request, origins, token):
+            return stranger
+        given = _parse_text(await request.body(), "hearing")
+        if given not in HEARD:
+            return _reply({"ok": False}, 400)
+        if locked():
+            return _reply({"ok": False}, 409)
+        try:
+            hearing.save(given)
+        except OSError as exc:
+            log.warning("spoken language not saved: %s", type(exc).__name__)
+            return _reply({"ok": False}, 503)
+        return _reply({"hearing": given})
+
     @app.get("/api/language")
     async def get_language(request: Request) -> JSONResponse:
         return _refuse_stranger(request, origins, token) or _reply({"language": language.value})
@@ -717,7 +740,7 @@ def create_app(
         given = _parse_text(await request.body(), "language")
         if given not in VOICES:
             return _reply({"ok": False}, 400)
-        if current is not None:
+        if locked():
             return _reply({"ok": False}, 409)
         try:
             language.save(given)

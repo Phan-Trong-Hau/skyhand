@@ -22,7 +22,7 @@ const vi = {
     text: "Bạn nói hoặc gõ việc cần làm. Skyhand di chuột, bấm và gõ thay bạn.",
     install: "Cài đặt",
     github: "GitHub",
-    runs: "Pop!_OS COSMIC, một màn hình",
+    runs: "Pop!_OS COSMIC, Wayland",
     heard: "Mở trình soạn thảo và gõ xin chào giúp mình.",
   },
   story: {
@@ -153,7 +153,7 @@ const vi = {
     none: ["Chưa có bản phát hành", "Trong lúc chờ, bạn tự dựng gói."],
     out: ["Phiên bản", "Tải về, kiểm tra rồi cài."],
     releases: "Các bản phát hành",
-    needs: ["Máy x86-64", "Phiên Wayland, một màn hình", "Khoá API Gemini"],
+    needs: ["Máy x86-64", "Phiên Wayland", "Khoá API Gemini"],
     tried: "Mới thử trên Pop!_OS 24.04 (COSMIC).",
     needsLabel: "Yêu cầu",
     method: "Cách cài",
@@ -207,7 +207,7 @@ const vi = {
   limits: {
     title: "Giới hạn",
     items: [
-      ["Mới thử trên một hệ", "Pop!_OS COSMIC với một màn hình. Có nhiều màn hình thì không bật điều khiển được."],
+      ["Mới thử trên một hệ", "Pop!_OS COSMIC, với một hoặc hai màn hình. Có lúc vẫn bấm nhầm, nhất là nút biểu tượng nhỏ."],
       ["Có thể bấm nhầm", "AI đoán vị trí từ hình ảnh, và có lúc hiểu sai ý bạn."],
       ["Có thể bị chữ trên màn hình lừa", "Một trang web hay email có thể xúi AI làm việc bạn không yêu cầu. Skyhand giảm được rủi ro này, không loại bỏ được."],
       ["Cần đeo tai nghe", "Tiếng vọng từ loa làm hỏng việc duyệt bằng giọng nói và có thể đặt lại giới hạn số thao tác."],
@@ -240,7 +240,7 @@ const en: Copy = {
     text: "Say or type what you need done. Skyhand moves the mouse, clicks and types for you.",
     install: "Install",
     github: "GitHub",
-    runs: "Pop!_OS COSMIC, one monitor",
+    runs: "Pop!_OS COSMIC, Wayland",
     heard: "Open the text editor and type hello for me.",
   },
   story: {
@@ -371,7 +371,7 @@ const en: Copy = {
     none: ["No release yet", "Until the first one, build the packages yourself."],
     out: ["Version", "Download it, verify it, install it."],
     releases: "Releases",
-    needs: ["An x86-64 computer", "A Wayland session, one monitor", "A Gemini API key"],
+    needs: ["An x86-64 computer", "A Wayland session", "A Gemini API key"],
     tried: "Tried only on Pop!_OS 24.04 (COSMIC).",
     needsLabel: "Requirements",
     method: "How to install",
@@ -425,7 +425,7 @@ const en: Copy = {
   limits: {
     title: "Limits",
     items: [
-      ["Tried on one system only", "Pop!_OS COSMIC with one monitor. With more than one, control cannot be turned on."],
+      ["Tried on one system only", "Pop!_OS COSMIC, with one monitor or two. It can still click the wrong thing, above all small icon buttons."],
       ["It can aim at the wrong thing", "The AI judges positions from a picture, and sometimes misunderstands you."],
       ["On-screen text can mislead it", "A web page or email can talk the AI into something you never asked for. Skyhand reduces this risk but cannot remove it."],
       ["You need headphones", "Echo from the speakers interferes with voice approval and can reset the action limit."],

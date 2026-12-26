@@ -11,6 +11,7 @@ let status: number;
 let sent: string[];
 let languageStatus: number;
 let idle: { minutes?: number; status: number };
+let hearing: { hearing?: string; status: number };
 const saved = vi.fn();
 
 const field = () => screen.queryByLabelText<HTMLInputElement>(/API key$/);
@@ -27,10 +28,17 @@ beforeEach(() => {
   setLanguage("en");
   languageStatus = 200;
   idle = { minutes: 5, status: 200 };
+  hearing = { hearing: "any", status: 200 };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     if (url === "/api/language") {
       sent.push(`${init.method} ${init.body as string}`);
       return { status: languageStatus, json: async () => JSON.parse(init.body as string) };
+    }
+    if (url === "/api/hearing") {
+      if (init.method === "PUT") sent.push(`hearing ${init.body as string}`);
+      if (init.method === "PUT" && hearing.status === 200) hearing.hearing = JSON.parse(init.body as string).hearing;
+      const body = init.method === "PUT" && hearing.status !== 200 ? { ok: false } : { hearing: hearing.hearing };
+      return { status: hearing.status, json: async () => body };
     }
     if (url === "/api/idle") {
       if (init.method === "PUT") sent.push(`idle ${init.body as string}`);
@@ -175,4 +183,23 @@ test("without an answer there is no idle time to choose", async () => {
   idle.minutes = undefined;
   await open();
   expect(idleTime()).toBeNull();
+});
+
+const spoken = () => screen.queryByLabelText<HTMLSelectElement>("I speak");
+const chooseSpoken = (value: string) => act(async () => fireEvent.change(spoken()!, { target: { value } }));
+
+test("the language spoken is chosen here", async () => {
+  await open();
+  expect(spoken()!.value).toBe("any");
+  await chooseSpoken("vi");
+  expect(sent).toEqual(['hearing {"hearing":"vi"}']);
+  expect(spoken()!.selectedOptions[0]!.textContent).toBe("Tiếng Việt");
+});
+
+test("the old language spoken stays when the server refuses", async () => {
+  await open();
+  hearing.status = 409;
+  await chooseSpoken("vi");
+  expect(spoken()!.value).toBe("any");
+  expect(screen.getByText("Not changed: there is a session. End it and try again.")).toBeTruthy();
 });

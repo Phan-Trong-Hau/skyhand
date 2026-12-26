@@ -299,6 +299,12 @@ def test_the_model_is_led_away_from_the_launcher():
     assert "open_app" in tools["press_keys"] and "launcher" in tools["open_app"]
 
 
+def test_the_model_gets_the_screen_in_high_resolution():
+    """At the default, clicks go wide as soon as the screen is not the first it was shown."""
+    config = build_config(None, "needed")
+    assert config.media_resolution == types.MediaResolution.MEDIA_RESOLUTION_HIGH
+
+
 def test_config_has_compression_resumption_tools_minimal_thinking():
     config = build_config("h1", "ask")
     assert config.response_modalities == ["AUDIO"]
@@ -349,8 +355,9 @@ def test_system_instruction(language):
 
 def test_each_language_has_its_own_words_for_the_model():
     english, vietnamese = (system_instruction(VOICES[name]) for name in ("en", "vi"))
-    assert "Reply briefly in English, or in another language if the user speaks that." in english
-    assert "Reply briefly in Vietnamese, or in another" in vietnamese
+    assert "Reply briefly, in the language of the user's latest spoken or typed words" in english
+    assert "clear language, in Vietnamese." in vietnamese
+    assert "clear language, in English." in english
     assert 'Never say the words "allow" or "approve" in any form' in english
     assert 'Never say the words "cho phép" or "đồng ý", not even in a question' in vietnamese
     assert "the red STOP button" in english and "the red DỪNG button" in vietnamese
@@ -5908,3 +5915,13 @@ async def test_opening_an_application_keeps_the_session_alive(bench, rig, quick)
     b.now += 299
     await polls()
     assert not b.task.done()
+
+
+def test_one_spoken_language_is_the_only_one_listened_for():
+    chosen = build_config(None, "full", hearing="vi")
+    assert chosen.input_audio_transcription.language_codes == ["vi-VN"]
+    assert "The user speaks only Vietnamese." in chosen.system_instruction
+    assert '"stop" and "dừng" still mean stop' in chosen.system_instruction
+    free = build_config(None, "full")
+    assert free.input_audio_transcription.language_codes is None
+    assert "speaks only" not in free.system_instruction

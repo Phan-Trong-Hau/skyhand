@@ -3,11 +3,13 @@
 The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 0.1.0 is an alpha.
 
-## [0.1.0] - 2026-12-26
+## [0.1.0] - 2026-12-27
 
 ### Added
 
-- Control of the mouse and keyboard by voice or by typed messages, through Gemini Live, on Pop!_OS COSMIC (Wayland) with one monitor.
+- A setting for the language you speak (any, Vietnamese or English), so that noise is not taken for another.
+- Several monitors on COSMIC, one at a time: `switch_screen` goes to another.
+- Control of the mouse and keyboard by voice or by typed messages, through Gemini Live, on Pop!_OS COSMIC (Wayland).
 - Approval of risky actions, by voice with a number or with a button, enforced by the program and not by the model.
 - Three permission levels: Ask for everything, When needed (the default) and Full.
 - STOP in the window, on the screen (COSMIC), in the tray, with `Esc`, by saying "stop" or "dừng", and with `skyhand --stop`.
@@ -23,3 +25,7 @@ The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](h
 - A desktop app as a `.deb` and an AppImage for x86-64, and running from source in a browser.
 - `skyhand --doctor`, which checks that the computer is ready.
 - The licences of everything in the packages, in `THIRD_PARTY_NOTICES.txt` next to the program.
+
+### Known limits
+
+- It can still click the wrong thing, above all small icon buttons and rows close together.

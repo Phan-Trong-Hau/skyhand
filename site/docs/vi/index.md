@@ -20,6 +20,6 @@ Gemini Live nghe bạn và nhìn màn hình; Skyhand di chuột thật và nhấ
 
 - Máy x86-64 chạy Linux. Skyhand được làm cho Pop!_OS COSMIC và mới thử trên Pop!_OS 24.04.
 - Phiên Wayland. Trong phiên X11, ứng dụng có thể chia sẻ màn hình mà không hỏi bạn.
-- Một màn hình. Có nhiều màn hình thì không bật điều khiển được.
+- Một màn hình, hoặc nhiều màn hình trên COSMIC, khi đó Skyhand làm việc trên từng màn hình một. Trên desktop khác, có hơn một màn hình thì không bật điều khiển được.
 - Kết nối mạng và một khoá API Gemini.
 - Micro và tai nghe không bắt buộc: bạn gõ cũng được.

@@ -4,6 +4,7 @@ import sys
 
 import skyhand.__main__ as entry  # PyInstaller does not follow "from skyhand import __main__"
 from skyhand.language import VOICES
+from skyhand.monitors import Monitors
 from skyhand.screen import encode
 from skyhand.stop_button import draw
 from skyhand.wayland import Raw
@@ -13,8 +14,9 @@ from skyhand.windows import Windows
 class NoDesktop:
     """For checking a package where /dev/uinput is missing: it can do nothing at all."""
 
-    def __init__(self, windows: Windows):
+    def __init__(self, windows: Windows, monitors: Monitors | None = None):
         self.windows = windows
+        self.monitors = monitors
 
     def close(self) -> None:
         pass

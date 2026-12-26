@@ -5,7 +5,7 @@ from fakes import an_app, names
 from google.genai import types
 
 from skyhand.safety import Guard
-from skyhand.tools import DECLARATIONS, SETTLE, dispatch
+from skyhand.tools import DECLARATIONS, SETTLE, declarations, dispatch
 
 OK = {"ok": True}
 
@@ -43,6 +43,7 @@ def test_settle_times():
         "drag": 0.6,
         "press_keys": 0.6,
         "open_app": 0.6,
+        "switch_screen": 0.2,
     }
 
 
@@ -276,3 +277,22 @@ async def test_stop_while_waiting_for_the_window_ends_the_wait(rig, guard):
     result = await dispatch("open_app", {"name": "Notes"}, rig.desktop, guard, app=an_app())
     assert result == {"error": "stopped"}
     assert len(rig.sleeps) == 1 and rig.windows.asked == []
+
+
+@pytest.mark.parametrize("args", [{}, {"screen": 1}, {"screen": ""}, {"screen": "x" * 41}])
+async def test_switch_screen_needs_a_name(rig, guard, args):
+    assert "screen must be" in (await dispatch("switch_screen", args, rig.desktop, guard))["error"]
+
+
+async def test_switch_screen_with_one_monitor(rig, guard):
+    result = await dispatch("switch_screen", {"screen": "bottom"}, rig.desktop, guard)
+    assert result == {"error": "no such screen; there are: only one"}
+    assert rig.log == []
+
+
+def test_switch_screen_is_offered_with_several_monitors_only():
+    assert declarations([]) == DECLARATIONS
+    *others, switch = declarations(["left", "right"])
+    assert others == DECLARATIONS
+    types.FunctionDeclaration(**switch)
+    assert switch["parameters"]["properties"]["screen"]["enum"] == ["left", "right"]

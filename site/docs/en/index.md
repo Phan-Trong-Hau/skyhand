@@ -20,6 +20,6 @@ Gemini Live hears you and sees your screen; Skyhand moves the real mouse and pre
 
 - An x86-64 computer with Linux. Skyhand is made for Pop!_OS COSMIC and has been tried only on Pop!_OS 24.04.
 - A Wayland session. Under X11 the app may share your screen without asking.
-- One monitor. With more than one, control cannot be turned on.
+- One monitor, or several on COSMIC, where Skyhand works on one at a time. On other desktops control cannot be turned on with more than one.
 - An internet connection and a Gemini API key.
 - A microphone and headphones are optional: you can type.

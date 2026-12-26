@@ -20,7 +20,10 @@ The model is not trusted: it reads the screen, and text on the screen can steer 
 | Only installed applications are opened, by name: no path, argument or shell. What was judged and shown is what runs. | `apps.py`, `live.py` |
 | An approved click runs only if the picture around the target is unchanged. | `frames.py` |
 | Keys never go to Skyhand's own window (known on COSMIC only). | `windows.py` |
-| No control with more than one monitor. | the page, and `server.py` when it captures |
+| With several monitors, no click or key unless the pointer, or the active window, is surely on the one that the model sees (COSMIC only). | `monitors.py`, `input.py`, `windows.py` |
+| An approval holds only for the monitor it was asked about. | `live.py` |
+| Plugging in, unplugging or moving a monitor turns control off. | `monitors.py`, `live.py` |
+| No control with several monitors that cannot be told apart. | the page, and `server.py` when it captures |
 | No new API key and no new idle time during a session or for 2 seconds after it. | `server.py` |
 | A [forgotten session](sessions.md#idle) ends, and turns control off. | `live.py`, `_until_left_alone` |
 
@@ -53,3 +56,5 @@ The log has one line per event, without speech, typed text, keys or pictures.
 - **Voices are not recognised.** Anyone in the room can approve. What may be echo from the speakers does not reset the action limit, but echo that comes unusually late can.
 - **Other programs that run as you** are out of scope, and so is a command that you let the model run in a terminal. Either can edit the settings.
 - **The number of monitors** comes from Chromium and, on COSMIC, the server. A browser that does not report it gives no protection.
+- **Empty monitor.** With several monitors, keys are refused while no window on the one worked on is active, `Super` included.
+- **Several monitors** have been tried on one real desktop with two. `scripts/try_monitors.py` checks yours.

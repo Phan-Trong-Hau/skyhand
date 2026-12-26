@@ -2,7 +2,7 @@
 
 **English** · [Tiếng Việt](README.vi.md)
 
-An assistant that controls your computer by voice, for Pop!_OS COSMIC (Wayland) with one monitor.
+An assistant that controls your computer by voice, for Pop!_OS COSMIC (Wayland).
 Gemini Live hears you and sees your screen; Skyhand moves the real mouse and presses real keys.
 
 > **Data leaves your computer.** Your voice, the messages you type, pictures of your whole screen and, on COSMIC, the name and
@@ -12,7 +12,7 @@ Gemini Live hears you and sees your screen; Skyhand moves the real mouse and pre
 > **Stay at the computer while control is on.** The AI can misunderstand you, miss, or be misled by text on the screen.
 > At the Full level it also deletes, sends and pays without asking. See the [remaining risks](site/docs/en/safety-model.md#risks).
 
-> **One monitor, Wayland only.** With more than one monitor, control stays off. Do not use Skyhand on X11: the app may share your screen
+> **Wayland only.** On COSMIC Skyhand works with several monitors, one at a time. Elsewhere control stays off with more than one. Do not use Skyhand on X11: the app may share your screen
 > without asking, and does not prevent this itself.
 
 **[Documentation](site/docs/en/index.md)**: [permission levels](site/docs/en/permissions.md) ·
@@ -24,7 +24,7 @@ Gemini Live hears you and sees your screen; Skyhand moves the real mouse and pre
 > **No release yet.** The [Releases page](https://github.com/Phan-Trong-Hau/skyhand/releases) is empty until the first one is out.
 > Until then, [build the packages yourself](#build-the-packages-yourself).
 
-You need an x86-64 computer with a Wayland session and one monitor, and a [Gemini API key](#first-run). A microphone is optional.
+You need an x86-64 computer with a Wayland session, and a [Gemini API key](#first-run). A microphone is optional.
 The packages have been tried only on Pop!_OS 24.04 (COSMIC).
 
 ### Download and verify

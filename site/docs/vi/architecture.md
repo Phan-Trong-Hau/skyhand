@@ -41,12 +41,17 @@ Toạ độ là số nguyên từ 0 đến 1000 trên cả màn hình, tính t�
 | `type_text` | `text` (tối đa 2.000 ký tự) |
 | `press_keys` | `keys` (1 đến 4 tên phím, như `["ctrl", "c"]`) |
 | `open_app` | `name`, tên một ứng dụng đã cài |
+| `switch_screen` | `screen`: `left`, `right`, `top` hoặc `bottom`. Chỉ có khi có nhiều màn hình |
 
 `open_app` dùng các mục `.desktop` mà trình mở ứng dụng sẽ hiện. Tên khớp nhiều ứng dụng thì bị từ chối, kèm danh sách ứng viên. Nếu ứng dụng đã có cửa sổ, Skyhand chuyển sang cửa sổ đó (trên COSMIC); nếu không, systemd chạy lệnh của mục đó, không qua shell và không chứa gì từ model. Kết quả cho biết có thấy cửa sổ không: `active`, `open` hoặc `not seen`.
 
 ## Chụp màn hình {#capture}
 
 Máy chủ chụp qua `ext-image-copy-capture-v1` nếu compositor có, như COSMIC, và không có hộp thoại. Nếu không, trang dùng `getDisplayMedia`. Trang xin từng hình một, nên khi trang treo thì model cũng không thấy gì.
+
+## Nhiều màn hình {#monitors}
+
+Trên COSMIC, Skyhand làm việc trên từng màn hình một: ban đầu là màn hình có con trỏ, sau đó là màn hình mà model chọn bằng `switch_screen` hoặc bạn đưa con trỏ tới. Hình chụp, cú bấm, phím và nút DỪNG đều thuộc màn hình đó. Con trỏ sang màn hình khác bằng các bước tương đối nhỏ, và trước mỗi lần bấm, compositor được hỏi lại xem con trỏ ở màn hình nào. Nếu không chắc chắn thì không bấm.
 
 ## Kết nối {#connection}
 

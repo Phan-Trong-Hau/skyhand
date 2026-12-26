@@ -69,7 +69,7 @@ class Run {
   mic: MediaStream | null = null;
   source: MediaStreamAudioSourceNode | null = null; // of the microphone
   served = false; // the server captures the screen
-  many = false; // and says that there is more than one
+  many = false; // and says that there are several, which it cannot tell apart
   stops: number | null = null; // the server's count when the user pressed Start
   armedOnce = false; // control was turned on by itself, or may no longer be
   asking: symbol | null = null; // the request for a microphone still open
@@ -224,13 +224,18 @@ export class SkyhandClient {
 
   private turnOn(message: ClientMessage): void {
     if (!this.run?.accepted || this.snapshot.state.armed) return;
-    const refused = manyMonitors() || this.run.many;
+    const refused = this.wrongMonitors();
     this.apply({ type: "arm_checked", problem: refused ? text().session.manyMonitors : null });
     if (!refused) this.run.send(message);
   }
 
+  /** A server that captures knows which monitor it works on; the page does not. */
+  private wrongMonitors(): boolean {
+    return this.run?.served ? this.run.many : manyMonitors();
+  }
+
   private monitorsChanged(): void {
-    if (!manyMonitors() && !this.run?.many) return;
+    if (!this.wrongMonitors()) return;
     if (this.snapshot.state.armed) this.apply({ type: "arm_checked", problem: text().session.manyMonitors });
     this.stop("monitor"); // in any case: an arm may be on its way
   }

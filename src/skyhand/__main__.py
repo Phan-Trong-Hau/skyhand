@@ -19,10 +19,11 @@ from .apps import Apps
 from .config import ApiKey, Idle, Settings, history_path, load_settings, settings_path
 from .history import History
 from .input import open_desktop
-from .language import Language
+from .language import Hearing, Language
 from .live import LiveBridge, gemini_connect
 from .lock import until_locked
 from .logging import show_events
+from .monitors import Monitors
 from .safety import Guard
 from .server import MAX_MESSAGE, Emit, create_app
 from .stop_button import StopButton
@@ -133,6 +134,7 @@ def main() -> None:
     settings = load_settings(os.environ, Path(".env"), need_key=False)
     api_key = ApiKey(settings.api_key, settings_path(os.environ).with_name(".env"))
     language = Language(settings_path(os.environ).with_name("language"))
+    hearing = Hearing(settings_path(os.environ).with_name("hearing"))
     idle = Idle(settings_path(os.environ).with_name("idle.json"))
     # Under systemd stdout goes to the journal, so the token must not be printed.
     service = os.environ.get("SKYHAND_SERVICE") == "1"
@@ -144,7 +146,8 @@ def main() -> None:
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         windows = Windows(socket_path(os.environ))
-        desktop = open_desktop(windows)  # blocks, so it comes before the event loop
+        monitors = Monitors(socket_path(os.environ))
+        desktop = open_desktop(windows, monitors)  # blocks, so it comes before the event loop
     except (PermissionError, UInputError):
         _fail(_UINPUT_HELP.format(**_UINPUT_WORDS[language.value]))
     guard = Guard(settings.max_actions)
@@ -159,6 +162,7 @@ def main() -> None:
                 guard,
                 emit,
                 language=language.value,
+                hearing=hearing.value,
                 idle_minutes=idle.value,
                 find_app=Apps(os.environ).find,
                 locked=until_locked,
@@ -177,11 +181,17 @@ def main() -> None:
             lambda: Screen(socket_path(os.environ)),
             windows,
             lambda pressed, tell: StopButton(
-                socket_path(os.environ), guard, pressed, tell, language.value
+                socket_path(os.environ),
+                guard,
+                pressed,
+                tell,
+                language.value,
+                lambda: monitors.current,
             ),
             api_key,
             language,
             idle,
+            hearing,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"

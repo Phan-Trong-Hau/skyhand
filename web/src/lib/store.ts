@@ -167,6 +167,7 @@ export function reduce(state: AppState, ev: ServerEvent | LocalEvent): AppState 
       return { ...initialState, warning: ev.warning, failures: state.failures + 1, ...kept };
     case "warning":
       if (!("code" in ev)) return { ...state, warning: ev.warning };
+      if (ev.code === "monitors") return { ...state, armProblem: { text: text().session.monitorsChanged } };
       if (ev.code === "lock") return { ...state, lockUnseen: true };
       return ev.code === "history" ? { ...state, unsaved: true } : { ...state, keysRefused: true };
     case "not_sent":

@@ -41,12 +41,17 @@ Coordinates are integers from 0 to 1000 across the screen, from the top left.
 | `type_text` | `text` (at most 2,000 characters) |
 | `press_keys` | `keys` (1 to 4 names, such as `["ctrl", "c"]`) |
 | `open_app` | `name`, of an installed application |
+| `switch_screen` | `screen`: `left`, `right`, `top` or `bottom`. Offered only with several monitors |
 
 `open_app` uses the `.desktop` entries that a launcher would show. A name that fits several is refused, with the candidates. If the application has a window, Skyhand switches to it (on COSMIC); otherwise systemd starts the entry's command, without a shell and without anything from the model in it. The answer says whether the window was seen: `active`, `open` or `not seen`.
 
 ## Screen capture {#capture}
 
 The server captures through `ext-image-copy-capture-v1` where the compositor has it, as COSMIC does, with no dialog. Otherwise the page uses `getDisplayMedia`. The page asks for each picture, so a page that hangs also blinds the model.
+
+## Several monitors {#monitors}
+
+On COSMIC Skyhand works on one monitor at a time: at first the one with the pointer, then the one that the model asks for with `switch_screen` or that you move the pointer to. Pictures, clicks, keys and the STOP button are all for that one. The pointer crosses in small relative steps, and the compositor is asked anew which monitor has it before each press. If that is not certain, nothing is pressed.
 
 ## Connection {#connection}
 

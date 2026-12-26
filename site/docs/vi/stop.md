@@ -8,7 +8,7 @@ was: stop
 
 Mỗi cách sau đều tắt điều khiển ngay, và chỉ bạn mới bật lại được:
 
-- nút **STOP** trong cửa sổ và, trên COSMIC, nút **DỪNG** ở góc dưới bên phải màn hình;
+- nút **STOP** trong cửa sổ và, trên COSMIC, nút **DỪNG** ở góc dưới bên phải màn hình mà Skyhand đang làm việc;
 - phím `Esc`, khi cửa sổ Skyhand đang được chọn;
 - nói hoặc gõ “dừng” hay “stop”;
 - **Dừng điều khiển** ở biểu tượng trên khay;
