@@ -178,6 +178,7 @@ class Bench:
         self.events, self.sleeps = [], []
         self.now = 100.0
         self.asleep = 0.0
+        self.locked = asyncio.Event()  # set to lock the screen
         self.app = an_app()  # what any name leads to, or the exception
         self.asked_for = []
         self.expire = False
@@ -204,6 +205,7 @@ class Bench:
             language=language,
             idle_minutes=idle,
             asleep=lambda: self.asleep,
+            locked=self.locked.wait,
             find_app=self.find_app,
         )
         rig.windows.clock = lambda: self.now
@@ -5676,6 +5678,33 @@ async def test_it_ends_after_the_computer_has_slept(bench, rig, quick):
     await ends_by_itself(b, "suspend", 0)
     assert b.of("armed") == [protocol.armed(False, "suspend")]
     assert not rig.log
+
+
+async def test_it_ends_at_once_when_the_screen_is_locked(bench, rig):
+    """Whoever is there then is not to be heard, nor to act. Without waiting for a poll."""
+    session = FakeSession([calls(("a", "press_keys", {"keys": ["enter"]}))])
+    b = bench(session, idle=0)
+    await b.start()
+    await until(lambda: b.of("confirm_request"))
+    stops = b.guard.stops
+    b.locked.set()
+    await asyncio.wait_for(asyncio.shield(b.task), 0.5)
+    assert b.events[-1] == protocol.session_ended("lock", 0)
+    assert b.of("armed") == [protocol.armed(False, "lock")]
+    assert b.guard.stops == stops + 1 and not b.guard.armed
+    assert b.connect.closed == [session] and not rig.log
+
+
+async def test_a_lock_cuts_an_action_short(bench, rig):
+    session = FakeSession([calls(click("a"))])
+    b = bench(session)
+    entered, release = b.block_desktop()
+    await b.start()
+    await entered.wait()
+    b.locked.set()
+    await asyncio.wait_for(asyncio.shield(b.task), 0.5)
+    release.set()
+    assert button_presses(rig) == 0 and not b.guard.armed
 
 
 async def test_a_session_does_not_outlive_its_watch(bench, quick):

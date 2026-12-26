@@ -420,6 +420,8 @@ export const vi: Text = {
       `Bạn không nói hay nhắn gì trong ${number(minutes)} phút, nên Skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.`,
     suspendEnd:
       "Máy vừa ở chế độ ngủ, nên Skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.",
+    lockEnd:
+      "Màn hình đã khoá, nên Skyhand đã kết thúc phiên và tắt điều khiển. Bấm Bắt đầu để tiếp tục.",
     micEnded: "Micro đã ngắt.",
     busy: "Skyhand đang bận với một cửa sổ khác.",
     lost: "Mất kết nối với Skyhand.",
@@ -472,6 +474,7 @@ export const vi: Text = {
     level: "đổi mức quyền",
     idle: "phiên tự kết thúc vì bạn không có ở đó",
     suspend: "máy đã ngủ",
+    lock: "màn hình đã khoá",
     word: "nói hoặc gõ “dừng”",
     overlay: "nút STOP trên màn hình",
     shortcut: "phím tắt hoặc biểu tượng trên khay",

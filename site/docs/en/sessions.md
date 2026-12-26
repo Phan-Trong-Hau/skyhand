@@ -20,8 +20,9 @@ After 5 minutes in which you say and type nothing and Skyhand does nothing, the 
 - An action that is running, or waiting for your approval, is finished first.
 - Skyhand's own voice and its echo do not count as you. Other people or a television near the microphone do.
 - If the computer has been asleep, the session ends as soon as it wakes, whatever you have chosen.
+- On COSMIC the session ends at once when the screen is locked, by you or by itself, whatever you have chosen.
 
-> Locking the screen does not end the session. Press **End** or **STOP** before you leave.
+> On other desktops, locking the screen may not end the session. Press **End** or **STOP** before you leave.
 
 ## History {#history}
 

@@ -339,6 +339,10 @@ def time_asleep() -> float:
     return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
 
+async def _never() -> None:
+    await asyncio.Event().wait()
+
+
 def _find_none(_name: str) -> App:
     raise NoSuchApp
 
@@ -574,10 +578,12 @@ class LiveBridge:
         idle_minutes: int = DEFAULT_IDLE,
         asleep: Callable[[], float] = time_asleep,
         find_app: Callable[[str], App] = _find_none,
+        locked: Callable[[], Awaitable[object]] = _never,
         model: str = "",
     ):
         """After idle_minutes without the user and without an action the session ends; 0: never.
 
+        It also ends when `locked` returns: the screen has been locked.
         The model is only named in the trace.
         """
         self.tracer = Tracer(None)  # set before run() to trace the session
@@ -593,6 +599,7 @@ class LiveBridge:
         self._idle_minutes = idle_minutes
         self._asleep = asleep
         self._find_app = find_app
+        self._locked = locked
         self._user_at = clock()  # the latest sign of the user, or the start
         self._link: _Link | None = None
         self._main: asyncio.Task | None = None
@@ -687,14 +694,22 @@ class LiveBridge:
         A call that is running or waiting for approval is not cut short for idleness, but
         calls that do nothing do not keep the session alive.
         """
+        locking = asyncio.ensure_future(self._locked())
+        try:
+            return await self._until_nobody_is_there(locking)
+        finally:
+            locking.cancel()
+            await asyncio.wait([locking])
+
+    async def _until_nobody_is_there(self, locking: asyncio.Future) -> dict:
         slept = self._asleep()
         while True:
             running = self._running_call()
-            if running:
-                await asyncio.wait([running], timeout=_IDLE_POLL)
-            else:
-                await asyncio.sleep(_IDLE_POLL)
-            if self._asleep() - slept >= _ASLEEP:
+            watched = [locking, running] if running else [locking]
+            await asyncio.wait(watched, timeout=_IDLE_POLL, return_when=asyncio.FIRST_COMPLETED)
+            if locking.done():
+                reason = "lock"
+            elif self._asleep() - slept >= _ASLEEP:
                 reason = "suspend"
             elif self._is_idle() and (not self._running_call() or (running and running.done())):
                 reason = "idle"

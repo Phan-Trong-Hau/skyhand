@@ -435,6 +435,8 @@ export const en = {
       `You said and typed nothing for ${many(minutes, "minute", "minutes")}, so Skyhand ended the session and turned control off. Press Start to go on.`,
     suspendEnd:
       "The computer was asleep, so Skyhand ended the session and turned control off. Press Start to go on.",
+    lockEnd:
+      "The screen was locked, so Skyhand ended the session and turned control off. Press Start to go on.",
     micEnded: "The microphone was disconnected.",
     busy: "Skyhand is busy with another window.",
     lost: "The connection to Skyhand was lost.",
@@ -489,6 +491,7 @@ export const en = {
     level: "permission level changed",
     idle: "the session ended by itself, as you were away",
     suspend: "the computer was asleep",
+    lock: "the screen was locked",
     word: "“stop” was said or typed",
     overlay: "STOP button on the screen",
     shortcut: "keyboard shortcut or tray icon",

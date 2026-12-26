@@ -21,6 +21,7 @@ from .history import History
 from .input import open_desktop
 from .language import Language
 from .live import LiveBridge, gemini_connect
+from .lock import until_locked
 from .logging import show_events
 from .safety import Guard
 from .server import MAX_MESSAGE, Emit, create_app
@@ -160,6 +161,7 @@ def main() -> None:
                 language=language.value,
                 idle_minutes=idle.value,
                 find_app=Apps(os.environ).find,
+                locked=until_locked,
                 model=settings.model,
             )
 

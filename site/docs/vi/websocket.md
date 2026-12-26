@@ -49,8 +49,8 @@ Thông điệp nhị phân là giọng của Gemini: PCM, 24 kHz, mono, 16-bit. 
 | `confirm_voice` | `id`, `state`: `off` (chỉ còn duyệt được bằng nút) hoặc `repeat` |
 | `confirm_closed` | `id`, `allowed` |
 | `confirm_done` | `id`: đã hết thời gian chờ sau khi bấm Cho phép |
-| `armed` | `value`: điều khiển có đang bật không; `by` (`idle`, `suspend`) nếu một phiên tự kết thúc đã tắt nó |
-| `session_ended` | `reason` (`idle`, `suspend`), `minutes`: phiên đã [tự kết thúc](sessions.md#idle) |
+| `armed` | `value`: điều khiển có đang bật không; `by` (`idle`, `suspend`, `lock`) nếu một phiên tự kết thúc đã tắt nó |
+| `session_ended` | `reason` (`idle`, `suspend`, `lock`), `minutes`: phiên đã [tự kết thúc](sessions.md#idle) |
 | `level` | `level` |
 | `mic_answer`, `speaker_answer` | `on`, `allowed` |
 | `text_refused` | `reason`: `busy` hoặc `echo` |
