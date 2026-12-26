@@ -2,6 +2,7 @@
 
 import gzip
 import importlib.util
+import inspect
 import os
 import re
 import shutil
@@ -14,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from skyhand import __main__ as entry
+from skyhand.input import open_desktop
 
 ROOT = Path(__file__).resolve().parents[1]
 RULE = (ROOT / "packaging" / "60-skyhand-uinput.rules").read_text().strip()
@@ -297,3 +299,12 @@ def test_the_entry_in_the_launcher_has_the_name_that_people_read(tmp_path):
         check._entry(tmp_path)
     entry.write_text("[Desktop Entry]\nName=Skyhand\nExec=/opt/skyhand/skyhand %U\n")
     check._entry(tmp_path)
+
+
+def test_the_stand_in_is_opened_like_the_real_desktop():
+    """CI checks a package with it, where there is no /dev/uinput."""
+    stand_in = importlib.util.spec_from_file_location("sidecar", ROOT / "packaging" / "sidecar.py")
+    sidecar = importlib.util.module_from_spec(stand_in)
+    stand_in.loader.exec_module(sidecar)
+    real = inspect.signature(open_desktop).parameters
+    assert list(inspect.signature(sidecar.NoDesktop).parameters) == list(real)
