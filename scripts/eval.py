@@ -53,6 +53,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
 from skyhand.__main__ import configure_logging, server_options
+from skyhand.aim import Aim, gemini_aim
 from skyhand.config import ConfigError, Settings, load_settings, replace_file
 from skyhand.history import History, Recorder
 from skyhand.input import Aborted, Desktop, key_code, open_desktop
@@ -489,7 +490,13 @@ class _Attempt:
     """One task on one new connection, so nothing carries over between tasks."""
 
     def __init__(
-        self, connect, desktop: PageDesktop, guard: Guard, task: dict, folder: RunFolder | None
+        self,
+        connect,
+        desktop: PageDesktop,
+        guard: Guard,
+        task: dict,
+        folder: RunFolder | None,
+        aim: Aim | None = None,
     ):
         self._approve = list(task.get("approve", []))
         self.connected = asyncio.Event()
@@ -505,6 +512,7 @@ class _Attempt:
             self._emit,
             language=_LANGUAGE,
             model=folder.model if folder else "",
+            aim=aim,
         )
         self.recorder = folder.recorder() if folder else None
         if self.recorder:
@@ -546,8 +554,9 @@ class Evaluation:
         tasks,
         scenes,
         folder: RunFolder | None = None,
+        aim: Aim | None = None,
     ):
-        self._folder = folder
+        self._folder, self._aim = folder, aim
         self._connect, self._desktop, self._page, self._stop = connect, desktop, page, stop
         self._tasks, self._scenes = tasks, scenes
         self._deadline = math.inf
@@ -578,7 +587,9 @@ class Evaluation:
     async def _attempt(self, number: int, task: dict) -> Result | None:
         self._page.show(number, self._scenes[task["scene"]])
         self._desktop.allow(task.get("approve", []))
-        attempt = _Attempt(self._connect, self._desktop, self._stop.guard, task, self._folder)
+        attempt = _Attempt(
+            self._connect, self._desktop, self._stop.guard, task, self._folder, self._aim
+        )
         bridge = attempt.bridge
         frames: set[asyncio.Task] = set()
 
@@ -787,7 +798,14 @@ class _Session:
         self._desktop = PageDesktop(desktop, self._page, self.stop)
         connect = gemini_connect(settings)
         self.evaluation = Evaluation(
-            connect, self._desktop, self._page, self.stop, tasks, scenes, folder
+            connect,
+            self._desktop,
+            self._page,
+            self.stop,
+            tasks,
+            scenes,
+            folder,
+            gemini_aim(settings),
         )
 
     async def run(self, listener: socket.socket) -> None:

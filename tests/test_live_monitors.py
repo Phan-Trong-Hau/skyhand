@@ -302,3 +302,30 @@ def test_the_page_knows_the_refusals():
     page = (Path(__file__).parents[1] / "web/src/lib/describe.ts").read_text(encoding="utf-8")
     for error in (live._OTHER_SCREEN["error"], str(OffScreen()), str(OtherScreen())):
         assert f'"{error}"' in page
+
+
+# --- during a second look at a click ---
+
+
+async def looking(desk):
+    b, session = await begun(desk, level="full")
+    b.point = (500, 500)
+    b.aiming.clear()
+    session.say(calls(("a", "click", {"target": "OK", "x": 1, "y": 2})))
+    await until(lambda: b.aims)
+    return b, session
+
+
+async def test_no_click_if_another_monitor_is_worked_on_after_the_look(desk, rig):
+    b, session = await looking(desk)
+    rig.monitors.current = "bottom"
+    b.aiming.set()
+    assert "error" in await result(b, session)
+    assert not presses(rig)
+
+
+async def test_no_click_if_the_monitors_change_during_the_look(desk, rig):
+    b, session = await looking(desk)
+    rig.monitors.on_change()
+    assert "error" in await result(b, session)  # without waiting for the look
+    assert not presses(rig) and not b.guard.armed

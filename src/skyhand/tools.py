@@ -45,6 +45,13 @@ DECLARATIONS: list[dict] = [
         "click",
         f"Click at a point. {_COORDS_NOTE}",
         {
+            "target": {
+                "type": "string",
+                "description": (
+                    "what you click and where it is, so that nothing else fits: 'the bin icon in "
+                    "the row of notes.txt', 'the close button of the Files window'"
+                ),
+            },
             "x": _COORD,
             "y": _COORD,
             "button": {"type": "string", "enum": ["left", "right", "middle"]},
@@ -55,7 +62,7 @@ DECLARATIONS: list[dict] = [
                 "description": "2 for a double click",
             },
         },
-        ["x", "y"],
+        ["target", "x", "y"],
     ),
     _declare(
         "drag",
