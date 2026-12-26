@@ -77,7 +77,7 @@ class FakeBridge:
     def overview(self, pixels):
         self.overviews.append((pixels, len(self.frames)))
 
-    async def frame(self, jpeg):
+    async def frame(self, jpeg, grabbed_at=None):
         self.frames.append(jpeg)
 
     def confirm(self, id, allow):

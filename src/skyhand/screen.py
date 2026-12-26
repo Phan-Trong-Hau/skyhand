@@ -42,7 +42,7 @@ class Grabber(Protocol):
 
 class Bridge(Protocol):
     def overview(self, pixels: bytes) -> None: ...
-    async def frame(self, jpeg: bytes) -> None: ...
+    async def frame(self, jpeg: bytes, grabbed_at: float | None = None) -> None: ...
 
 
 def frame_size(width: int, height: int) -> tuple[int, int]:
@@ -77,7 +77,7 @@ class Watcher:
         screen: Grabber,
         bridge: Bridge,
         tell: Callable[[bool, bool], None],  # whether pictures come, and `many`; on a change
-        clock: Callable[[], float] = time.monotonic,
+        clock: Callable[[], float] = time.monotonic,  # the bridge's
     ):
         self._screen, self._bridge, self._tell, self._clock = screen, bridge, tell, clock
         self._asked = asyncio.Event()
@@ -95,13 +95,13 @@ class Watcher:
         try:
             while True:
                 await self._asked.wait()
+                began = self._clock()
                 picture = await loop.run_in_executor(thread, self._grab)
                 self._note(picture is not None)  # first: it may turn control off
-                # Handed over before the next is taken: the bridge knows from that order
-                # which pictures are newer than an action.
                 if picture:
                     self._bridge.overview(picture.overview)
-                    await self._bridge.frame(picture.jpeg)
+                    # With the time, by which the bridge knows if it is newer than an action.
+                    await self._bridge.frame(picture.jpeg, began)
                 self._asked.clear()
                 self.looks += 1
         finally:

@@ -469,7 +469,7 @@ class _Link:
         self.audio: deque[bytes] = deque(maxlen=_MAX_AUDIO_CHUNKS)  # drops the oldest
         self.frame: Shot | None = None
         self.media_ready = asyncio.Event()
-        # After an action, the next frame sent must be grabbed later than this,
+        # After an action, the next frame sent must show the screen later than this,
         # and `fresh` gets that frame once it has gone.
         self.after: float | None = None
         self.fresh: asyncio.Future[Shot] | None = None
@@ -730,21 +730,28 @@ class LiveBridge:
         if len(pixels) == SIZE:
             self._overview = pixels
 
-    async def frame(self, jpeg: bytes) -> None:
+    async def frame(self, jpeg: bytes, grabbed_at: float | None = None) -> None:
+        """Take a frame; grabbed_at is when its capture began, if that is known.
+
+        The page grabs a frame only after sending the one before, so without it a frame is
+        newer than that one's arrival, however long it took to encode, but for the lag.
+        """
         now = self._clock()
         previous, self._frame_arrived = self._frame_arrived, now
+        if grabbed_at is None:
+            after, surely_after = previous, previous - _CAPTURE_LAG
+        else:
+            after = surely_after = grabbed_at
         self._frames += 1
-        shot = self._newest = Shot(jpeg, self._overview, previous)
-        self._newest_after = previous
+        shot = self._newest = Shot(jpeg, self._overview, after)
+        self._newest_after = after
         self._overview = None
         if not (link := self._link):
             return
         if link.after is None:
             if now - self._last_frame < _FRAME_INTERVAL:
                 return
-        # The page grabs a frame only after sending the one before, so this one
-        # is newer than that one's arrival, however long it took to encode.
-        elif previous < link.after:
+        elif surely_after < link.after:
             return
         link.after = None
         self._last_frame = now
@@ -1399,7 +1406,7 @@ class LiveBridge:
         """Send the next frame at once and return it, or None if it takes too long."""
         link.frame = None  # taken too early
         link.fresh = sent = asyncio.get_running_loop().create_future()
-        link.after = self._clock() + _CAPTURE_LAG
+        link.after = self._clock()
         await _first_of(sent, self._sleep(_RESULT_WAIT))  # which cancels it if late
         return None if sent.cancelled() else sent.result()
 

@@ -676,6 +676,21 @@ async def test_frame_allows_for_the_age_of_the_captured_picture(bench, gap, sent
     assert [v.data for v in session.video] == [b"before", sent]
 
 
+async def test_a_frame_that_says_when_it_was_grabbed_needs_no_margin(bench):
+    """The server's own pictures: the first one from after the action is good enough."""
+    b, session = await moved(bench)
+    ended = b.now
+    b.now += 0.05
+    await b.bridge.frame(b"during", ended - 0.01)
+    await asyncio.sleep(0.001)
+    assert session.responses == []
+    b.now += 0.1
+    await b.bridge.frame(b"after", ended)
+    await until(lambda: session.responses)
+    assert [v.data for v in session.video] == [b"before", b"after"]
+    assert b.bridge._newest.after == ended
+
+
 async def test_frame_after_the_wait_has_timed_out_is_still_sent_at_once(bench):
     b, session = await moved(bench)
     b.frame_timeout.set()
