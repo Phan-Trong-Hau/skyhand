@@ -28,6 +28,7 @@ order: 7
 | `server.py`, `protocol.py` | HTTP và WebSocket |
 | `frames.py` | So sánh hình |
 | `wayland.py`, `screen.py` | Chụp màn hình |
+| `monitors.py` | Các màn hình xếp ra sao, và màn hình nào có con trỏ |
 | `windows.py` | Cửa sổ nào đang được chọn; thu nhỏ cửa sổ của Skyhand |
 | `stop_button.py` | Nút STOP trên màn hình |
 | `lock.py` | Nhận ra màn hình đã khoá |

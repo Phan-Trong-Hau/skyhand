@@ -32,7 +32,7 @@ cd web && npm test
 
 > Skyhand then acts on your desktop.
 
-1. Run `scripts/check_pointer.py` and see that the pointer reaches the corners and the middle.
+1. Run `scripts/check_pointer.py` and see that the pointer reaches the corners and the middle. With two monitors, run `scripts/try_monitors.py` too: it must end with `VERDICT: PASS`.
 2. Run `scripts/check_grounding.py`, open `http://127.0.0.1:8766/` in full screen, and tell Skyhand to click the buttons from 1 to 10 in order. At least 8 must be right.
 3. Open an empty text editor, say “Press the Enter key”, then “allow” and the number. The cursor must go to a new line.
 

@@ -422,7 +422,9 @@ export const vi: Text = {
     speakerRefused: "Chưa đổi được loa: Skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
     micRefused: "Chưa đổi được micro: Skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
     manyMonitors:
-      "Không bật điều khiển: máy có nhiều màn hình, nên có thể bấm nhầm sang màn hình khác. Hãy tắt bớt, chỉ để một màn hình.",
+      "Không bật điều khiển: ở đây Skyhand không phân biệt được các màn hình, nên có thể bấm nhầm sang màn hình khác. Hãy chỉ để một màn hình.",
+    monitorsChanged:
+      "Vừa cắm hoặc rút màn hình, nên điều khiển đã tắt.",
     noSession: "Chưa gửi: chưa có phiên nào đang chạy.",
     checkMonitor:
       "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.",
@@ -451,6 +453,7 @@ export const vi: Text = {
     type_text: "Gõ chữ",
     press_keys: "Nhấn phím",
     open_app: "Mở ứng dụng",
+    switch_screen: "Sang màn hình khác",
     click: "Bấm chuột",
     doubleClick: "Bấm đúp",
     rightClick: "Bấm chuột phải",
@@ -464,6 +467,7 @@ export const vi: Text = {
 
   errors: {
     controlOff: "Điều khiển đang tắt",
+    otherScreen: "Chưa làm: việc này ở màn hình khác",
     denied: "Bạn chưa cho phép",
     stopped: "Đã dừng",
     busy: "Đang bận, thao tác bị bỏ qua",
@@ -481,7 +485,7 @@ export const vi: Text = {
     switch: "bấm công tắc",
     start: "tự bật khi bắt đầu phiên",
     esc: "phím Esc trong cửa sổ Skyhand",
-    monitor: "có thêm màn hình",
+    monitor: "cắm hoặc rút màn hình",
     level: "đổi mức quyền",
     idle: "phiên tự kết thúc vì bạn không có ở đó",
     suspend: "máy đã ngủ",

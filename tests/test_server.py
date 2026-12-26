@@ -44,6 +44,7 @@ class FakeBridge:
         self.acting = False
         self.guard: Guard | None = None  # set by Rig
         self.sends_pictures = False
+        self.screen = None  # the monitor worked on, if there are several
         self.overviews = []  # with the number of frames before each
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
@@ -78,7 +79,10 @@ class FakeBridge:
     def overview(self, pixels):
         self.overviews.append((pixels, len(self.frames)))
 
-    async def frame(self, jpeg, grabbed_at=None):
+    async def which_screen(self):
+        return self.screen
+
+    async def frame(self, jpeg, grabbed_at=None, screen=None):
         self.frames.append(jpeg)
 
     def confirm(self, id, allow):
@@ -1203,7 +1207,7 @@ class FakeDesktop:
 def test_main(monkeypatch, tmp_path, capsys):
     desktop = FakeDesktop()
     monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: f"tok{n}")
-    with launched(monkeypatch, tmp_path, lambda _: desktop) as calls:
+    with launched(monkeypatch, tmp_path, lambda *_: desktop) as calls:
         entry.main()
     assert "http://127.0.0.1:8765/#tok24" in capsys.readouterr().out
     assert calls["host"] == "127.0.0.1" and calls["port"] == 8765
@@ -1214,7 +1218,7 @@ def test_main(monkeypatch, tmp_path, capsys):
 
 @pytest.mark.parametrize("error", [PermissionError("no"), UInputError("no")])
 def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
-    def denied(_):
+    def denied(*_):
         raise error
 
     with launched(monkeypatch, tmp_path, denied) as calls, pytest.raises(SystemExit) as stopped:
@@ -1224,7 +1228,7 @@ def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
 
 
 def test_main_explains_uinput_in_the_chosen_language(monkeypatch, tmp_path, capsys):
-    def denied(_):
+    def denied(*_):
         raise PermissionError
 
     Language(tmp_path / "config" / "skyhand" / "language").save("vi")
@@ -1244,7 +1248,7 @@ def test_a_session_speaks_the_language_chosen_last(monkeypatch, tmp_path):
         return FakeBridge(emit)
 
     class Button:
-        def __init__(self, path, guard, pressed, tell, language):
+        def __init__(self, path, guard, pressed, tell, language, _where):
             shown.append(language)
 
         async def run(self):
@@ -1253,7 +1257,7 @@ def test_a_session_speaks_the_language_chosen_last(monkeypatch, tmp_path):
     monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
     monkeypatch.setattr(entry, "LiveBridge", bridge)
     monkeypatch.setattr(entry, "StopButton", Button)
-    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls:
+    with launched(monkeypatch, tmp_path, lambda *_: FakeDesktop()) as calls:
         entry.main()
     with TestClient(calls["app"], base_url=BASE) as client:
         for value in ("en", "vi"):
@@ -1266,7 +1270,7 @@ def test_a_session_speaks_the_language_chosen_last(monkeypatch, tmp_path):
 
 def test_main_starts_without_a_key_and_takes_it_from_the_page(monkeypatch, tmp_path):
     monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
-    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop(), key="") as calls:
+    with launched(monkeypatch, tmp_path, lambda *_: FakeDesktop(), key="") as calls:
         entry.main()
     with TestClient(calls["app"], base_url=BASE) as client:
         assert client.get("/api/key", headers=AUTH).json()["set"] is False
@@ -1493,7 +1497,7 @@ def test_service_writes_the_url_privately_and_never_prints_it(
         seen["page"] = page.read_text()
         seen["modes"] = [p.stat().st_mode & 0o777 for p in (url_file, page, page.parent)]
 
-    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()):
+    with launched(monkeypatch, tmp_path, lambda *_: FakeDesktop()):
         monkeypatch.setattr(entry.uvicorn, "run", run)
         previous = os.umask(0)
         try:
@@ -1520,7 +1524,7 @@ def test_sigterm_still_cleans_up(monkeypatch, tmp_path, service):
             pytest.fail("SIGTERM would kill the process here")
         signal.raise_signal(signal.SIGTERM)
 
-    with launched(monkeypatch, tmp_path, lambda _: desktop):
+    with launched(monkeypatch, tmp_path, lambda *_: desktop):
         monkeypatch.setattr(entry.uvicorn, "run", run)
         with pytest.raises(SystemExit) as stopped:
             entry.main()
@@ -1530,7 +1534,7 @@ def test_sigterm_still_cleans_up(monkeypatch, tmp_path, service):
 
 def test_a_failed_url_file_leaves_nothing_behind(monkeypatch, tmp_path, service):
     (service / "skyhand" / "open.html").mkdir(parents=True)  # cannot be replaced
-    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls, pytest.raises(OSError):
+    with launched(monkeypatch, tmp_path, lambda *_: FakeDesktop()) as calls, pytest.raises(OSError):
         entry.main()
     assert calls == {} and not (service / "skyhand" / "url").exists()
 
@@ -1538,7 +1542,7 @@ def test_a_failed_url_file_leaves_nothing_behind(monkeypatch, tmp_path, service)
 def test_service_without_a_runtime_dir_stops(monkeypatch, tmp_path, capsys, service):
     monkeypatch.delenv("XDG_RUNTIME_DIR")
     with (
-        launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls,
+        launched(monkeypatch, tmp_path, lambda *_: FakeDesktop()) as calls,
         pytest.raises(SystemExit) as stopped,
     ):
         entry.main()
@@ -1701,6 +1705,17 @@ def test_a_second_output_turns_control_off_and_keeps_it_off(desk, desk_client):
         assert look(sock) == protocol.screen(True, False)
         assert not guard.armed
         arm(sock)
+
+
+def test_control_stays_on_with_a_second_output_that_can_be_worked_on(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+        arm(sock)
+        desk.screen.outputs, desk.rig.bridge.screen = 2, "eDP-1"
+        sock.send_bytes(LOOK)
+        wait_for(lambda: len(desk.rig.bridge.frames) == 2)
+        assert desk.screen.wanted == [None, "eDP-1"]
+        assert desk.rig.guard.armed
 
 
 def test_a_second_output_ends_a_pause(desk, desk_client):
@@ -1878,7 +1893,7 @@ def test_a_session_gets_the_idle_time_chosen_last(monkeypatch, tmp_path):
 
     monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
     monkeypatch.setattr(entry, "LiveBridge", bridge)
-    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls:
+    with launched(monkeypatch, tmp_path, lambda *_: FakeDesktop()) as calls:
         entry.main()
     with TestClient(calls["app"], base_url=BASE) as client:
         for minutes in (5, 30):

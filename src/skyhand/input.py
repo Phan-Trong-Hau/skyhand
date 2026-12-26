@@ -11,6 +11,7 @@ from contextlib import asynccontextmanager, suppress
 from evdev import AbsInfo, UInput, ecodes
 
 from .apps import App, launch
+from .monitors import Monitors, OffScreen
 from .windows import NotSent, Unknown, Windows
 
 log = logging.getLogger(__name__)
@@ -24,6 +25,13 @@ _ABS_MAX = 65535
 # for a longer way, up to the most, which is for the screen's whole width.
 _GLIDE, _GLIDE_MOST = 0.25, 0.35
 _APPEAR, _APPEAR_STEP = 8.0, 0.2  # seconds for a started application to show a window
+# Of the axes: with several monitors, how far from its edges the pointer stays. On the very
+# edge COSMIC may count it to the next one, or to none.
+_RIM = 128
+# The way to the next monitor. libinput may make the steps longer or shorter, so each is
+# followed by a look at where the pointer is.
+_PUSH, _PUSHES, _PUSH_PAUSE = 40, 25, 0.02
+_CROSSINGS = 4  # monitors on the way, and tries
 _WL_COPY = ("wl-copy", "--type", "text/plain;charset=utf-8")
 _BUTTONS = {"left": ecodes.BTN_LEFT, "right": ecodes.BTN_RIGHT, "middle": ecodes.BTN_MIDDLE}
 
@@ -129,6 +137,7 @@ class Desktop:
         wheel=None,
         windows: Windows | None = None,
         launch: Callable[[tuple[str, ...]], Awaitable[None]] = _launch_nothing,
+        monitors: Monitors | None = None,
     ):
         self.pointer = pointer
         self.keyboard = keyboard
@@ -137,6 +146,7 @@ class Desktop:
         self.sleep = sleep
         self.launch = launch
         self.windows = windows or Windows(None)
+        self.monitors = monitors or Monitors(None)
         self._held: list[tuple[object, int]] = []
         self._position: tuple[int, int] | None = None  # the pointer's axes
         # Where the next glide starts: not always where the pointer is, as Wayland does not
@@ -147,24 +157,31 @@ class Desktop:
 
     async def move(self, x: int, y: int, abort=_never) -> None:
         async with self._action(abort):
-            await self._glide(x, y, abort)
+            await self._aim(x, y, abort)
 
     async def click(
         self, x: int, y: int, button: str = "left", count: int = 1, abort=_never
     ) -> None:
         code = _BUTTONS[button]
         async with self._action(abort):
-            await self._glide(x, y, abort)
+            goal = await self._aim(x, y, abort)
             for n in range(count):
                 if n:
                     await self._pause(abort)
+                    try:
+                        await self._stay_on(goal, abort)
+                    except OffScreen:
+                        raise RuntimeError(
+                            "only the first of the two clicks was sent: the pointer left the "
+                            "screen that you see; look at the screen"
+                        ) from None
                 self._down(self.pointer, code)
                 await self._pause(abort)
                 self._up(self.pointer, code)
 
     async def drag(self, x1: int, y1: int, x2: int, y2: int, abort=_never) -> None:
         async with self._action(abort):
-            await self._glide(x1, y1, abort)
+            goal = await self._aim(x1, y1, abort)
             self._down(self.pointer, ecodes.BTN_LEFT)
             await self._pause(abort)
             for step in range(1, _DRAG_STEPS + 1):
@@ -172,11 +189,18 @@ class Desktop:
                 await self._move(
                     round(x1 + (x2 - x1) * t), round(y1 + (y2 - y1) * t), abort, _STEP_PAUSE
                 )
+            try:
+                await self._stay_on(goal, abort)
+            except OffScreen:  # too late: it has to be let go wherever it is
+                raise RuntimeError(
+                    "the pointer left the screen that you see while it was dragging, so what was "
+                    "dragged may have been dropped elsewhere; look at the screen"
+                ) from None
 
     async def scroll(self, x: int, y: int, dy: int, abort=_never) -> None:
         """Scroll at a point; dy > 0 scrolls down."""
         async with self._action(abort):
-            await self._glide(x, y, abort)
+            await self._aim(x, y, abort)
             for n in range(abs(dy)):
                 if n:
                     await self._pause(abort, _WHEEL_PAUSE)
@@ -202,6 +226,21 @@ class Desktop:
         codes = sorted((key_code(key) for key in keys), key=lambda code: code not in MODIFIERS)
         async with self._action(abort):
             await self._chord(codes, abort, check)
+
+    async def switch_screen(self, screen: str, abort=_never) -> None:
+        """Work on the monitor that is called so, and bring the pointer to it."""
+        goal = self.monitors.called(screen)
+        if goal is None:
+            words = ", ".join(self.monitors.words) or "only one"
+            raise ValueError(f"no such screen; there are: {words}")
+        async with self._action(abort):
+            before, self.monitors.current = self.monitors.current, goal
+            try:
+                await self._reach(goal, abort)
+            except BaseException:
+                if self.monitors.current == goal:
+                    self.monitors.current = before
+                raise
 
     async def open_app(self, app: App, abort=_never) -> dict:
         """Switch to the application's window, or start it if it has none.
@@ -262,9 +301,67 @@ class Desktop:
         if abort():
             raise Aborted
 
+    async def _aim(self, x: int, y: int, abort) -> str | None:
+        """Bring the pointer to the point on the monitor worked on, and return which that is.
+
+        With several of them it is surely there on return, or this raises OffScreen.
+        """
+        goal = self.monitors.current
+        await self._reach(goal, abort)
+        await self._glide(x, y, abort)
+        await self._stay_on(goal, abort)
+        return goal
+
+    async def _stay_on(self, goal: str | None, abort) -> None:
+        """Raise unless the pointer is still on it. The user has a mouse too."""
+        if goal is None and self.monitors.current is None:
+            return
+        here = self.monitors.current == goal and await self.monitors.is_here()
+        if abort():
+            raise Aborted
+        if not here or self.monitors.current != goal:
+            raise OffScreen
+
+    async def _reach(self, goal: str | None, abort) -> None:
+        """Bring the pointer to that monitor, where absolute motion then lands."""
+        if goal is None:
+            return
+        for _ in range(_CROSSINGS):
+            spot = await self.monitors.pointer()
+            if abort():
+                raise Aborted
+            if spot is None:  # perhaps on an edge: this is the middle of whichever it is on
+                await self._place((to_abs(500), to_abs(500)), abort)
+            elif spot.name == goal:
+                return
+            else:
+                await self._cross(spot.name, goal, abort)
+        raise OffScreen
+
+    async def _cross(self, start: str, goal: str, abort) -> None:
+        """Go to the next monitor on the way: up to the side they share, and over it."""
+        step = self.monitors.step(start, goal)
+        if step is None:
+            raise OffScreen
+        await self._place(tuple(round(v * _ABS_MAX) for v in step.door), abort)
+        axis = ecodes.REL_X if step.push[0] else ecodes.REL_Y
+        for _ in range(_PUSHES):
+            self.wheel.write(ecodes.EV_REL, axis, _PUSH * sum(step.push))
+            self.wheel.syn()
+            await self._pause(abort, _PUSH_PAUSE)
+            spot = await self.monitors.pointer()
+            if spot and spot.name != start:
+                self._start = tuple(round(v * _ABS_MAX) for v in step.entry)
+                return
+        raise OffScreen
+
+    def _axes(self, x: int, y: int) -> tuple[int, int]:
+        rim = _RIM if self.monitors.current else 0
+        return tuple(min(max(to_abs(v), rim), _ABS_MAX - rim) for v in (x, y))
+
     async def _glide(self, x: int, y: int, abort) -> None:
         """Travel to the point, starting and ending slowly."""
-        end = to_abs(x), to_abs(y)
+        end = self._axes(x, y)
         start = self._start or end
         way = min(1, math.dist(start, end) / _ABS_MAX)
         seconds = _GLIDE + (_GLIDE_MOST - _GLIDE) * way if way else 0
@@ -277,7 +374,7 @@ class Desktop:
         await self._place(end, abort)
 
     async def _move(self, x: int, y: int, abort, seconds: float = _PAUSE) -> None:
-        await self._place((to_abs(x), to_abs(y)), abort, seconds)
+        await self._place(self._axes(x, y), abort, seconds)
 
     async def _place(self, target: tuple[int, int], abort, seconds: float = _PAUSE) -> None:
         if target == self._position:
@@ -297,7 +394,7 @@ class Desktop:
 
         `check` raises NotSent if it is not the one that the keys are meant for.
         """
-        await self.windows.leave()
+        await self.windows.leave(self.monitors.current)  # nothing to wait for before check()
         await check()
         if abort():
             raise Aborted
@@ -355,7 +452,7 @@ class _VirtualDevice(UInput):
         return None
 
 
-def open_desktop(windows: Windows | None = None) -> Desktop:
+def open_desktop(windows: Windows | None = None, monitors: Monitors | None = None) -> Desktop:
     """Create the virtual devices. Needs write access to /dev/uinput."""
     absinfo = AbsInfo(0, 0, _ABS_MAX, 0, 0, 0)
     specs = (
@@ -386,7 +483,15 @@ def open_desktop(windows: Windows | None = None) -> Desktop:
         raise
     time.sleep(0.5)  # let the compositor pick the devices up
     pointer, keyboard, wheel = devices
-    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel, windows=windows, launch=launch)
+    desktop = Desktop(
+        pointer,
+        keyboard,
+        _wl_copy,
+        wheel=wheel,
+        windows=windows,
+        launch=launch,
+        monitors=monitors,
+    )
     desktop._position = (0, 0)  # a new device's axes start at zero
     desktop._start = (to_abs(500), to_abs(500))  # nowhere is far from there
     return desktop

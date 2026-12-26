@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
-from .wayland import Missing, Wire, read_text
+from .wayland import Missing, OutputWire, Wire, read_text
 
 log = logging.getLogger(__name__)
 
@@ -102,6 +102,16 @@ class Moved(NotSent):
         )
 
 
+class OtherScreen(NotSent):
+    """The active window is on a monitor that the model does not see, or that cannot be told."""
+
+    def __init__(self):
+        super().__init__(
+            "nothing was sent: the active window is not on the screen that you see. Click into "
+            "one that is, or call switch_screen"
+        )
+
+
 class Window(NamedTuple):
     app: str
     title: str
@@ -113,6 +123,7 @@ class _Toplevel:
         self.handle = 0  # at the compositor
         self.states: tuple[int, ...] = ()
         self.used = False  # active at some time since the connection began
+        self.outputs: set[int] = set()  # our objects for those that it is on
 
     @property
     def is_app(self) -> bool:
@@ -131,7 +142,7 @@ class _Toplevel:
         return _MINIMIZED in self.states
 
 
-class _Toplevels(Wire):
+class _Toplevels(OutputWire):
     # The compositor introduces the windows as soon as the list is bound.
     needed: ClassVar = {_INFO: 2, _MANAGER: 1, "wl_seat": 1, _LIST: 1}
 
@@ -146,6 +157,16 @@ class _Toplevels(Wire):
         if self._globals[_INFO][1] < 2:
             raise Missing("too old")
         self.round_trip()  # the windows; their states come when the compositor sees fit
+
+    def _on_globals(self) -> None:
+        # First: of a window that it introduces, COSMIC names only outputs bound by then.
+        for name in self.outputs:
+            self._bind_output(name)
+
+    def _on_global(self, name: int, interface: str, version: int) -> None:
+        super()._on_global(name, interface, version)
+        if interface == "wl_output" and self._bound:
+            self._bind_output(name)
 
     def ask(self, request: int, window: _Toplevel) -> None:
         body = struct.pack("=I", window.handle)
@@ -174,7 +195,11 @@ class _Toplevels(Wire):
                     window.app = read_text(body)
 
         def on_state(opcode: int, body: bytes) -> None:
-            if opcode == 8:
+            if opcode == 4:
+                window.outputs.add(*struct.unpack("=I", body))
+            elif opcode == 5:
+                window.outputs.discard(*struct.unpack("=I", body))
+            elif opcode == 8:
                 was_active = window.is_active
                 window.states = struct.unpack(f"={len(body) // 4 - 1}I", body[4:])
                 if window.is_active:
@@ -347,6 +372,29 @@ class Windows:
         """What tells the active window from all others, or None if none is. Raises Unknown."""
         return next((w for w in reversed(await self._look()) if w.is_active), None)
 
+    async def is_on(self, output: str) -> bool:
+        """Whether a window other than skyhand's is active and surely on the output with that
+        name. Raises Unknown.
+        """
+        return self._is_on(await self._look_for_output(), output)
+
+    async def _look_for_output(self) -> list[_Toplevel]:
+        """The windows, asked anew once if it is not known where the active one is: it may have
+        come to an output before we had bound that, and then nobody says so.
+        """
+        windows = await self._look()
+        if any(w.is_active and not w.is_ours and not w.outputs for w in windows):
+            self._listener.close()
+            windows = await self._look()
+        return windows
+
+    def _is_on(self, windows: list[_Toplevel], output: str) -> bool:
+        active = [w for w in windows if w.is_active]
+        if len(active) != 1 or active[0].is_ours or not self._listener.wire:
+            return False
+        names = self._listener.wire.output_names
+        return {names.get(number) for number in active[0].outputs} == {output}
+
     async def beside(self) -> bool:
         """Whether skyhand is in sight without being active. Raises Unknown."""
         ours = [w for w in await self._look() if w.is_ours and not w.is_minimized]
@@ -367,13 +415,18 @@ class Windows:
         """The user wants the model to go on, though they are still in skyhand's window."""
         self._taken = False
 
-    async def leave(self) -> None:
-        """Make sure that keys do not go to skyhand, or raise NotSent."""
-        if _focused(await self._look()):
+    async def leave(self, output: str | None = None) -> None:
+        """Make sure that keys do not go to skyhand, nor to a window on another output than the
+        one named, or raise NotSent. One look decides both: nothing may change in between.
+        """
+        windows = await (self._look_for_output() if output else self._look())
+        if _focused(windows):
             await self.step_aside()
             if _focused(await self._look()):
                 raise HasFocus
             raise Moved
+        if output and not self._is_on(windows, output):
+            raise OtherScreen
 
     async def step_aside(self) -> None:
         """Minimise skyhand and give the focus back.

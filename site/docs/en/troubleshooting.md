@@ -16,7 +16,8 @@ Start with the [check](install.md#doctor).
 | The AppImage says that it cannot use Chromium's sandbox | Install the .deb. |
 | The API key is missing, or Gemini refused it | End the session, wait a few seconds and paste a key in **Settings**. |
 | The free Gemini quota is used up | Try again later. |
-| Control stays off because of a second screen | Leave only one screen on. |
+| Control stays off because of a second screen | Leave only one screen on, or use the app on COSMIC, with the screens side by side or one above the other. |
+| Control went off when a screen was plugged in or out | Turn it on again. |
 | Skyhand types no keys | It cannot tell which window is focused. Make sure that this is a Wayland session. |
 | It says that an application could not be started | Open it yourself. Skyhand starts applications with `systemd-run --user`, which needs systemd 254 or newer. |
 | It does not click where a video is playing | Pause the video, or click yourself. |

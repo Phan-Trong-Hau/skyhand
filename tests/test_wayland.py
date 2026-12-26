@@ -148,6 +148,30 @@ def test_the_output_taken_away(desk, screen):
     assert desk.captured == [10, 11]
 
 
+@pytest.mark.parametrize(("wanted", "captured"), [("eDP-1", 11), ("HDMI-A-1", 10), (None, 10)])
+def test_grabs_the_output_wanted(desk, screen, wanted, captured):
+    desk.outputs = [10, 11]
+    screen.grab(bool, wanted)
+    assert desk.captured == [captured]
+
+
+def test_goes_from_one_output_to_the_other_and_back(desk, screen):
+    desk.outputs = [10, 11]
+    for wanted in ("eDP-1", "HDMI-A-1", "eDP-1"):
+        screen.grab(bool, wanted)
+    assert desk.captured == [11, 10, 11]
+    assert desk.connections == 1
+
+
+def test_never_grabs_another_output_than_the_one_wanted(desk, screen):
+    desk.outputs = [10, 11]
+    screen.grab(bool, "eDP-1")
+    desk.unplug(11)
+    with pytest.raises(CaptureError):
+        screen.grab(bool, "eDP-1")
+    assert desk.captured == [11]
+
+
 def test_every_output_taken_away(desk, screen):
     screen.grab(bool)
     desk.unplug(10)

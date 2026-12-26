@@ -51,12 +51,12 @@ export type ServerEvent =
   | { type: "speaker_answer"; on: boolean; allowed: boolean }
   /** The permission level that now holds. */
   | { type: "level"; level: Level }
-  /** Whether the server gets pictures of the screen; many: of more than one, so no control. */
+  /** Whether the server gets pictures of the screen; many: there are several that it cannot tell apart, so no control. */
   | { type: "screen"; watching: boolean; many: boolean }
   /** Whether the STOP button on the screen, outside this page, could be shown. */
   | { type: "stop_button"; shown: boolean }
-  /** "history": this session is no longer being saved. */
-  | { type: "warning"; code: "history" | "windows" | "lock" };
+  /** "history": this session is no longer being saved; "monitors": one has come or gone, so control is off. */
+  | { type: "warning"; code: "history" | "windows" | "lock" | "monitors" };
 
 export type StopBy = "button" | "switch" | "esc" | "monitor";
 
@@ -132,7 +132,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
   screen: (e) => typeof e.watching === "boolean" && typeof e.many === "boolean",
   stop_button: (e) => typeof e.shown === "boolean",
   level: (e) => isLevel(e.level),
-  warning: (e) => ["history", "windows", "lock"].includes(e.code as string),
+  warning: (e) => ["history", "windows", "lock", "monitors"].includes(e.code as string),
 };
 
 /** A server event, or null for anything malformed or unknown. */

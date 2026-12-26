@@ -242,7 +242,7 @@ def test_main_passes_on_the_setting_and_the_model(monkeypatch, tmp_path, value):
     monkeypatch.setenv("SKYHAND_TRACE", value)
     monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
     monkeypatch.setattr(entry, "LiveBridge", bridge)
-    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as started:
+    with launched(monkeypatch, tmp_path, lambda *_: FakeDesktop()) as started:
         entry.main()
     with TestClient(started["app"], base_url=BASE) as client:
         with ws(client) as sock:

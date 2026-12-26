@@ -16,7 +16,8 @@ Trước hết hãy chạy [lệnh kiểm tra](install.md#doctor).
 | AppImage báo không dùng được sandbox của Chromium | Cài gói .deb. |
 | Thiếu khoá API, hoặc Gemini từ chối khoá | Kết thúc phiên, đợi vài giây rồi dán khoá trong **Cài đặt**. |
 | Đã hết hạn mức miễn phí của Gemini | Thử lại sau. |
-| Không bật được điều khiển vì có màn hình thứ hai | Chỉ để lại một màn hình. |
+| Không bật được điều khiển vì có màn hình thứ hai | Chỉ để lại một màn hình, hoặc dùng ứng dụng trên COSMIC, với các màn hình xếp cạnh nhau hoặc chồng lên nhau. |
+| Điều khiển tắt khi cắm hoặc rút màn hình | Bật lại. |
 | Skyhand không gõ phím | Nó không biết cửa sổ nào đang được chọn. Hãy chắc rằng đây là phiên Wayland. |
 | Nó báo không khởi động được ứng dụng | Hãy tự mở. Skyhand mở ứng dụng bằng `systemd-run --user`, cần systemd 254 trở lên. |
 | Nó không bấm vào chỗ có video đang chạy | Tạm dừng video, hoặc tự bấm. |

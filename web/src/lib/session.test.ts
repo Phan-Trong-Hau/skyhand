@@ -1160,7 +1160,20 @@ describe("a screen that the server captures", () => {
     expect(state(client).confirm!.picture).toBeNull();
   });
 
-  it("allows no control with a second monitor, even if only the server sees it", async () => {
+  it("allows control with a second monitor that the server can work on", async () => {
+    const display = Object.assign(new EventTarget(), { isExtended: true });
+    vi.stubGlobal("screen", display);
+    const client = await live();
+    socket().receive(seen);
+    client.arm();
+    expect(socket().texts).toEqual([{ type: "arm" }]);
+    socket().receive({ type: "armed", value: true });
+    display.dispatchEvent(new Event("change"));
+    expect(socket().texts).toEqual([{ type: "arm" }]); // the server turns it off itself
+    expect(state(client).armed).toBe(true);
+  });
+
+  it("allows no control with several monitors that the server cannot tell apart", async () => {
     const client = await live();
     client.arm();
     socket().receive({ type: "armed", value: true });
