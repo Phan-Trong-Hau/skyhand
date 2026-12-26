@@ -168,7 +168,13 @@ class Desktop:
             for n in range(count):
                 if n:
                     await self._pause(abort)
-                    await self._stay_on(goal, abort)
+                    try:
+                        await self._stay_on(goal, abort)
+                    except OffScreen:
+                        raise RuntimeError(
+                            "only the first of the two clicks was sent: the pointer left the "
+                            "screen that you see; look at the screen"
+                        ) from None
                 self._down(self.pointer, code)
                 await self._pause(abort)
                 self._up(self.pointer, code)

@@ -142,7 +142,7 @@ async def test_a_click_on_the_other_monitor(desk, seat, start, speed):
 async def test_beside_above_and_of_another_size(desk, seat, place):
     desk.places[BOTTOM] = place
     await seat.begin()
-    for word in (seat.monitors._places["eDP-1"], seat.monitors._places["HDMI-A-1"]):
+    for word in (seat.monitors.places["eDP-1"], seat.monitors.places["HDMI-A-1"]):
         await seat.desktop.switch_screen(word)
         await seat.desktop.click(500, 250)
     assert seat.pressed == [(BOTTOM, 500, 250), (TOP, 500, 250)]
@@ -154,7 +154,7 @@ async def test_the_way_over_a_third_monitor(desk, seat):
     desk.push(0, 800)
     await seat.begin()
     assert seat.monitors.current == "eDP-1"
-    await seat.desktop.switch_screen(seat.monitors._places["DP-1"])
+    await seat.desktop.switch_screen(seat.monitors.places["DP-1"])
     await seat.desktop.click(500, 500)
     assert seat.pressed == [(12, 500, 500)]
 
@@ -226,7 +226,7 @@ async def test_the_second_press_of_a_double_click_is_checked_too(desk, seat):
             desk.push(0, 1200)
 
     seat.hook = hook
-    with pytest.raises(OffScreen):
+    with pytest.raises(RuntimeError, match="only the first"):
         await seat.desktop.click(500, 500, count=2)
     assert len(seat.pressed) == 1
 

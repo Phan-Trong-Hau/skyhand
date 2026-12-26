@@ -250,7 +250,7 @@ class Monitors:
         # The name of the one worked on. None if there is one only, or if it is not known how
         # they lie: then nothing here applies, and with several the server allows no control.
         self.current: str | None = None
-        self._places: dict[str, str] = {}
+        self.places: dict[str, str] = {}  # what each is called, by its name
         self._layout: tuple[Monitor, ...] | None = None
         self._pointer_on: str | None = None  # as last seen; None: nowhere yet
         self._holds = 0
@@ -266,18 +266,22 @@ class Monitors:
         self._forget()
 
     @property
+    def layout(self) -> tuple[Monitor, ...]:
+        return self._layout or ()
+
+    @property
     def place(self) -> str | None:
         """What the current one is called."""
-        return self._places.get(self.current)
+        return self.places.get(self.current)
 
     @property
     def words(self) -> list[str]:
         """What they are all called; none if there is nothing to choose."""
-        return list(self._places.values())
+        return list(self.places.values())
 
     def called(self, word: str) -> str | None:
         """The name of the one that is called so."""
-        return next((name for name, place in self._places.items() if place == word), None)
+        return next((name for name, place in self.places.items() if place == word), None)
 
     async def pointer(self) -> Spot | None:
         """Where the pointer is now, or None if that is not known for sure."""
@@ -303,7 +307,7 @@ class Monitors:
         if self.current is None or self._holds:
             return False
         spot = await self.pointer()
-        if spot is None or self._holds or spot.name not in self._places:
+        if spot is None or self._holds or spot.name not in self.places:
             return False
         before, self._pointer_on = self._pointer_on, spot.name
         anew, self._look_anew = self._look_anew, False
@@ -335,9 +339,9 @@ class Monitors:
             return
         self._layout = now
         if now is not None:
-            self._places = places(now)
-            if self.current not in self._places:
-                self.current = next(iter(self._places), None)
+            self.places = places(now)
+            if self.current not in self.places:
+                self.current = next(iter(self.places), None)
                 self._pointer_on = None
         if before is not None and max(len(before), count) > 1:
             self.on_change()
