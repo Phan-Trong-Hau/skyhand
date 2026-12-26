@@ -22,6 +22,7 @@ const vi = {
     text: "Bạn nói hoặc gõ việc cần làm. Skyhand di chuột, bấm và gõ thay bạn.",
     install: "Cài đặt",
     github: "GitHub",
+    runs: "Pop!_OS COSMIC, một màn hình",
     heard: "Mở trình soạn thảo và gõ xin chào giúp mình.",
   },
   story: {
@@ -108,7 +109,7 @@ const vi = {
       ["Duyệt bằng giọng nói hoặc nút", "Nói “cho phép” kèm mã số đang hiện, hoặc bấm nút. Sau 30 giây không trả lời là từ chối."],
       ["Thấy trước chỗ sắp bấm", "Hộp hỏi đánh dấu đúng điểm sẽ bấm. Nếu chỗ đó đổi khác, Skyhand không bấm."],
       ["Dừng ngay", "Bấm STOP, nhấn Esc trong cửa sổ Skyhand, nói “dừng”, hoặc dùng phím tắt của riêng bạn."],
-      ["Không tự làm mãi", "Sau 15 thao tác, hoặc 100 ở mức Toàn quyền, nó chờ bạn nói, nhắn hoặc bấm Cho phép."],
+      ["Không tự làm mãi", "Sau 15 thao tác, hoặc 100 ở mức Toàn quyền, nó chờ bạn nói, nhắn hoặc bấm Cho phép. Trên COSMIC, khoá màn hình là kết thúc phiên."],
     ],
     levels: {
       title: "Ba mức quyền",
@@ -239,6 +240,7 @@ const en: Copy = {
     text: "Say or type what you need done. Skyhand moves the mouse, clicks and types for you.",
     install: "Install",
     github: "GitHub",
+    runs: "Pop!_OS COSMIC, one monitor",
     heard: "Open the text editor and type hello for me.",
   },
   story: {
@@ -325,7 +327,7 @@ const en: Copy = {
       ["Approve by voice or button", "Say “allow” and the number on screen, or press the button. No answer within 30 seconds means no."],
       ["See the target first", "The dialog marks the exact point. If that spot changes, Skyhand does not click."],
       ["Stop at once", "Press STOP, hit Esc in the Skyhand window, say “stop”, or use a shortcut of your own."],
-      ["No endless runs", "After 15 actions, or 100 at the Full level, it waits until you speak, write or press Allow."],
+      ["No endless runs", "After 15 actions, or 100 at the Full level, it waits until you speak, write or press Allow. On COSMIC, locking the screen ends the session."],
     ],
     levels: {
       title: "Three permission levels",

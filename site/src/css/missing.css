@@ -1,0 +1,44 @@
+/* 404.html, all of it: a page without a script that shared style.css would have Vite load that last on the other pages. */
+@import "../../../docs/design/tokens.css";
+@import "../fonts.css";
+
+body {
+  display: grid;
+  min-height: 100svh;
+  margin: 0;
+  place-content: center;
+  background: var(--canvas);
+  color: var(--ink);
+  font: 17px/1.5 -apple-system, BlinkMacSystemFont, "Inter Variable", sans-serif;
+  text-align: center;
+}
+h1 {
+  margin: 24px 0 0;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+}
+p {
+  margin: 4px 0 32px;
+  color: var(--ink-2);
+}
+a {
+  display: inline-block;
+  margin: 0 4px;
+  border-radius: 999px;
+  background: var(--control);
+  box-shadow: 0 0 0 0.5px var(--outline);
+  padding: 11px 24px;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 600;
+  text-decoration: none;
+  &:first-child {
+    background: var(--primary);
+    color: var(--primary-on);
+  }
+  &:focus-visible {
+    outline: 3px solid var(--accent-ink);
+    outline-offset: 3px;
+  }
+}

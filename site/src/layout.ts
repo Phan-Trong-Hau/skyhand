@@ -1,6 +1,7 @@
 /** What the landing pages share: the head, the floating header, the footer, and boxes for commands. */
 import { type Copy, COPY, type Lang } from "./copy.ts";
 import { icon } from "./icons.ts";
+import { card, icons } from "./meta.ts";
 import { REPO } from "./release.ts";
 
 export const KEY_PAGE = "https://aistudio.google.com/apikey";
@@ -38,7 +39,8 @@ export function layout({ lang, name, title, description, script, styles, body }:
   const t = COPY[lang];
   const home = name === "home" ? "." : ".."; // the language's first page
   const root = lang === "vi" ? (name === "home" ? ".." : "../..") : home;
-  const logo = `${root}/../assets/logo/skyhand.svg`;
+  const logos = `${root}/../assets/logo`;
+  const path = `${lang === "vi" ? "vi/" : ""}${name === "home" ? "" : `${name}/`}`;
   const language = (code: Lang, label: string, full: string) => {
     const current = code === lang;
     const href = current ? "./" : `${root}/${code === "vi" ? "vi/" : ""}${name === "home" ? "" : `${name}/`}`;
@@ -61,10 +63,8 @@ export function layout({ lang, name, title, description, script, styles, body }:
   <meta name="referrer" content="no-referrer" />
   <title>${title}</title>
   <meta name="description" content="${description}" />
-  <meta property="og:type" content="website" />
-  <meta property="og:title" content="${title}" />
-  <meta property="og:description" content="${description}" />
-  <link rel="icon" type="image/svg+xml" href="${logo}" />
+  ${card({ lang, path, type: "website", title, description })}
+  ${icons(logos)}
   ${each(styles, (file) => `<link rel="stylesheet" href="/${file}" />`)}
   <script type="module" src="/${script}"></script>
 </head>
@@ -74,7 +74,7 @@ export function layout({ lang, name, title, description, script, styles, body }:
   <header class="pointer-events-none fixed inset-x-0 top-0 z-50 flex justify-between gap-2 p-3 sm:p-4 lg:justify-center">
     <nav aria-label="${t.nav.label}" class="glass pointer-events-auto flex h-13 items-center gap-1 rounded-full p-1.5 pl-4 max-sm:gap-0.5 max-sm:pl-3">
       <a href="${home}/" ${name === "home" ? 'aria-current="page"' : ""} class="flex h-10 items-center gap-2 rounded-full sm:mr-2 text-[16px] font-semibold tracking-[-.02em]">
-        <img src="${logo}" alt="" width="24" height="24" /><span class="max-sm:sr-only">Skyhand</span>
+        <img src="${logos}/skyhand.svg" alt="" width="24" height="24" /><span class="max-sm:sr-only">Skyhand</span>
       </a>
       <a href="${name === "install" ? "./" : `${home}/install/`}" ${name === "install" ? 'aria-current="page"' : ""} class="${item}">${t.nav.install}</a>
       <a href="${home}/docs/" class="${item}">${t.nav.docs}</a>

@@ -1,5 +1,6 @@
 /** Builds the documentation's pages, with a layout of their own. Runs at build time: see outputs.ts. */
 import type { Lang } from "../src/copy.ts";
+import { card, icons } from "../src/meta.ts";
 import { RELEASE, REPO, VERSION } from "../src/release.ts";
 import { markdown } from "./markdown.ts";
 import { type Page, pathOf, readPages, wayTo } from "./pages.ts";
@@ -33,7 +34,8 @@ export function renderDocs(lang: Lang, name: string, release = RELEASE): string 
   const docs = first ? "." : ".."; // the first page's folder
   const home = `${docs}/..`; // the language's top
   const root = lang === "vi" ? `${home}/..` : home;
-  const logo = `${root}/../assets/logo/skyhand.svg`;
+  const logos = `${root}/../assets/logo`;
+  const path = `${lang === "vi" ? "vi/" : ""}${pathOf(name)}`;
   const title = `${page.title} · ${t.site}`;
 
   const language = (code: Lang, label: string, name: string) =>
@@ -66,10 +68,8 @@ export function renderDocs(lang: Lang, name: string, release = RELEASE): string 
   <meta name="referrer" content="no-referrer" />
   <title>${title}</title>
   <meta name="description" content="${page.description}" />
-  <meta property="og:type" content="article" />
-  <meta property="og:title" content="${title}" />
-  <meta property="og:description" content="${page.description}" />
-  <link rel="icon" type="image/svg+xml" href="${logo}" />
+  ${card({ lang, path, type: "article", title, description: page.description })}
+  ${icons(logos)}
   <link rel="alternate" type="text/markdown" href="${docs}/${name}.md" title="Markdown" />
   <script src="/docs/theme.js"></script>
   <link rel="stylesheet" href="/docs/docs.css" />
@@ -79,9 +79,9 @@ export function renderDocs(lang: Lang, name: string, release = RELEASE): string 
   <a href="#content" class="skip">${t.skip}</a>
   <header class="bar">
     <button type="button" class="menu-button" popovertarget="menu">${t.menu}</button>
-    <a href="${home}/" class="brand"><img src="${logo}" alt="" width="22" height="22" />Skyhand</a>
+    <a href="${home}/" class="brand"><img src="${logos}/skyhand.svg" alt="" width="22" height="22" />Skyhand</a>
     <a href="${docs}/" class="docs-link">${t.docs}</a>
-    <span class="version">${release ? `v${release}` : `v${VERSION} · ${t.unreleased}`}</span>
+    <span class="version">v${release ?? VERSION}<span class="mark">Alpha</span></span>
     <search hidden>
       <input type="search" placeholder="${t.search}" aria-label="${t.search}" role="combobox" aria-expanded="false" aria-controls="results" aria-autocomplete="list" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" /><kbd aria-hidden="true">/</kbd>
       <ul id="results" role="listbox" aria-label="${t.search}" hidden></ul>

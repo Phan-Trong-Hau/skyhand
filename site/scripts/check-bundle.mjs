@@ -2,6 +2,8 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { gzipSync } from "node:zlib";
+import { SITE } from "../src/meta.ts";
+import { brokenLinks } from "./links.ts";
 
 /** For each page, in KB, gzipped: what it loads at once, and with all that comes later. */
 const PAGES = {
@@ -54,6 +56,8 @@ for (const [page, [start, end]] of Object.entries(PAGES)) {
   if (page === "docs/") continue;
   const styles = [...read(`${page}index.html`).matchAll(/<link rel="stylesheet"[^>]*href="(?:\.\.?\/)*([^"]+)"/g)].map(([, file]) => read(file));
   check(`CSS, ${page}index.html`, kb(styles), STYLES);
+  // The page's own styles win over the shared ones only when they come later.
+  if (!styles[0]?.includes(".skip")) problems.push(`${page}index.html does not load src/style.css first`);
 }
 checkScripts("demo/index.html", true, DEMO);
 for (const name of scripts.keys()) if (!counted.has(name)) problems.push(`${name} is in no budget`);
@@ -64,7 +68,7 @@ const docs = ["en", "vi"].flatMap((lang) =>
     return [path, path.replace(/index\.md$/, "index.html").replace(/\.md$/, "/index.html")];
   }));
 const old = ["try", "features", "safety", "privacy"].flatMap((name) => [`${name}/index.html`, `vi/${name}/index.html`]);
-for (const page of ["demo/index.html", ...old, "llms.txt", "llms-full.txt", ...docs]) {
+for (const page of ["demo/index.html", ...old, "404.html", "card-en.jpg", "card-vi.jpg", "sitemap.xml", "llms.txt", "llms-full.txt", ...docs]) {
   if (!files.includes(page)) problems.push(`${page} is missing`);
 }
 for (const file of files.filter((file) => /\.(js|css|html)$/.test(file))) {
@@ -88,6 +92,8 @@ const heard = sounds.reduce((sum, file) => sum + readFileSync(join(dist, file)).
 console.log(`Sounds: ${heard.toFixed(1)} KB of ${SOUNDS} KB`);
 if (!sounds.length || heard > SOUNDS) problems.push(`the sounds are missing or over ${SOUNDS} KB`);
 for (const file of files.filter((file) => /\.(css|html)$/.test(file))) if (read(file).includes(".mp3")) problems.push(`${file} loads a sound at once`);
+
+for (const link of brokenLinks(dist, new URL(SITE).pathname)) problems.push(`broken link in ${link}`);
 
 for (const problem of problems) console.error(`error: ${problem}`);
 process.exitCode = problems.length ? 1 : 0;

@@ -2,8 +2,8 @@ import tailwindcss from "@tailwindcss/vite";
 import { createReadStream } from "node:fs";
 import { join, relative } from "node:path";
 import { defineConfig, type Plugin } from "vite";
-import { htmlFiles as docsFiles, textFiles } from "./docs/outputs.ts";
-import { pageFiles } from "./src/page.ts";
+import { htmlFiles as docsFiles, textFiles as docsTexts } from "./docs/outputs.ts";
+import { pageFiles, siteMap } from "./src/page.ts";
 
 const ROOT = import.meta.dirname;
 
@@ -11,6 +11,8 @@ const inSite = (file: string) => relative(ROOT, file);
 
 /** Everything but the demo's frame is made in memory: the landing pages by src/page.ts, the documentation by docs/outputs.ts. */
 const htmlFiles = () => new Map([...pageFiles(), ...docsFiles()]);
+
+const textFiles = () => new Map([...docsTexts(), ["sitemap.xml", siteMap]]);
 
 const pages: Plugin = {
   name: "skyhand-pages",
@@ -55,10 +57,11 @@ const pages: Plugin = {
 const logo: Plugin = {
   name: "skyhand-logo",
   configureServer(server) {
-    for (const path of ["/assets/logo/skyhand.svg", "/favicon.svg"]) {
+    const logos = ["skyhand.svg", "skyhand-32.png", "skyhand-256.png"].map((file) => [`/assets/logo/${file}`, file] as const);
+    for (const [path, file] of [...logos, ["/favicon.svg", "skyhand.svg"] as const]) {
       server.middlewares.use(path, (_request, response) => {
-        response.setHeader("content-type", "image/svg+xml");
-        createReadStream(new URL("../assets/logo/skyhand.svg", import.meta.url)).pipe(response);
+        response.setHeader("content-type", file.endsWith(".svg") ? "image/svg+xml" : "image/png");
+        createReadStream(new URL(`../assets/logo/${file}`, import.meta.url)).pipe(response);
       });
     }
   },
