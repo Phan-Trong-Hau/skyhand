@@ -19,8 +19,24 @@ TOPLEVELS, INFO, WINDOW_MANAGER = (
     "zcosmic_toplevel_manager_v1",
 )
 LAYERS = "zwlr_layer_shell_v1"
+XDG_OUTPUTS = "zxdg_output_manager_v1"
 MINIMISED, ACTIVE = 1, 2
-_VERSIONS = {INFO: 3, "wl_compositor": 6, "wl_seat": 9, LAYERS: 4}
+_VERSIONS = {INFO: 3, "wl_compositor": 6, "wl_seat": 9, LAYERS: 4, "wl_output": 4, XDG_OUTPUTS: 3}
+
+
+@dataclass
+class FakeOutput:
+    """As the compositor lays it out. What it captures has the compositor's one size."""
+
+    name: str
+    x: int = 0
+    y: int = 0
+    width: int = 1829  # 1920x1080 at 105 %
+    height: int = 1029
+    mode: tuple = (1920, 1080)
+
+    def holds(self, x, y):
+        return self.x <= x < self.x + self.width and self.y <= y < self.y + self.height
 
 
 @dataclass(eq=False)
@@ -30,6 +46,7 @@ class FakeWindow:
     states: set = field(default_factory=set)
     handle: int = 0  # the ids of the current client's
     cosmic: int = 0
+    output: int = 10  # where it is
 
 
 def _string(text: str) -> bytes:
@@ -51,7 +68,12 @@ class FakeCompositor:
         self.obeys = {"activate", "minimise", "restore"}
         self.passes_focus = True  # to the window used before a minimised one
         self.layer = {}  # what the client says of its layer surface
+        self.globals |= {90: XDG_OUTPUTS}
         self.outputs = [10 + n for n in range(outputs)]
+        self.places = {10: FakeOutput("HDMI-A-1"), 11: FakeOutput("eDP-1", 0, 1028)}
+        self.pointer = (900.0, 500.0)  # in the space that the outputs are laid out in
+        self.active = 10  # the output onto which absolute motion is mapped
+        self.cursor_sessions = 0  # open now
         self.answers = []  # for the next captures: "silent", "stopped", "error" or a reason
         self.before_capture = lambda: None
         self.refuses_sessions = False
@@ -76,7 +98,9 @@ class FakeCompositor:
         self._thread.join(5)
         self._listener.close()
 
-    def plug(self, name):
+    def plug(self, name, place=None):
+        if place:
+            self.places[name] = place
         self.outputs.append(name)
         with suppress(OSError):  # the next connection will hear of it
             self._announce(name, "wl_output")
@@ -84,6 +108,39 @@ class FakeCompositor:
     def unplug(self, name):
         self.outputs.remove(name)
         self._event(self._registry, 1, struct.pack("=I", name))
+
+    def rearrange(self, name, **place):
+        """Move or resize an output."""
+        output = self.places[name]
+        for key, value in place.items():
+            setattr(output, key, value)
+        for number, (kind, its) in list(self._described.items()):
+            if its == name and kind == "xdg_output":
+                self._describe_xdg(number, name)
+
+    def point(self, x, y):
+        """What absolute motion does: x and y from 0 to 1 across the active output."""
+        output = self.places[self.active]
+        self.pointer = output.x + x * output.width, output.y + y * output.height
+
+    def push(self, dx, dy):
+        """What relative motion does, as in cosmic-comp: it stops at the end of the outputs."""
+        x, y = self.pointer[0] + dx, self.pointer[1] + dy
+        there = next((n for n in self.outputs if self.places[n].holds(x, y)), self.active)
+        output = self.places[there]
+        self.pointer = (
+            min(max(x, output.x), output.x + output.width - 0.001),
+            min(max(y, output.y), output.y + output.height - 0.001),
+        )
+        self.active = there
+
+    def move_window(self, window, output):
+        before, window.output = window.output, output
+        if window.cosmic:
+            for name, opcode in ((before, 5), (output, 4)):
+                if name in self._bound:
+                    self._event(window.cosmic, opcode, struct.pack("=I", self._bound[name]))
+            self._event(self._info, 2)
 
     def hang_up(self):
         self._client.shutdown(socket.SHUT_RDWR)
@@ -135,6 +192,44 @@ class FakeCompositor:
             states = struct.pack(f"={len(window.states)}I", *window.states)
             self._event(window.cosmic, 8, struct.pack("=I", len(states)) + states)
 
+    def _enter_output(self, window):
+        if window.output in self._bound:  # else it is never told, as in COSMIC
+            self._event(window.cosmic, 4, struct.pack("=I", self._bound[window.output]))
+
+    def _describe(self, number, name, version):
+        output = self.places.get(name) or FakeOutput(f"DP-{name}", 5000 + 2000 * name)
+        self.places[name] = output
+        self._event(
+            number,
+            0,
+            struct.pack("=iiiii", output.x, output.y, 0, 0, 0)
+            + _string("maker")
+            + _string("model")
+            + struct.pack("=i", 0),
+        )
+        self._event(number, 1, struct.pack("=Iiii", 1, *output.mode, 60000))
+        if version >= 4:
+            self._event(number, 4, _string(output.name))
+        if version >= 2:
+            self._event(number, 2)
+
+    def _describe_xdg(self, number, name):
+        output = self.places[name]
+        self._event(number, 0, struct.pack("=ii", output.x, output.y))
+        self._event(number, 1, struct.pack("=ii", output.width, output.height))
+        self._event(self._bound[name], 2)
+
+    def _show_cursor(self, session, name):
+        """As cosmic-comp: a new session hears at once of a pointer that is there."""
+        self.cursor_sessions += 1
+        output, (x, y) = self.places[name], map(round, self.pointer)
+        if output.holds(x, y):
+            across = (x - output.x) * output.mode[0] // output.width
+            down = (y - output.y) * output.mode[1] // output.height
+            self._event(session, 0)
+            self._event(session, 3, struct.pack("=ii", 0, 0))
+            self._event(session, 2, struct.pack("=ii", across, down))
+
     def _manage(self, what, window):
         self.asked.append((what, window.app))
         if what not in self.obeys:
@@ -163,6 +258,7 @@ class FakeCompositor:
             self._objects, self._fds, self._data = {1: "wl_display"}, [], b""
             self._states, self._areas, self._next = {}, [], 2
             self._server_top = 0xFF000000
+            self._bound, self._described = {}, {}
             for window in self.windows:
                 window.cosmic = 0
             with suppress(OSError), self._client:
@@ -224,6 +320,7 @@ class FakeCompositor:
             if not self.late:
                 for window in self.windows:
                     self._tell_states(window)
+                    self._enter_output(window)
                 self._event(self._info, 2)
 
     def _on_bound(self, interface, number):
@@ -242,6 +339,7 @@ class FakeCompositor:
                 window.cosmic = numbers[0]
                 if not self.late:
                     self._tell_states(window)
+                    self._enter_output(window)
                     self._event(target, 2)
             case "zcosmic_toplevel_manager_v1", 2:
                 assert self._objects[numbers[1]] == "wl_seat"
@@ -282,6 +380,7 @@ class FakeCompositor:
                 self._new(numbers[0], "layer")
                 assert numbers[1] == self._surface
                 self._layer, self.layer = numbers[0], {"layer": numbers[3]}
+                self.layer["output"] = self._states.get(numbers[2])
             case "layer", 6:
                 assert numbers == (5,)
                 self.layer["configured"] = True
@@ -316,6 +415,9 @@ class FakeCompositor:
                 name = numbers[0]
                 self._new(numbers[-1], self.globals.get(name, "wl_output"))
                 self._states[numbers[-1]] = name
+                if self._objects[numbers[-1]] == "wl_output":
+                    self._bound[name] = numbers[-1]
+                    self._describe(numbers[-1], name, numbers[-2])
                 self._on_bound(self._objects[numbers[-1]], numbers[-1])
             case "wl_shm", 0:
                 assert len(self._fds) == 1
@@ -341,6 +443,21 @@ class FakeCompositor:
                 self.options.append(numbers[2])
                 self.sessions += 1
                 self._constraints(numbers[0])
+            case "ext_image_copy_capture_manager_v1", 1:
+                assert self._objects[numbers[2]] == "pointer"
+                self._new(numbers[0], "cursor session")
+                self._show_cursor(numbers[0], self._states[numbers[1]])
+            case "cursor session", 0:
+                self.cursor_sessions -= 1
+                self._delete(target)
+            case "zxdg_output_manager_v1", 1:
+                self._new(numbers[0], "xdg_output")
+                name = self._states[numbers[1]]
+                self._described[numbers[0]] = "xdg_output", name
+                self._describe_xdg(numbers[0], name)
+            case "xdg_output", 0:
+                self._described.pop(target, None)
+                self._delete(target)
             case "session", 0:
                 self._new(numbers[0], "frame")
                 self._states[numbers[0]] = [target, None, False]

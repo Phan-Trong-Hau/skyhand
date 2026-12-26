@@ -16,8 +16,8 @@ from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
-_COPY = "ext_image_copy_capture_manager_v1"
-_SOURCES = "ext_output_image_capture_source_manager_v1"
+COPY = "ext_image_copy_capture_manager_v1"
+SOURCES = "ext_output_image_capture_source_manager_v1"
 # wl_shm formats of four bytes a pixel, the best first, by Pillow's names for their order.
 _LAYOUTS = {1: "BGRX", 0: "BGRX", 0x34324258: "RGBX", 0x34324241: "RGBX"}
 _MAX_SIDE = 16384  # pixels; anything larger is not a screen
@@ -59,7 +59,7 @@ def socket_path(env: Mapping[str, str]) -> Path | None:
 
 
 class Screen:
-    """Takes pictures of the first output. For one thread, but for end()."""
+    """Takes pictures of one output at a time. For one thread, but for end()."""
 
     def __init__(self, path: Path | None, timeout: float = 2.0):
         self._path = path
@@ -69,14 +69,17 @@ class Screen:
         self._wire: _Capture | None = None
         self.outputs = 0  # how many there were at the latest picture
 
-    def grab[T](self, read: Callable[[Raw], T]) -> T:
-        """Take a picture now, without the pointer, and return what `read` makes of it."""
+    def grab[T](self, read: Callable[[Raw], T], output: str | None = None) -> T:
+        """Take a picture now, without the pointer, and return what `read` makes of it.
+
+        Of the output with that name, never of another; without a name, of the first.
+        """
         deadline = time.monotonic() + self._timeout
         try:
             wire = self._connected(deadline)
             for _ in range(_ATTEMPTS):
                 with suppress(_Retry):
-                    return wire.grab(read)
+                    return wire.grab(read, output)
             raise CaptureError("the compositor gave no picture")
         except CaptureError:
             self.close()  # whatever state it was in, the next one starts afresh
@@ -321,13 +324,45 @@ class Wire:
                 handler(word & 0xFFFF, body)
 
 
-class _Capture(Wire):
-    needed: ClassVar = {_COPY: 1, _SOURCES: 1, "wl_shm": 1}
+class OutputWire(Wire):
+    """A client that knows the outputs, and once they are bound their names, such as "eDP-1"."""
 
     def __init__(self, deadline: float):
         super().__init__(deadline)
         self.outputs: dict[int, int] = {}  # the version of each, by its name in the registry
-        self._sources: dict[int, tuple[int, int]] = {}  # output and source, by its name
+        self.output_names: dict[int, str] = {}  # the compositor's, by the object
+        self._output_objects: dict[int, int] = {}  # by the name in the registry
+
+    def _bind_output(self, name: int) -> int:
+        if name not in self._output_objects:
+            number = self._bind(name, "wl_output", min(self.outputs[name], 4))
+            self._output_objects[name] = number
+            self._handlers[number] = functools.partial(self._on_output, number)
+        return self._output_objects[name]
+
+    def _on_output(self, number: int, opcode: int, body: bytes) -> None:
+        if opcode == 4:
+            self.output_names[number] = read_text(body)
+
+    def _on_global(self, name: int, interface: str, version: int) -> None:
+        if interface == "wl_output":
+            self.outputs[name] = version
+        else:
+            super()._on_global(name, interface, version)
+
+    def _on_global_gone(self, name: int) -> None:
+        self.outputs.pop(name, None)
+        if number := self._output_objects.pop(name, None):
+            self._handlers.pop(number, None)  # before version 3 it cannot be released
+            self.output_names.pop(number, None)
+
+
+class _Capture(OutputWire):
+    needed: ClassVar = {COPY: 1, SOURCES: 1, "wl_shm": 1}
+
+    def __init__(self, deadline: float):
+        super().__init__(deadline)
+        self._sources: dict[int, int] = {}  # by the output's name in the registry
         self._buffer: tuple[tuple, int, mmap.mmap] | None = None  # for which size and format
 
     def close(self) -> None:
@@ -343,10 +378,10 @@ class _Capture(Wire):
         finally:
             self._destroy(number, 1)
 
-    def grab[T](self, read: Callable[[Raw], T]) -> T:
+    def grab[T](self, read: Callable[[Raw], T], output: str | None) -> T:
         # A new session each time: only its first picture is sure to come at once,
         # the next may wait until something on the screen changes.
-        session, number = self._open_session()
+        session, number = self._open_session(output)
         frame = None
         try:
             (width, height), shm_format = session.size, self._choose_format(session)
@@ -367,16 +402,16 @@ class _Capture(Wire):
         layout = _LAYOUTS[shm_format]
         return read(Raw(width, height, width * 4, layout, session.transform, area))
 
-    def _open_session(self) -> tuple[_Session, int]:
+    def _open_session(self, output: str | None = None) -> tuple[_Session, int]:
         if not self.outputs:
             self.round_trip()  # one may have been plugged in
         if not self.outputs:
             raise CaptureError("no output")
-        source = self._source(next(iter(self.outputs)))
+        source = self._source(self._find(output) if output else next(iter(self.outputs)))
         session = _Session()
         number = self._new(session.on_session)
         body = struct.pack("=III", number, source, 0)
-        self._send(self._bound[_COPY], 0, body)  # the 0: do not paint the pointer
+        self._send(self._bound[COPY], 0, body)  # the 0: do not paint the pointer
         while not session.described:
             if session.stopped:
                 self._destroy(number, 1)
@@ -384,13 +419,21 @@ class _Capture(Wire):
             self._receive()
         return session, number
 
+    def _find(self, wanted: str) -> int:
+        numbers = [self._bind_output(name) for name in self.outputs]
+        if any(number not in self.output_names for number in numbers):
+            self.round_trip()
+        for name, number in self._output_objects.items():
+            if self.output_names.get(number) == wanted:
+                return name
+        raise CaptureError("no such output")
+
     def _source(self, name: int) -> int:
         if name not in self._sources:
-            output = self._bind(name, "wl_output", min(self.outputs[name], 3))
-            source = self._new()
-            self._send(self._bound[_SOURCES], 0, struct.pack("=II", source, output))
-            self._sources[name] = output, source
-        return self._sources[name][1]
+            output, source = self._bind_output(name), self._new()
+            self._send(self._bound[SOURCES], 0, struct.pack("=II", source, output))
+            self._sources[name] = source
+        return self._sources[name]
 
     def _choose_format(self, session: _Session) -> int:
         if not all(0 < side <= _MAX_SIDE for side in session.size):
@@ -423,14 +466,7 @@ class _Capture(Wire):
         self._destroy(pool, 1)
         return buffer, area
 
-    def _on_global(self, name: int, interface: str, version: int) -> None:
-        if interface == "wl_output":
-            self.outputs[name] = version
-        else:
-            super()._on_global(name, interface, version)
-
     def _on_global_gone(self, name: int) -> None:
-        if self.outputs.pop(name, None) and name in self._sources:
-            output, source = self._sources.pop(name)
+        super()._on_global_gone(name)
+        if source := self._sources.pop(name, None):
             self._destroy(source, 0)
-            self._handlers.pop(output, None)  # before version 3 it cannot be released
