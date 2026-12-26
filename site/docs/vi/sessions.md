@@ -20,9 +20,9 @@ Sau 5 phút mà bạn không nói, không gõ gì và Skyhand không làm gì, p
 - Thao tác đang chạy, hoặc đang chờ bạn duyệt, được làm cho xong trước.
 - Giọng của chính Skyhand và tiếng vọng của nó không được tính là bạn. Người khác hay tivi gần micro thì có.
 - Nếu máy đã ngủ, phiên kết thúc ngay khi máy thức dậy, dù bạn chọn thời gian nào.
-- Trên COSMIC, phiên kết thúc ngay khi màn hình khoá, do bạn hay tự khoá, dù bạn chọn thời gian nào.
+- Trên COSMIC, phiên kết thúc ngay khi màn hình khoá, do bạn hay tự khoá, dù bạn chọn thời gian nào. Phiên cũng kết thúc nếu Skyhand không còn biết màn hình có khoá không.
 
-> Trên desktop khác, khoá màn hình có thể không kết thúc phiên. Hãy bấm **Kết thúc** hoặc **STOP** trước khi rời máy.
+> Trên desktop khác, hoặc nếu Skyhand báo không nhận ra được lúc khoá, khoá màn hình có thể không kết thúc phiên. Hãy bấm **Kết thúc** hoặc **STOP** trước khi rời máy.
 
 ## Lịch sử {#history}
 

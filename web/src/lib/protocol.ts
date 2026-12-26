@@ -56,7 +56,7 @@ export type ServerEvent =
   /** Whether the STOP button on the screen, outside this page, could be shown. */
   | { type: "stop_button"; shown: boolean }
   /** "history": this session is no longer being saved. */
-  | { type: "warning"; code: "history" | "windows" };
+  | { type: "warning"; code: "history" | "windows" | "lock" };
 
 export type StopBy = "button" | "switch" | "esc" | "monitor";
 
@@ -132,7 +132,7 @@ const CHECKS: Record<ServerEvent["type"], (e: Fields) => boolean> = {
   screen: (e) => typeof e.watching === "boolean" && typeof e.many === "boolean",
   stop_button: (e) => typeof e.shown === "boolean",
   level: (e) => isLevel(e.level),
-  warning: (e) => e.code === "history" || e.code === "windows",
+  warning: (e) => ["history", "windows", "lock"].includes(e.code as string),
 };
 
 /** A server event, or null for anything malformed or unknown. */

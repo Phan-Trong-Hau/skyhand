@@ -58,7 +58,7 @@ uv run python scripts/eval_report.py compare --base RUN... --new RUN...  # exits
 - A window of ours that the user has brought up stays: actions wait (`_wait_for_user`). Whatever raises it for us goes through `Windows.show()`.
 - The API key is set in the page's settings, never while there is a session or 2 s after one, and never sent back to the page.
 - A session ends by itself (`_until_left_alone` in `live.py`) after some minutes without the user and without an action, and after the
-  computer has been asleep, and as soon as COSMIC locks the screen (logind's `Lock` signal, `lock.py`: COSMIC sets no `LockedHint`). That is a STOP. What counts as the user is what resets the action limit (`_user_spoke`) and an answered request; a refused call
+  computer has been asleep, and as soon as COSMIC locks the screen (logind's `Lock` signal, `lock.py`: COSMIC sets no `LockedHint`; only from logind itself, and a watch that is lost counts as a lock). That is a STOP. What counts as the user is what resets the action limit (`_user_spoke`) and an answered request; a refused call
   counts as nothing. The time is in `idle.json`, signed with a key of its own, and changes only when the API key may.
 - `open_app` takes only a name. `apps.py` finds the entry once (`_app_for`); that same `App` is judged, shown to the user and started, without a shell.
   It is asked for below `full` unless it is known to be harmless: a plain category, no powerful one, and files that only root can change. Tests never start an application:

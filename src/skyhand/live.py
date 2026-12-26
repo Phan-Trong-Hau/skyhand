@@ -339,7 +339,7 @@ def time_asleep() -> float:
     return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
 
 
-async def _never() -> None:
+async def _never(_unnoticed: Callable[[], Awaitable[None]]) -> None:
     await asyncio.Event().wait()
 
 
@@ -578,12 +578,13 @@ class LiveBridge:
         idle_minutes: int = DEFAULT_IDLE,
         asleep: Callable[[], float] = time_asleep,
         find_app: Callable[[str], App] = _find_none,
-        locked: Callable[[], Awaitable[object]] = _never,
+        locked: Callable[[Callable[[], Awaitable[None]]], Awaitable[object]] = _never,
         model: str = "",
     ):
         """After idle_minutes without the user and without an action the session ends; 0: never.
 
-        It also ends when `locked` returns: the screen has been locked.
+        It also ends when `locked` returns: the screen has been locked, or that can no longer
+        be told. `locked` calls what it is given if it could not be told from the start.
         The model is only named in the trace.
         """
         self.tracer = Tracer(None)  # set before run() to trace the session
@@ -694,12 +695,15 @@ class LiveBridge:
         A call that is running or waiting for approval is not cut short for idleness, but
         calls that do nothing do not keep the session alive.
         """
-        locking = asyncio.ensure_future(self._locked())
+        locking = asyncio.ensure_future(self._locked(self._warn_of_lock))
         try:
             return await self._until_nobody_is_there(locking)
         finally:
             locking.cancel()
             await asyncio.wait([locking])
+
+    async def _warn_of_lock(self) -> None:
+        await self._emit(protocol.warning("lock"))
 
     async def _until_nobody_is_there(self, locking: asyncio.Future) -> dict:
         slept = self._asleep()

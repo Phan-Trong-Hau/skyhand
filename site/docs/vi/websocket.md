@@ -56,7 +56,7 @@ Thông điệp nhị phân là giọng của Gemini: PCM, 24 kHz, mono, 16-bit. 
 | `text_refused` | `reason`: `busy` hoặc `echo` |
 | `screen` | `watching`, `many` (hơn một màn hình) |
 | `stop_button` | `shown`: nút STOP có trên màn hình không |
-| `warning` | `code`: `history` hoặc `windows` |
+| `warning` | `code`: `history`, `windows` hoặc `lock` (không nhận ra được khi màn hình khoá) |
 
 ## Giới hạn và mã đóng {#close}
 

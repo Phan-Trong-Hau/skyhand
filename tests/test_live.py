@@ -205,7 +205,7 @@ class Bench:
             language=language,
             idle_minutes=idle,
             asleep=lambda: self.asleep,
-            locked=self.locked.wait,
+            locked=self.until_locked,
             find_app=self.find_app,
         )
         rig.windows.clock = lambda: self.now
@@ -214,6 +214,10 @@ class Bench:
             self.bridge._refuse_covered_click = allow
             self.bridge._refuse_click_behind = lambda *_: None
         self.task = None
+
+    async def until_locked(self, unnoticed):
+        self.lock_unnoticed = unnoticed
+        await self.locked.wait()
 
     def find_app(self, name):
         self.asked_for.append(name)
@@ -5693,6 +5697,15 @@ async def test_it_ends_at_once_when_the_screen_is_locked(bench, rig):
     assert b.of("armed") == [protocol.armed(False, "lock")]
     assert b.guard.stops == stops + 1 and not b.guard.armed
     assert b.connect.closed == [session] and not rig.log
+
+
+async def test_the_page_hears_that_a_lock_would_not_be_noticed(bench):
+    b = bench(FakeSession())
+    await b.start()
+    await until(lambda: hasattr(b, "lock_unnoticed"))
+    assert not b.of("warning")
+    await b.lock_unnoticed()
+    assert b.of("warning") == [protocol.warning("lock")]
 
 
 async def test_a_lock_cuts_an_action_short(bench, rig):

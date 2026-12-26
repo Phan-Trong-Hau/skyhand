@@ -56,7 +56,7 @@ Binary messages are Gemini's voice: PCM, 24 kHz, mono, 16-bit. JSON messages hav
 | `text_refused` | `reason`: `busy` or `echo` |
 | `screen` | `watching`, `many` (more than one monitor) |
 | `stop_button` | `shown`: whether STOP is on the screen |
-| `warning` | `code`: `history` or `windows` |
+| `warning` | `code`: `history`, `windows` or `lock` (a locked screen will not be noticed) |
 
 ## Limits and close codes {#close}
 

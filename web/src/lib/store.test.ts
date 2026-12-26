@@ -139,6 +139,7 @@ describe("session", () => {
     const state = run([{ type: "warning", warning: "cũ" }, { type: "warning", code: "history" }]);
     expect(state).toMatchObject({ warning: "cũ", unsaved: true, keysRefused: false });
     expect(run([{ type: "warning", code: "windows" }])).toMatchObject({ unsaved: false, keysRefused: true });
+    expect(run([{ type: "warning", code: "lock" }])).toMatchObject({ keysRefused: false, lockUnseen: true });
   });
 
   it("forgets the missing STOP button with the session", () => {
