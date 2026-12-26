@@ -1,15 +1,17 @@
 import asyncio
+import itertools
 import logging
 
 import evdev
 import evdev.uinput
 import pytest
 from evdev import ecodes
-from fakes import FakeDevice, names
+from fakes import FakeDevice, an_app, names
 
 from skyhand import input as skyinput
 from skyhand.input import KEY_NAMES, Aborted, Desktop, key_code, open_desktop, to_abs
 from skyhand.safety import Guard
+from skyhand.windows import HasFocus, Moved, Unknown
 
 BLOCKED = "blocked key combination"
 
@@ -127,9 +129,107 @@ async def test_repeated_position_still_moves(rig, x):
     assert 0 <= values[0] <= 65535
 
 
+def path(events):
+    """Where the pointer has been, with a point for each axis event."""
+    x = y = None
+    points = []
+    for etype, code, value in events:
+        if etype == ecodes.EV_ABS:
+            x, y = (value, y) if code == ecodes.ABS_X else (x, value)
+            points.append((x, y))
+    return points
+
+
+GLIDES = {
+    "move": lambda d, abort: d.move(900, 700, abort=abort),
+    "click": lambda d, abort: d.click(900, 700, abort=abort),
+    "scroll": lambda d, abort: d.scroll(900, 700, 1, abort=abort),
+    "drag": lambda d, abort: d.drag(900, 700, 910, 710, abort=abort),
+}
+
+
+async def placed(rig, x=100, y=200):
+    await rig.desktop.move(x, y)
+    rig.log.clear()
+    rig.ptr.events.clear()
+    rig.sleeps.clear()
+
+
+@pytest.mark.parametrize("action", GLIDES)
+async def test_the_pointer_travels_to_its_target(rig, action):
+    await placed(rig)
+    await GLIDES[action](rig.desktop, lambda: False)
+    before = []
+    for event in rig.log:
+        if event[0] != ecodes.EV_ABS:
+            break
+        before.append(event)
+    points = path(before)[1::2]
+    assert len(points) > 20
+    assert points[-1] == (to_abs(900), to_abs(700))
+    for axis in (0, 1):
+        assert [p[axis] for p in points] == sorted(p[axis] for p in points)
+    steps = [b[0] - a[0] for a, b in itertools.pairwise(points)]
+    assert max(steps) < 65535 * 0.8 / 10  # no jump
+    middle = steps[len(steps) // 2]
+    assert steps[0] < middle / 2 and steps[-1] < middle / 2  # it speeds up and slows down
+
+
+async def test_a_longer_way_takes_a_little_longer(rig):
+    seconds = []
+    for x in (110, 500, 1000):
+        await placed(rig, 100, 100)
+        await rig.desktop.move(x, 100 if x < 1000 else 1000)
+        seconds.append(sum(rig.sleeps[:-1]))
+    assert seconds == sorted(seconds)
+    assert 0.24 <= seconds[0] < seconds[-1] <= 0.35
+
+
+@pytest.mark.parametrize("action", GLIDES)
+async def test_stop_ends_the_glide_where_it_is(rig, action):
+    await placed(rig)
+    with pytest.raises(Aborted):
+        await GLIDES[action](rig.desktop, lambda: len(rig.sleeps) >= 10)
+    assert len(rig.sleeps) == 10
+    assert {etype for etype, _, _ in rig.log} == {ecodes.EV_ABS}
+    stopped = path(rig.ptr.events)[-1]
+    assert stopped[0] < to_abs(900)
+    rig.ptr.events.clear()
+    await rig.desktop.move(900, 700)  # goes on from there
+    assert 0 <= path(rig.ptr.events)[1][0] - stopped[0] < 2000
+
+
+async def test_stop_just_before_the_click(rig):
+    await placed(rig)
+    target = to_abs(900), to_abs(700)
+    with pytest.raises(Aborted):
+        await rig.desktop.click(900, 700, abort=lambda: rig.desktop._position == target)
+    assert path(rig.ptr.events)[-1] == target
+    assert {etype for etype, _, _ in rig.log} == {ecodes.EV_ABS}
+
+
 async def test_click_order(rig):
     await rig.desktop.click(500, 500)
     assert names(rig.ptr.events) == ["ABS_X", "ABS_Y", "BTN_LEFT:1", "BTN_LEFT:0"]
+
+
+async def test_no_wait_once_the_last_input_is_out(rig):
+    """What the screen needs after that is the settle's, see tools.py."""
+    await placed(rig, 500, 500)
+    waits = []
+    for act, args in (("click", ()), ("scroll", (3,))):
+        rig.sleeps.clear()
+        rig.log.clear()
+        rig.hook = lambda: waits.append(len(rig.log))
+        await getattr(rig.desktop, act)(500, 500, *args)
+        assert waits[-1] < len(rig.log)
+
+
+async def test_a_long_scroll_is_quick(rig):
+    await placed(rig, 500, 500)
+    await rig.desktop.scroll(500, 500, 10)
+    assert len(rig.wheel.events) == 10
+    assert sum(rig.sleeps) < 0.25
 
 
 @pytest.mark.parametrize("button", ["right", "middle"])
@@ -175,6 +275,53 @@ async def test_type_text_pastes(rig):
     await rig.desktop.type_text("xin chào")
     assert rig.clip == ["xin chào"]
     assert names(rig.kbd.events) == ["KEY_LEFTCTRL:1", "KEY_V:1", "KEY_V:0", "KEY_LEFTCTRL:0"]
+
+
+@pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
+async def test_never_sends_keys_to_skyhand(rig, method, value):
+    rig.windows.in_sight = rig.windows.has_focus = rig.windows.stuck = True
+    with pytest.raises(HasFocus, match="Skyhand's own window has the focus"):
+        await getattr(rig.desktop, method)(value)
+    assert rig.log == [] and rig.clip == []
+
+
+@pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
+async def test_hands_the_focus_over_and_sends_no_keys_this_time(rig, method, value):
+    """The model has not seen the window that they would go to."""
+    rig.windows.in_sight = rig.windows.has_focus = True
+    with pytest.raises(Moved):
+        await getattr(rig.desktop, method)(value)
+    assert rig.windows.asked == ["leave", "aside"] and not rig.log and not rig.clip
+    await getattr(rig.desktop, method)(value)
+    assert rig.log
+
+
+async def test_looks_again_after_the_clipboard(rig):
+    """Copying takes a while, in which skyhand may have got the focus."""
+
+    async def copy(_):
+        rig.windows.has_focus = rig.windows.stuck = True
+
+    rig.desktop.clipboard = copy
+    with pytest.raises(HasFocus):
+        await rig.desktop.type_text("fb.com")
+    assert rig.log == []
+
+
+async def test_stop_while_handing_the_focus_over(rig):
+    rig.windows.in_sight = rig.windows.has_focus = True
+    with pytest.raises((Aborted, Moved)):
+        await rig.desktop.press(["enter"], abort=lambda: "aside" in rig.windows.asked)
+    assert rig.log == []
+
+
+@pytest.mark.parametrize("keys", [["x", "alt"], ["a", "ctrl"], ["shift", "x", "rightctrl"]])
+async def test_modifiers_go_down_first_in_whatever_order_they_are_named(rig, keys):
+    """Else the letter would be typed on its own, which is not what was checked."""
+    await rig.desktop.press(keys)
+    down = [name for name in names(rig.log) if name.endswith(":1")]
+    letter = next(name for name in down if len(name) == len("KEY_X:1"))
+    assert down[-1] == letter and len(down) == len(keys)
 
 
 async def test_press_releases_in_reverse(rig):
@@ -474,4 +621,84 @@ async def test_fresh_device_can_move_to_the_origin(monkeypatch):
     desktop = open_desktop()
     desktop.sleep = no_sleep
     await desktop.move(0, 0)
-    assert [v for _, code, v in desktop.pointer.events if code == ecodes.ABS_X] == [1, 0]
+    # The kernel takes its axes to be at zero, and drops what does not change them.
+    xs = [v for _, code, v in desktop.pointer.events if code == ecodes.ABS_X]
+    assert xs[-1] == 0 and xs[-2] != 0
+
+
+async def test_the_first_glide_starts_from_the_middle(monkeypatch):
+    """Not from the corner, where a new device's axes are but the pointer hardly is."""
+
+    class FakeUInput(FakeDevice):
+        def __init__(self, capabilities, name):
+            super().__init__()
+
+    async def no_sleep(_):
+        pass
+
+    monkeypatch.setattr(skyinput, "_VirtualDevice", FakeUInput)
+    monkeypatch.setattr(skyinput.time, "sleep", lambda _: None)
+    desktop = open_desktop()
+    desktop.sleep = no_sleep
+    await desktop.move(1000, 500)
+    points = path(desktop.pointer.events)
+    assert abs(points[0][0] - 32768) < 1000
+    assert points[-1] == (65535, 32768)
+
+
+async def test_an_open_application_is_only_switched_to(rig):
+    window = rig.windows.apps["org.example.notes"] = object()
+    assert await rig.desktop.open_app(an_app()) == {"window": "active"}
+    assert rig.windows.under is window and rig.launched == []
+    rig.windows.obeys = False
+    assert await rig.desktop.open_app(an_app()) == {"window": "open"}
+
+
+async def test_a_started_application_whose_window_never_comes_is_not_called_open(rig):
+    assert await rig.desktop.open_app(an_app()) == {"window": "not seen"}
+    assert len(rig.launched) == 1 and 7 < sum(rig.sleeps) < 9
+
+
+async def test_a_late_window_is_brought_up(rig):
+    def hook():
+        if len(rig.sleeps) == 5:
+            rig.windows.apps["org.example.notes"] = object()
+
+    rig.hook = hook
+    assert await rig.desktop.open_app(an_app()) == {"window": "active"}
+    assert len(rig.sleeps) == 5
+
+
+async def test_a_late_window_does_not_push_away_the_users(rig):
+    """They have gone to skyhand's window while the application was starting."""
+
+    def hook():
+        rig.windows.taken = True
+        rig.windows.apps["org.example.notes"] = object()
+
+    rig.hook = hook
+    assert await rig.desktop.open_app(an_app()) == {"window": "open"}
+    assert "activate" not in rig.windows.asked
+
+
+async def test_nothing_is_started_if_the_desktop_does_not_answer(rig):
+    """It might be open already."""
+    rig.windows.known = False
+    with pytest.raises(Unknown):
+        await rig.desktop.open_app(an_app())
+    assert rig.launched == []
+
+
+async def test_nothing_is_opened_after_stop(rig):
+    rig.windows.apps["org.example.notes"] = object()
+    for app in (an_app(), an_app("Other")):
+        answers = iter((False, True))  # STOP while looking for the window
+        with pytest.raises(Aborted):
+            await rig.desktop.open_app(app, abort=lambda answers=answers: next(answers))
+    assert rig.launched == [] and "activate" not in rig.windows.asked
+
+
+async def test_a_desktop_without_a_launcher_starts_nothing():
+    desktop = Desktop(FakeDevice(), FakeDevice(), None)
+    with pytest.raises(RuntimeError, match="cannot be started here"):
+        await desktop.open_app(an_app())

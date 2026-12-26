@@ -26,21 +26,26 @@ export function orbMode(state: AppState, heardAt: number, now: number): OrbMode 
 type Rgb = [number, number, number];
 type Palette = [deep: Rgb, mid: Rgb, light: Rgb];
 
-const GREY: Palette = [[92, 104, 124], [146, 158, 178], [222, 229, 240]];
-const AMBER: Palette = [[206, 84, 0], [255, 150, 10], [255, 220, 150]];
-const PALETTES: Record<OrbMode, Palette> = {
-  idle: GREY,
-  connecting: [[52, 92, 150], [104, 152, 214], [206, 228, 250]],
-  listening: [[0, 72, 200], [10, 132, 255], [146, 214, 255]],
-  speaking: [[0, 110, 140], [30, 184, 204], [190, 248, 240]],
-  acting: AMBER,
-  waiting: AMBER,
-  error: [[164, 22, 28], [255, 69, 58], [255, 190, 180]],
+const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16)) as Rgb;
+const palette = (colors: string) => colors.split(" ").map(rgb) as Palette;
+
+/** The same as --orb-* in docs/design/tokens.css. */
+export const ORB_COLORS: Record<OrbMode, string> = {
+  idle: "#5f646a #a9adb2 #eeeff0",
+  connecting: "#4a8794 #9ccfd6 #e6f6f5",
+  listening: "#0a4c7a #2189c0 #b3e2f7",
+  speaking: "#0b2033 #3a6080 #d6e6f1",
+  acting: "#04594f #0f9d8a #bdeee4",
+  waiting: "#a85c00 #eba417 #ffe7a6",
+  error: "#4a0410 #9d0a22 #ee9a9a",
 };
+const PALETTES = Object.fromEntries(
+  Object.entries(ORB_COLORS).map(([mode, colors]) => [mode, palette(colors)]),
+) as Record<OrbMode, Palette>;
 
 /** What the canvas shows now; each step moves it towards the mode. */
 export class OrbPainter {
-  private palette: Palette = structuredClone(GREY);
+  private palette: Palette = structuredClone(PALETTES.idle);
   private energy = 0;
   private time = 0;
 

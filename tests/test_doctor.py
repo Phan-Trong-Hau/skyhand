@@ -94,7 +94,8 @@ def test_exit_status(probe, code, capsys):
 def test_the_key_is_never_printed(monkeypatch, tmp_path, capsys):
     env_file = tmp_path / ".env"
     env_file.write_text(f"GEMINI_API_KEY={KEY}\n")
-    for environ in ({}, {"GEMINI_API_KEY": KEY}):
+    config = {"XDG_CONFIG_HOME": str(tmp_path / "config")}
+    for environ in (config, {**config, "GEMINI_API_KEY": KEY}):
         probe = doctor.Probe(environ, env_file)
         assert probe.has_key()
         doctor.main(probe)
@@ -103,9 +104,16 @@ def test_the_key_is_never_printed(monkeypatch, tmp_path, capsys):
 
 
 def test_missing_or_unreadable_env_file_means_no_key(tmp_path):
-    assert not doctor.Probe({}, tmp_path / ".env").has_key()
+    env = {"XDG_CONFIG_HOME": str(tmp_path / "config")}
+    assert not doctor.Probe(env, tmp_path / ".env").has_key()
     (tmp_path / ".env").write_bytes(b"GEMINI_API_KEY=\xff\xfe")
-    assert not doctor.Probe({}, tmp_path / ".env").has_key()
+    assert not doctor.Probe(env, tmp_path / ".env").has_key()
+
+
+def test_a_key_saved_by_the_page_counts(tmp_path):
+    (tmp_path / "skyhand").mkdir()
+    (tmp_path / "skyhand" / ".env").write_text(f"GEMINI_API_KEY={KEY}\n")
+    assert doctor.Probe({"XDG_CONFIG_HOME": str(tmp_path)}, tmp_path / ".env").has_key()
 
 
 def test_port_probe():

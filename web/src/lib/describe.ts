@@ -1,38 +1,73 @@
-/** Vietnamese words for the model's tools. Arguments are unchecked model output. */
+/** Words for the model's tools. Arguments are unchecked model output. */
+
+import { text } from "./language";
+import type { Text } from "./text/en";
 
 type Args = Record<string, unknown>;
 
-const LABELS = new Map([
-  ["move", "Di chuột"],
-  ["drag", "Kéo thả"],
-  ["type_text", "Gõ chữ"],
-  ["press_keys", "Nhấn phím"],
+type Label = keyof Text["actions"];
+
+/** The tools that need no more than their name. */
+const NAMED: Label[] = ["move", "drag", "type_text", "press_keys", "open_app"];
+/** For one click and for two. */
+const CLICKS = new Map<unknown, [Label, Label]>([
+  ["right", ["rightClick", "doubleRightClick"]],
+  ["middle", ["middleClick", "doubleMiddleClick"]],
 ]);
-const BUTTONS = new Map<unknown, string>([
-  ["right", " phải"],
-  ["middle", " giữa"],
-]);
+const LEFT: [Label, Label] = ["click", "doubleClick"];
 
 export const LIMIT_ERROR = "action limit reached, ask the user";
 
-const ERRORS = new Map([
-  ["control is off", "Điều khiển đang tắt"],
-  ["user did not approve", "Bạn chưa cho phép"],
-  ["stopped", "Đã dừng"],
-  ["busy", "Đang bận, thao tác bị bỏ qua"],
-  ["blocked key combination", "Tổ hợp phím bị chặn"],
-  [LIMIT_ERROR, "Hết lượt thao tác"],
+/** By what the server tells the model, which is English in every language. */
+const ERRORS = new Map<string, keyof Text["errors"]>([
+  ["control is off", "controlOff"],
+  ["user did not approve", "denied"],
+  ["stopped", "stopped"],
+  ["busy", "busy"],
+  ["blocked key combination", "blockedKeys"],
+  [
+    "not clicked: the screen changed there since you last saw it; look at this picture",
+    "changed",
+  ],
+  ["not clicked: no current picture of the screen, try again", "noFrame"],
+  [
+    "not opened: no installed application has that name; ask the user which one they mean",
+    "noApp",
+  ],
+  [
+    "not opened: several installed applications fit that name; ask the user which one they mean",
+    "manyApps",
+  ],
+  ["not opened: the application could not be started", "notStarted"],
+  [LIMIT_ERROR, "limit"],
 ]);
 
+/**
+ * A value from the model or the history file as text. Never String() or join()
+ * on one: an object with its own "toString" throws, and takes the page with it.
+ */
+export function asText(value: unknown): string {
+  return typeof value === "string" ? value : JSON.stringify(value);
+}
+
 export function actionLabel(name: string, args: Args): string {
+  const { actions } = text();
   if (name === "click") {
-    const button = BUTTONS.get(args.button);
-    const verb = args.count === 2 ? "Bấm đúp" : "Bấm";
-    if (button) return `${verb} chuột${button}`;
-    return args.count === 2 ? verb : `${verb} chuột`;
+    return actions[(CLICKS.get(args.button) ?? LEFT)[args.count === 2 ? 1 : 0]];
   }
-  if (name === "scroll") return Number(args.dy) < 0 ? "Cuộn lên" : "Cuộn xuống";
-  return LABELS.get(name) ?? name;
+  if (name === "scroll") {
+    return Number(asText(args.dy)) < 0 ? actions.scrollUp : actions.scrollDown;
+  }
+  const label = NAMED.find((known) => known === name);
+  return label ? actions[label] : name;
+}
+
+/** The points of the screen that a click or drag presses, in the order it does. */
+export function targets(name: string, { x, y, x1, y1, x2, y2 }: Args): [number, number][] {
+  const points = name === "click" ? [[x, y]] : name === "drag" ? [[x1, y1], [x2, y2]] : [];
+  return points.filter((point): point is [number, number] =>
+    point.every((value) => typeof value === "number"),
+  );
 }
 
 export function coordinates({ x, y, x1, y1, x2, y2 }: Args): string | null {
@@ -43,15 +78,21 @@ export function coordinates({ x, y, x1, y1, x2, y2 }: Args): string | null {
 }
 
 export function errorText(error: string): string {
-  return ERRORS.get(error) ?? error;
+  const known = ERRORS.get(error);
+  return known ? text().errors[known] : error;
+}
+
+/** What turned control on or off, from the history. */
+export function controlReason(by: string): string {
+  const { controlBy } = text();
+  return Object.hasOwn(controlBy, by) ? controlBy[by as keyof typeof controlBy] : controlBy.other;
 }
 
 /** What to do about a session error, when we know. */
 export function errorHint(detail: string): string | null {
-  if (detail.includes("RESOURCE_EXHAUSTED"))
-    return "Đã hết hạn mức miễn phí của Gemini. Hãy thử lại sau.";
-  if (/API key|PERMISSION_DENIED|UNAUTHENTICATED/.test(detail))
-    return "Gemini từ chối khoá API. Hãy kiểm tra GEMINI_API_KEY.";
-  if (detail.includes("NOT_FOUND")) return "Không tìm thấy model. Hãy kiểm tra GEMINI_MODEL.";
+  const { hints } = text();
+  if (detail.includes("RESOURCE_EXHAUSTED")) return hints.quota;
+  if (/API key|PERMISSION_DENIED|UNAUTHENTICATED/.test(detail)) return hints.key;
+  if (detail.includes("NOT_FOUND")) return hints.model;
   return null;
 }

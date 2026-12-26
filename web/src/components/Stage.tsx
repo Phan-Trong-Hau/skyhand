@@ -4,23 +4,27 @@ import * as m from "motion/react-m";
 import { useState } from "react";
 import { errorHint } from "../lib/describe";
 import { useLimitReached } from "../lib/hooks";
+import { useText } from "../lib/language";
 import type { OrbMode } from "../lib/orb";
 import type { AppState } from "../lib/store";
+import type { Text } from "../lib/text/en";
 import type { Session } from "../lib/useSkyhand";
 import { OnboardingCard } from "./OnboardingCard";
 import { Orb } from "./Orb";
+import { Button } from "./ui/button";
 
 /** The centre of the window: the orb and one line on what is going on. */
 export function Stage({ session, compact }: { session: Session; compact: boolean }) {
+  const t = useText();
   const { state, micLevel, outLevel } = session;
   const [mode, setMode] = useState<OrbMode>("idle");
   const limited = useLimitReached(state) && state.phase === "live";
   const idle = state.phase === "idle";
   const compactLive = compact && !idle;
-  const { title, text, detail } = describe(state, mode);
+  const { title, text, detail } = describe(state, mode, t);
   return (
     <section
-      aria-label="Trạng thái"
+      aria-label={t.status}
       className={clsx(
         "flex flex-col items-center",
         compactLive ? "shrink-0 pb-2" : "min-h-0 flex-1 overflow-y-auto pb-24",
@@ -37,11 +41,11 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
           idle
             ? "-mb-7 mt-auto size-[210px] max-sm:-mb-6 max-sm:size-[160px]"
             : compact
-              ? "-my-3 size-[190px]"
+              ? "-my-3 size-[190px] short:-my-2 short:size-[110px]"
               : "-mb-8 mt-auto size-[400px]",
         )}
       />
-      {idle && <OnboardingCard />}
+      {idle && <OnboardingCard level={state.level} served={state.served} />}
       {/* The live regions stay mounted, or their first message may go unread. */}
       <div
         role="status"
@@ -66,6 +70,14 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
           </m.div>
         )}
       </div>
+      {state.sharing && (idle || state.phase === "ended") && (
+        <div className="mt-5 flex max-w-[400px] shrink-0 flex-col items-center gap-2.5 px-6 text-center text-[13px] text-ink-2">
+          <p className="text-pretty">
+            {t.stage.sharing}
+          </p>
+          <Button onClick={session.stopSharing}>{t.stage.stopSharing}</Button>
+        </div>
+      )}
       <div role="status" className="shrink-0 px-4">
         {limited && (
           <m.div
@@ -75,8 +87,7 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
           >
             <MessageCircleWarning className="mt-px size-[18px] shrink-0" aria-hidden />
             <span>
-              <strong className="font-semibold">Đã hết lượt thao tác.</strong> Hãy nói một câu, ví
-              dụ “làm tiếp đi”, để skyhand được làm tiếp. Công tắc điều khiển không cấp thêm lượt.
+              <strong className="font-semibold">{t.stage.limit}</strong> {t.stage.limitText}
             </span>
           </m.div>
         )}
@@ -87,42 +98,61 @@ export function Stage({ session, compact }: { session: Session; compact: boolean
 }
 
 function describe(
-  { phase, status, detail, armed, confirm }: AppState,
+  { phase, status, detail, armed, confirm, mic, speaker, sharing, served }: AppState,
   mode: OrbMode,
+  { stage }: Text,
 ): { title: string; text: string; detail?: string } {
   if (phase === "ended") {
     if (status !== "error") {
       return {
-        title: detail ? "Phiên đã dừng" : "Phiên đã kết thúc",
-        text: detail || "Bấm Bắt đầu để mở phiên mới.",
+        title: detail ? stage.stopped : stage.ended,
+        text: detail || stage.startAgain,
       };
     }
     return {
-      title: "Phiên dừng vì lỗi",
-      text: errorHint(detail) ?? "Gemini báo lỗi. Bấm Bắt đầu để thử lại.",
+      title: stage.failed,
+      text: errorHint(detail) ?? stage.tryAgain,
       detail,
     };
   }
   if (phase === "starting") {
-    return { title: "Đang bắt đầu…", text: "Chọn toàn màn hình rồi cho phép dùng micro." };
+    const ask = mic ? stage.pickAndMic : stage.pick;
+    const text = sharing || served ? stage.almost : ask;
+    return { title: stage.starting, text };
   }
   if (status === "error") {
-    return { title: "Có lỗi", text: errorHint(detail) ?? "Gemini báo lỗi.", detail };
+    return { title: stage.error, text: errorHint(detail) ?? stage.geminiError, detail };
   }
   if (status === "reconnecting") {
     return {
-      title: "Đang kết nối lại…",
+      title: stage.reconnecting,
       // Nothing is listening: speech is only understood through the connection.
-      text: "Lúc này nói “dừng” không có tác dụng. Để dừng, dùng nút STOP, phím Esc hoặc phím tắt.",
+      text: mic ? `${stage.deaf} ${stage.howToStop}` : stage.howToStop,
       detail,
     };
   }
-  if (status !== "connected") return { title: "Đang kết nối…", text: "Sắp nói được rồi." };
-  if (confirm) return { title: "Chờ bạn cho phép", text: "Chưa có gì được thực hiện." };
-  if (mode === "acting") return { title: "Đang thao tác", text: "Nói “dừng” để dừng ngay." };
-  if (mode === "speaking") return { title: "Đang nói", text: "Cứ nói để ngắt lời." };
+  if (status !== "connected") {
+    return { title: stage.connecting, text: mic ? stage.almostTalk : stage.almost };
+  }
+  if (confirm) return { title: stage.waiting, text: stage.nothingDone };
+  if (mode === "acting") {
+    const text = mic ? stage.sayStop : stage.pressStop;
+    return { title: stage.acting, text };
+  }
+  if (mode === "speaking") {
+    const text = mic ? stage.interrupt : stage.interruptTyping;
+    return { title: speaker ? stage.speaking : stage.answering, text };
+  }
+  if (!mic) {
+    return {
+      title: stage.ready,
+      text: armed
+        ? stage.readyArmed
+        : stage.readyOff,
+    };
+  }
   return {
-    title: "Đang nghe",
-    text: armed ? "Hãy nói việc bạn muốn làm." : "Bật điều khiển để skyhand dùng chuột và phím.",
+    title: stage.listening,
+    text: armed ? stage.listeningArmed : stage.listeningOff,
   };
 }

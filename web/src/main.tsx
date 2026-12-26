@@ -2,7 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
-import { takeToken } from "./lib/session";
+import { takeToken } from "./lib/token";
 
 takeToken(); // clear it from the address bar at once
 

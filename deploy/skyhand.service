@@ -1,6 +1,6 @@
 # systemd user unit. `make setup` prints how to install it; @REPO@ is replaced then.
 [Unit]
-Description=skyhand voice desktop agent
+Description=Skyhand voice desktop agent
 After=graphical-session.target
 PartOf=graphical-session.target
 StartLimitIntervalSec=60
@@ -14,7 +14,8 @@ ExecStart="@REPO@/.venv/bin/skyhand"
 Environment=SKYHAND_SERVICE=1
 Restart=on-failure
 RestartSec=3
-# $XDG_RUNTIME_DIR/skyhand, the only place the service needs to write.
+# $XDG_RUNTIME_DIR/skyhand, for the URL. The history goes to $XDG_DATA_HOME/skyhand,
+# which ProtectSystem=strict leaves writable, as it does all of /home.
 RuntimeDirectory=skyhand
 RuntimeDirectoryMode=0700
 UMask=0077

@@ -1,0 +1,290 @@
+@import "tailwindcss" source(".");
+@import "../../docs/design/tokens.css";
+@import "./fonts.css";
+
+/* What the landing pages share; css/ has what one page needs. The colours are the app's, from docs/design; the scenes mix them. */
+/* The page's own additions. */
+:root {
+  /* A quiet panel on the page. */
+  --panel: color-mix(in srgb, var(--ink) 4%, var(--canvas));
+}
+
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, "Inter Variable", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", monospace;
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-accent: var(--accent);
+  --color-primary: var(--primary);
+  --color-primary-on: var(--primary-on);
+  --color-accent-ink: var(--accent-ink);
+  --color-amber: var(--amber);
+  --color-amber-on: var(--amber-on);
+  --color-amber-ink: var(--amber-ink);
+  --color-amber-soft: var(--amber-soft);
+  --color-stop: var(--stop);
+  --color-stop-on: var(--stop-on);
+  --color-stop-ink: var(--stop-ink);
+  --color-stop-soft: var(--stop-soft);
+  --color-ok: var(--ok);
+  --color-ok-ink: var(--ok-ink);
+  --color-canvas: var(--canvas);
+  --color-hairline: var(--hairline);
+  --color-well: var(--well);
+  --color-track: var(--track);
+  --color-control: var(--control);
+  --color-control-hover: var(--control-hover);
+  --color-raised: var(--raised);
+  --color-bubble: var(--bubble);
+  --color-scrim: var(--scrim);
+  --shadow-control:
+    0 0 0 0.5px var(--outline), 0 1px 1px rgb(0 0 0 / 0.05), 0 2px 5px rgb(0 0 0 / 0.07);
+  /* A spring with a slight overshoot, for the few CSS transitions. */
+  --ease-spring: cubic-bezier(0.3, 1.25, 0.45, 1);
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 88px;
+  }
+  body {
+    overflow-x: clip;
+    background: var(--canvas); /* one tone, so that no part of the page has an edge; the scenes bring the light */
+    color: var(--ink);
+    font-size: 16px;
+    line-height: 1.5;
+    font-optical-sizing: auto;
+    -webkit-font-smoothing: antialiased;
+  }
+  main {
+    overflow-x: clip; /* the glow behind the approval sheet */
+  }
+  main:focus {
+    outline: none;
+  }
+  :focus-visible {
+    outline: 3px solid var(--accent-ink);
+    outline-offset: 3px;
+  }
+}
+
+/* Vietnamese stacks accents, so headings need more leading than Latin alone. */
+@utility display-1 {
+  font-size: clamp(38px, 6vw, 84px);
+  font-weight: 600;
+  line-height: 1.14;
+  letter-spacing: -0.026em;
+}
+@utility display-2 {
+  font-size: clamp(28px, 3.5vw, 42px);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.022em;
+  text-wrap: balance;
+}
+
+@utility press {
+  transition:
+    transform 0.25s var(--ease-spring),
+    filter 0.2s ease-out;
+  &:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+}
+
+@utility glass {
+  background: var(--glass);
+  backdrop-filter: blur(30px) saturate(180%);
+  box-shadow:
+    inset 0 0 0 0.5px var(--glass-edge),
+    0 0 0 0.5px var(--outline),
+    0 2px 6px rgb(0 0 0 / 0.04),
+    0 12px 36px rgb(0 0 0 / 0.1);
+}
+
+@layer components {
+  .skip {
+    position: fixed;
+    top: 12px;
+    left: 12px;
+    z-index: 60;
+    border-radius: 999px;
+    background: var(--primary);
+    padding: 12px 20px;
+    color: var(--primary-on);
+    font-weight: 600;
+    &:not(:focus) {
+      transform: translateY(-80px);
+    }
+  }
+  .section {
+    margin-inline: auto;
+    max-width: 1144px;
+    padding: clamp(64px, 9vw, 120px) clamp(20px, 4vw, 32px);
+  }
+  /* The beginning of a page, clear of the header. */
+  .page-head {
+    margin-inline: auto;
+    max-width: 780px;
+    padding: clamp(116px, 16svh, 168px) 20px clamp(32px, 5vw, 56px);
+    text-align: center;
+  }
+  .button {
+    @apply press inline-flex h-12 items-center gap-1.5 rounded-full px-6 text-[16px] font-semibold shadow-control hover:brightness-105;
+  }
+  .link {
+    @apply flex w-fit items-center gap-1 text-[15px] font-semibold text-accent-ink hover:underline;
+  }
+
+  .window {
+    position: relative;
+    overflow: hidden;
+    border-radius: 18px;
+    box-shadow:
+      0 0 0 0.5px var(--outline),
+      0 10px 30px rgb(0 0 0 / 0.12),
+      0 40px 90px rgb(0 0 0 / 0.24);
+  }
+  /* An icon at the head of a point. */
+  .tile {
+    display: grid;
+    flex-shrink: 0;
+    width: 46px;
+    height: 46px;
+    place-items: center;
+    border-radius: 14px;
+    background: linear-gradient(color-mix(in oklab, var(--sea) 7%, var(--control)), color-mix(in oklab, var(--sea) 20%, var(--control)));
+    box-shadow: var(--shadow-control);
+    color: var(--accent-ink);
+  }
+  .panel {
+    border-radius: 28px;
+    background: var(--glass);
+    box-shadow:
+      inset 0 0 0 0.5px var(--glass-edge),
+      0 0 0 0.5px var(--outline),
+      0 12px 36px rgb(0 0 0 / 0.06);
+  }
+
+  /* A painted sea almost as wide as the window. Colours overlap as soft light; the grain
+     on top keeps them from banding. */
+  .scene {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    margin-inline: clamp(8px, 1.4vw, 20px);
+    border-radius: clamp(28px, 3.4vw, 48px);
+    padding: clamp(48px, 7vw, 104px) clamp(16px, 4vw, 56px);
+    container-type: inline-size;
+  }
+  .scene::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: url("./grain.svg");
+    mix-blend-mode: overlay;
+    pointer-events: none;
+    content: "";
+  }
+  .scene-night {
+    color-scheme: dark;
+    color: var(--ink);
+    background:
+      radial-gradient(60% 40% at 90% 0%, color-mix(in oklab, var(--sea) 10%, var(--navy)), transparent), var(--navy);
+  }
+  .hand {
+    position: absolute;
+    inset: 0;
+    scale: 1.12; /* room to drift */
+    width: 100%;
+    height: 100%;
+    & path {
+      stroke: color-mix(in srgb, var(--ink) 7%, transparent);
+      stroke-width: 1.1;
+      vector-effect: non-scaling-stroke;
+    }
+  }
+  .scene-night .hand {
+    mask-image: linear-gradient(90deg, transparent 30%, #000);
+  }
+
+  .segment {
+    display: grid;
+    flex: 1 1 auto;
+    min-height: 44px;
+    cursor: pointer;
+    place-items: center;
+    border-radius: 999px;
+    padding-inline: 8px;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    transition: background-color 0.2s ease-out;
+    &:hover {
+      color: var(--ink);
+    }
+    &:has(:checked) {
+      background: var(--raised);
+      box-shadow: var(--shadow-control);
+      color: var(--ink);
+    }
+    &:has(:focus-visible) {
+      outline: 3px solid var(--accent-ink);
+      outline-offset: 2px;
+    }
+  }
+
+}
+
+/* The name, setting like a sun behind the page's lower edge. Light follows the pointer inside its letters (src/glow.ts). */
+.wordmark {
+  overflow: hidden;
+  height: 17vw;
+  text-align: center;
+  touch-action: pan-y; /* a finger drags the light sideways, and still scrolls */
+  user-select: none;
+  & span {
+    --x: 50%;
+    --y: 50%;
+    --glow: 0;
+    display: inline-block;
+    padding-inline: 0.06em;
+    background:
+      radial-gradient(
+        circle 17vw at var(--x) var(--y),
+        color-mix(in srgb, var(--accent) calc(var(--glow) * 100%), transparent) 12%,
+        color-mix(in srgb, var(--primary) calc(var(--glow) * 70%), transparent) 50%,
+        transparent
+      ),
+      linear-gradient(var(--ink) 30%, var(--ink-3) 80%);
+    background-clip: text;
+    color: transparent;
+    font-size: 23vw;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: -0.055em;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media (forced-colors: active) {
+  .segment:has(:checked),
+  nav [aria-current] {
+    outline: 2px solid;
+  }
+}

@@ -1,20 +1,63 @@
 /**
  * Dev builds only: the window fed with made-up events, for work on its looks.
  * `?demo` plays a session after Start; `?demo=<scene>` opens on one still scene.
+ * `&lang=vi` shows it in Vietnamese. The history button reads made-up sessions; `&history=empty` or `=error` for the rest,
+ * and `=measured` for numbers with tokens and their cost.
  */
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Window } from "./App";
-import type { ServerEvent, Who } from "./lib/protocol";
+import { DEMO_TEXTS } from "./demo-text";
+import { language, LANGUAGES, setLanguage, text as words } from "./lib/language";
+import type { Level } from "./lib/level";
+import { messageText, type ServerEvent, type Who } from "./lib/protocol";
 import { type AppState, initialState, type LocalEvent, reduce } from "./lib/store";
 import type { Session } from "./lib/useSkyhand";
+import { fakeHistory } from "./playground/history";
 
 type Event = ServerEvent | LocalEvent;
+
+const wanted = new URLSearchParams(location.search).get("lang");
+setLanguage(LANGUAGES.find(({ id }) => id === wanted)?.id ?? "en");
+const own = DEMO_TEXTS[language()];
+const app = words(); // what the page itself would say in these scenes
 
 const say = (who: Who, text: string): Event[] => [
   { type: "transcript", who, text },
   { type: "turn_complete" },
 ];
 let calls = 0;
+/** A made-up screen: a list of mails, folders and a message with its buttons. */
+const mail = await new Promise<Blob | null>((done) => {
+  const canvas = Object.assign(document.createElement("canvas"), { width: 1536, height: 864 });
+  const ctx = canvas.getContext("2d")!;
+  const box = (color: string, ...at: [number, number, number, number]) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(...at);
+  };
+  const write = (text: string, x: number, y: number, color = "#222", font = "20px sans-serif") => {
+    ctx.fillStyle = color;
+    ctx.font = font;
+    ctx.fillText(text, x, y);
+  };
+  box("#f3f4f7", 0, 0, 1536, 864);
+  box("#dfe5ee", 0, 0, 260, 864);
+  own.folders.forEach((name, i) =>
+    write(name, 60, 120 + i * 122),
+  );
+  own.mails.forEach((name, i) => {
+    box("#fff", 290, 190 + i * 74, 420, 62);
+    write(name, 310, 228 + i * 74);
+  });
+  box("#fff", 740, 60, 760, 700);
+  write(own.to, 780, 120, "#222", "bold 24px sans-serif");
+  write(own.body, 780, 180);
+  box("#1a66d6", 950, 585, 140, 54);
+  write(own.send, 1003, 619, "#fff", "bold 20px sans-serif");
+  box("#e4e7ec", 1110, 585, 140, 54);
+  write(own.cancel, 1163, 619);
+  write("×", 1500, 26, "#222", "26px sans-serif");
+  canvas.toBlob(done, "image/jpeg", 0.8);
+});
 const act = (name: string, args: Record<string, unknown>, error?: string): Event => ({
   type: "action",
   id: `demo-${calls++}`,
@@ -32,43 +75,86 @@ const ask = (voice = true, text = "git status\nrm -rf ./build\u202e# hsilbup\n",
 });
 
 const LIVE: Event[] = [
+  { type: "level", level: "needed" },
   { type: "starting" },
   { type: "status", state: "connected", detail: "" },
-  ...say("user", "Chào skyhand, bạn thấy màn hình của mình không?"),
-  ...say("model", "Mình thấy rồi. Bạn đang mở trình duyệt và một cửa sổ Terminal."),
+  ...say("user", own.hello),
+  ...say("model", own.see),
 ];
 const ARMED: Event[] = [
   ...LIVE,
   { type: "armed", value: true },
-  ...say("user", "Mở trình soạn thảo và gõ xin chào giúp mình."),
-  ...say("model", "Được, mình mở trình soạn thảo."),
+  ...say("user", own.task),
+  ...say("model", own.onIt),
   act("move", { x: 512, y: 978 }),
   act("click", { x: 512, y: 978 }),
   act("click", { x: 430, y: 402, count: 2 }),
-  act("type_text", { text: "Xin chào! Hôm nay mình cùng viết ghi chú nhé." }),
+  act("type_text", { text: own.note }),
   act("scroll", { x: 500, y: 500, dy: 3 }),
   act("press_keys", { keys: ["ctrl", "alt", "delete"] }, "blocked key combination"),
-  ...say("model", "Xong rồi, mình đã gõ lời chào vào ghi chú mới."),
+  ...say("model", own.done),
 ];
+const press = (name: string, args: Record<string, unknown>): Event => ({
+  type: "confirm_request",
+  id: `ask-${calls++}`,
+  name,
+  args,
+  code: "7",
+  voice: true,
+  picture: mail,
+});
 const LIMIT = "action limit reached, ask the user";
 
 const SCENES = {
-  idle: [],
+  idle: [{ type: "level", level: "needed" }],
+  idlefull: [{ type: "level", level: "full" }],
   live: LIVE,
   armed: ARMED,
   confirm: [...ARMED, ask()],
   button: [...ARMED, ask(false)],
+  click: [...ARMED, press("click", { x: 662, y: 709 })],
+  corner: [...ARMED, press("click", { x: 990, y: 12, button: "right", count: 2 })],
+  drag: [...ARMED, press("drag", { x1: 250, y1: 262, x2: 105, y2: 690 })],
+  unseen: [...ARMED, { ...press("click", { x: 662, y: 709 }), picture: null } as Event],
+  space: [
+    ...ARMED,
+    {
+      ...press("press_keys", { keys: ["space"] }),
+      picture: undefined,
+      typed: [own.search],
+      typed_before: [own.before],
+      typed_edited: true,
+    } as Event,
+  ],
+  full: [{ type: "level", level: "full" }, ...ARMED.slice(1)],
+  notlevel: [...ARMED, { type: "level_problem", problem: app.levels.refused }],
+  idleserved: [{ type: "level", level: "needed" }, { type: "served", on: true }],
+  watching: [...LIVE, { type: "screen", watching: true, many: false }],
+  watchingarmed: [...ARMED, { type: "screen", watching: true, many: false }],
+  sharing: [...ARMED, { type: "sharing", on: true }, { type: "ended", detail: "" }],
   repeat: [...ARMED, ask(true, "git status\n", "again"), { type: "confirm_voice", id: "again", state: "repeat" }],
   reconnecting: [...ARMED, { type: "status", state: "reconnecting", detail: "" }],
-  long: [...ARMED, ask(true, `echo xong${"\n".repeat(60)}rm -rf ~\n`)],
+  long: [...ARMED, ask(true, `echo ${own.echo}${"\n".repeat(60)}rm -rf ~\n`)],
   limit: [...ARMED, act("click", { x: 88, y: 41 }, LIMIT)],
-  ended: [...ARMED, { type: "ended", detail: "Đã ngừng chia sẻ màn hình." }],
+  ended: [...ARMED, { type: "ended", detail: app.session.sharingEnded }],
   error: [
     ...ARMED,
     { type: "status", state: "error", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
     { type: "ended", detail: "ClientError 429 RESOURCE_EXHAUSTED" },
   ],
-  warning: [...LIVE, { type: "warning", warning: "Không gửi được hình màn hình. Hãy kết thúc rồi bắt đầu lại." }],
+  typing: [...LIVE, { type: "mic", on: false }, { type: "speaker", on: false }],
+  refused: [...ARMED, { type: "sending", text: own.file }, { type: "text_refused", reason: "busy" }],
+  unsaved: [...LIVE, { type: "warning", code: "history" }],
+  nomic: [...LIVE, { type: "mic", on: false, problem: app.session.micDenied }],
+  toasts: [
+    ...ARMED,
+    { type: "warning", warning: app.session.noFrames },
+    { type: "warning", code: "history" },
+    { type: "mic", on: false, problem: app.session.micMissing },
+    { type: "text_refused", reason: "echo" },
+  ],
+  buttononly: [...ARMED, { type: "mic", on: false }, ask()],
+  warning: [...LIVE, { type: "warning", warning: app.session.noFrames }],
 } satisfies Record<string, Event[]>;
 
 class DemoSession {
@@ -80,6 +166,7 @@ class DemoSession {
   private timers: ReturnType<typeof setTimeout>[] = [];
 
   constructor(scene: string | null) {
+    if (scene === null || scene === "") this.apply({ type: "level", level: "needed" });
     if (scene && Object.hasOwn(SCENES, scene)) {
       this.apply(...SCENES[scene as keyof typeof SCENES]);
     }
@@ -92,14 +179,14 @@ class DemoSession {
   };
   getSnapshot = () => this.snapshot;
 
-  start = async () => {
-    this.apply({ type: "starting" });
+  start = async ({ mic } = { mic: true }) => {
+    this.apply({ type: "starting", mic });
     this.share();
     [...ARMED, ask()].slice(1).forEach((event, i) => this.later(900 * (i + 1), event));
   };
   end = () => this.finish({ type: "ended", detail: "" });
   arm = () => this.apply({ type: "armed", value: true });
-  stop = () => {
+  stop = (_by?: string) => {
     this.cancel();
     this.apply({ type: "stop_clicked" });
   };
@@ -112,6 +199,29 @@ class DemoSession {
     const { name, args } = open;
     this.later(3600, { type: "action", id, name, args, result: { ok: true } });
   };
+
+  /** A message with `own.busy` in it is refused. */
+  sendText = (draft: string) => {
+    const text = messageText(draft);
+    if (!text) return false;
+    this.apply({ type: "sending", text });
+    const answer: Event[] = text.includes(own.busy)
+      ? [{ type: "text_refused", reason: "busy" }]
+      : [
+          { type: "turn_complete" },
+          { type: "transcript", who: "user", text, typed: true },
+          { type: "turn_complete" },
+        ];
+    answer.forEach((event) => this.later(50, event));
+    return true;
+  };
+  setMic = (on: boolean) => this.apply({ type: "mic", on });
+  setSpeaker = (on: boolean) => this.apply({ type: "speaker", on });
+  setLevel = async (level: Level) => this.apply({ type: "level", level });
+  pause = () => this.apply({ type: "armed", value: false });
+  resume = () => this.apply({ type: "armed", value: true });
+  loadKey = async () => {};
+  stopSharing = () => this.apply({ type: "sharing", on: false });
 
   micLevel = () => Math.max(0, Math.sin(Date.now() / 900)) * wave(130);
   outLevel = () => (Date.now() % 9000 > 6000 ? 0.02 + wave(170) : 0);
@@ -140,7 +250,7 @@ class DemoSession {
     this.timers.forEach(clearTimeout);
     this.timers = [];
   }
-  private apply(...events: Event[]) {
+  apply(...events: Event[]) {
     this.snapshot = { ...this.snapshot, state: events.reduce(reduce, this.snapshot.state) };
     this.listeners.forEach((listener) => listener());
   }
@@ -149,14 +259,36 @@ class DemoSession {
 const wave = (period: number) => 0.09 * (1 + Math.sin(Date.now() / period)) * 0.8;
 
 export default function Demo() {
-  const [demo] = useState(
-    () => new DemoSession(new URLSearchParams(location.search).get("demo")),
-  );
+  const [demo] = useState(() => {
+    const query = new URLSearchParams(location.search);
+    fakeHistory(query.get("history"));
+    return new DemoSession(query.get("demo"));
+  });
   const { state, screen } = useSyncExternalStore(demo.subscribe, demo.getSnapshot);
   useEffect(() => {
     document.documentElement.dataset.ready = "skyhand-demo";
+    Object.assign(window, { demo }); // for `demo.apply(event)` from the console
   }, []);
-  const { start, end, arm, stop, confirm, micLevel, outLevel } = demo;
-  const session: Session = { state, screen, start, end, arm, stop, confirm, micLevel, outLevel };
+  const { start, end, arm, stop, confirm, sendText, setMic, setSpeaker, micLevel, outLevel } = demo;
+  const { setLevel, pause, resume, stopSharing, loadKey } = demo;
+  const session: Session = {
+    state,
+    screen,
+    start,
+    end,
+    arm,
+    stop,
+    confirm,
+    sendText,
+    setMic,
+    setSpeaker,
+    setLevel,
+    pause,
+    resume,
+    stopSharing,
+    loadKey,
+    micLevel,
+    outLevel,
+  };
   return <Window session={session} />;
 }

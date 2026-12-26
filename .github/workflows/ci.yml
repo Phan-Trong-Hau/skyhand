@@ -30,7 +30,9 @@ jobs:
       - name: Audit Python dependencies
         run: |
           uv export --locked --no-hashes --no-emit-project --all-groups -q > "$RUNNER_TEMP/requirements.txt"
-          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt"
+          # CVE-2026-137940 (Pillow ImageMath divide by zero): no fixed release yet, and
+          # skyhand does not use ImageMath. Remove the exception once Pillow ships a fix.
+          uvx pip-audit -r "$RUNNER_TEMP/requirements.txt" --ignore-vuln CVE-2026-137940
 
   web:
     runs-on: ubuntu-24.04
@@ -52,3 +54,71 @@ jobs:
       - run: npm test
       - run: npm run build # fails over the bundle budget
       - run: npm audit --audit-level=high
+
+  desktop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+      - run: npm audit --audit-level=high
+
+  site:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: site
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            site/package-lock.json
+            web/package-lock.json
+      - run: npm ci
+      - run: npm ci # the demo is made of the app's components
+        working-directory: web
+      - run: npm test
+      - run: npm run build # type check, build and budget
+      - run: npm audit --audit-level=high
+
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: true
+          python-version: "3.14"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            desktop/package-lock.json
+      - run: npm ci
+        working-directory: web
+      # A runner may have no uinput: the packaged server really starts, with no mouse and keyboard.
+      - run: make package CHECK_FLAGS=--without-input

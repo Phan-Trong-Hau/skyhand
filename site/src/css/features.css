@@ -1,0 +1,221 @@
+/* The features: the orb, the cards with their objects, and the keyboard to try. */
+@layer theme, base, components, utilities;
+
+@property --low {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --high {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+@layer components {
+  /* Registered colours (see @property), so the sky fades between states. */
+  .scene-state {
+    --low: color-mix(in oklab, var(--sea) 17%, var(--canvas));
+    --high: color-mix(in oklab, var(--sea) 4%, var(--canvas));
+    background:
+      radial-gradient(48% 55% at 74% 40%, var(--canvas-glow), transparent),
+      linear-gradient(var(--high), var(--low));
+    padding-bottom: calc(16cqw + 24px);
+    transition:
+      --low 0.7s ease-out,
+      --high 0.7s ease-out;
+    /* While it stays on the screen (src/motion-features.ts) it has to fit there, under the menu. */
+    &.stays {
+      display: grid;
+      height: min(100svh - 24px, 900px);
+      align-content: center;
+      padding-block: 76px clamp(32px, 9svh, 96px);
+      & canvas {
+        max-width: min(520px, 100svh - 210px);
+      }
+    }
+    &[data-state="speaking"] {
+      --low: color-mix(in oklab, var(--ink) 16%, var(--canvas));
+      --high: color-mix(in oklab, var(--ink) 4%, var(--canvas));
+    }
+    &[data-state="acting"] {
+      --low: color-mix(in oklab, var(--teal) 30%, var(--canvas));
+      --high: color-mix(in oklab, var(--teal) 6%, var(--canvas));
+    }
+    &[data-state="waiting"] {
+      --low: color-mix(in oklab, var(--amber) 30%, var(--canvas));
+      --high: color-mix(in oklab, var(--amber) 6%, var(--canvas));
+    }
+  }
+  .word {
+    position: absolute;
+    inset: auto 0 -6cqw;
+    color: color-mix(in srgb, var(--ink) 6%, transparent);
+    font-size: 23cqw;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: -0.05em;
+    text-align: center;
+    white-space: nowrap;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  .card::before {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: url("../grain.svg");
+    mix-blend-mode: overlay;
+    pointer-events: none;
+    content: "";
+  }
+  .card {
+    position: relative;
+    display: flex;
+    isolation: isolate;
+    flex-direction: column;
+    justify-content: flex-end;
+    overflow: hidden;
+    min-height: 490px;
+    border-radius: 32px;
+    background: linear-gradient(var(--control), var(--panel));
+    box-shadow: 0 0 0 0.5px var(--outline);
+    padding: 28px;
+    &[data-art="touch"] {
+      cursor: pointer;
+      user-select: none;
+    }
+    &[data-art="type"] {
+      @media (48rem <= width < 64rem) {
+        grid-column: span 2;
+      }
+    }
+  }
+
+  /* The keyboard to try. The buttons are not seen: src/keys.ts lays them on the drawn caps. */
+  .deck {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 330px;
+    pointer-events: none;
+  }
+  .keys {
+    display: grid;
+    width: 400px;
+    grid-template-columns: repeat(20, 20px);
+    grid-auto-rows: 44px;
+    transform-origin: 0 0;
+    & button {
+      grid-column: span 2;
+      cursor: pointer;
+      border-radius: 8px;
+      pointer-events: auto;
+      touch-action: manipulation;
+      user-select: none;
+      &:nth-child(11) {
+        grid-column: 2 / span 2;
+      }
+      &.wide {
+        grid-column: span 3;
+      }
+      &.space {
+        grid-column: span 14;
+      }
+      &:focus-visible {
+        outline: 3px solid var(--graphite);
+        outline-offset: -3px;
+        box-shadow: 0 0 0 4px var(--paper), 0 0 0 7px var(--accent-ink);
+      }
+    }
+  }
+  .card:not(.live) .keys .down {
+    background: color-mix(in srgb, var(--sea) 55%, transparent);
+  }
+  .readout {
+    position: absolute;
+    inset: 24px 80px auto 28px;
+    display: flex;
+    overflow: hidden;
+    height: 44px;
+    align-items: center;
+    border-radius: 14px;
+    background: var(--well);
+    padding-inline: 16px;
+    color: var(--ink);
+    font: 500 16px/1 var(--font-mono);
+    white-space: pre;
+    /* The caret. */
+    & output::after {
+      display: inline-block;
+      width: 2px;
+      height: 20px;
+      margin-left: 2px;
+      vertical-align: middle;
+      border-radius: 2px;
+      background: var(--accent);
+      content: "";
+    }
+    & .hint {
+      margin-left: 8px;
+      color: var(--ink-2);
+      font: 400 14px/1 var(--font-sans);
+    }
+    & output:not(:empty) + .hint {
+      display: none;
+    }
+  }
+  .mute {
+    position: absolute;
+    top: 24px;
+    right: 28px;
+    display: grid;
+    width: 44px;
+    height: 44px;
+    place-items: center;
+    border-radius: 14px;
+    background: var(--well);
+    color: var(--ink-2);
+    &:hover {
+      color: var(--ink);
+    }
+    &[aria-pressed="true"] .off,
+    &[aria-pressed="false"] .on {
+      display: none;
+    }
+  }
+  .past {
+    position: absolute;
+    top: 76px;
+    left: 28px;
+    z-index: 1;
+    border-radius: 999px;
+    background: var(--primary);
+    padding: 6px 14px;
+    color: var(--primary-on);
+    font-size: 14px;
+    font-weight: 600;
+    &:not(:focus) {
+      clip-path: inset(50%);
+      pointer-events: none;
+    }
+  }
+  .art {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: -1;
+    height: 330px;
+    & img,
+    & canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+  }
+  .card:not(.live) canvas,
+  .card.live .art img {
+    visibility: hidden;
+  }
+}

@@ -1,86 +1,74 @@
 import clsx from "clsx";
 import { ArrowDown, Hand, Mic, MicOff } from "lucide-react";
-import { AnimatePresence, useIsPresent } from "motion/react";
 import * as m from "motion/react-m";
 import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { actionLabel } from "../lib/describe";
+import { actionLabel, targets } from "../lib/describe";
+import { useText } from "../lib/language";
 import type { Confirm } from "../lib/store";
+import { TargetPicture } from "./TargetPicture";
 import { Button } from "./ui/button";
+import { Sheet } from "./ui/sheet";
 import { VisibleText } from "./VisibleText";
 
-const WAKE_MS = 1000; // a click meant for the previous request must not land here
+export const WAKE_MS = 1000; // a click meant for the previous request must not land here
 const DELAY_S = 3; // the server's, after our click
 
 interface Props {
   confirm: Confirm | null;
+  /** Whether the microphone is on. */
+  mic: boolean;
   answer: (id: string, allow: boolean) => void;
 }
 
-export function ConfirmSheet({ confirm, answer }: Props) {
+export function ConfirmSheet({ confirm, ...props }: Props) {
+  const target = confirm && presses(confirm.name) ? "confirm-target " : "";
   return (
-    <AnimatePresence>
-      {confirm && <Sheet key="sheet" confirm={confirm} answer={answer} />}
-    </AnimatePresence>
+    <Sheet
+      open={confirm !== null}
+      labelledBy="confirm-title"
+      describedBy={`${target}confirm-args confirm-notice`}
+    >
+      {/* Keyed, so that nothing of one request carries over to the next. The code
+          differs even if an id comes back. */}
+      {(sheet) =>
+        confirm && (
+          <Request
+            key={`${confirm.id} ${confirm.code}`}
+            confirm={confirm}
+            {...props}
+            sheet={sheet}
+          />
+        )
+      }
+    </Sheet>
   );
 }
 
-function Sheet({ confirm, answer }: { confirm: Confirm } & Pick<Props, "answer">) {
-  const present = useIsPresent();
-  const sheet = useRef<HTMLDivElement>(null);
-  // Read while rendering: the page behind goes inert, and loses focus, on commit.
-  const [opener] = useState(() => document.activeElement);
-  useLayoutEffect(() => {
-    if (present) return;
-    const focused = document.activeElement;
-    const ours = focused === document.body || sheet.current?.contains(focused);
-    if (ours && opener instanceof HTMLElement) opener.focus({ preventScroll: true });
-  }, [present, opener]);
-  return (
-    // The scrim is a sibling: a fading parent would cut off the sheet's own blur.
-    <div
-      inert={!present}
-      aria-hidden={!present}
-      className="absolute inset-0 z-40 flex justify-center px-3 pb-24 pt-14 max-md:pt-20"
-    >
-      <m.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        className="absolute inset-0 bg-scrim"
-      />
-      <m.div
-        ref={sheet}
-        role="alertdialog"
-        aria-labelledby="confirm-title"
-        aria-describedby="confirm-args confirm-notice"
-        tabIndex={-1}
-        initial={{ opacity: 0, y: -40, scale: 0.97 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        exit={{ opacity: 0, y: -24, scale: 0.98 }}
-        className="sheet relative my-auto flex max-h-full w-full max-w-[460px] flex-col overflow-y-auto rounded-[26px] p-5 outline-none"
-      >
-        {/* Keyed, so that nothing of one request carries over to the next. The code
-            differs even if an id comes back. */}
-        <Request key={`${confirm.id} ${confirm.code}`} confirm={confirm} answer={answer} sheet={sheet} />
-      </m.div>
-    </div>
-  );
-}
+/** Whether it presses a place on the screen, not a key. */
+const presses = (name: string) => name === "click" || name === "drag";
+
+type RequestProps = Props & { confirm: Confirm; sheet: RefObject<HTMLDivElement | null> };
 
 function Request({
-  confirm: { id, name, args, code, voice, repeat, decision },
+  confirm: { id, name, args, code, voice, typed, typedBefore, typedEdited, picture, repeat, decision },
+  mic,
   answer,
   sheet,
-}: { confirm: Confirm; sheet: RefObject<HTMLDivElement | null> } & Pick<Props, "answer">) {
+}: RequestProps) {
+  const t = useText();
   const [awake, setAwake] = useState(false);
   useEffect(() => {
-    // The sheet itself, never a button: a stray Space or Enter does nothing.
     sheet.current?.focus({ preventScroll: true });
     const timer = setTimeout(() => setAwake(true), WAKE_MS);
     return () => clearTimeout(timer);
   }, [sheet]);
   const { box, content, more, read, onScroll } = useReadToEnd();
   const label = actionLabel(name, args);
+  const waits = name !== "open_app"; // the server's delay is for going back to a window
+  // A click is approved for what it will hit, so that has to be in view first.
+  const points = presses(name) ? targets(name, args) : null;
+  const [look, setLook] = useState<"wait" | "shown" | "failed">("wait");
+  const ready = read && (!points || look === "shown");
   return (
     <>
       <div className="flex shrink-0 items-center gap-3.5">
@@ -89,7 +77,7 @@ function Request({
         </span>
         <div className="min-w-0">
           <h2 id="confirm-title" className="title-2 font-semibold text-ink">
-            {decision === "countdown" ? "Đã cho phép" : "Cho phép thao tác này?"}
+            {decision === "countdown" ? t.confirm.allowed : t.confirm.title}
           </h2>
           <p className="text-[13px] text-ink-2 [overflow-wrap:anywhere]">
             {label !== name && `${label} · `}
@@ -100,23 +88,27 @@ function Request({
         </div>
       </div>
 
-      <div className="relative mt-4 flex min-h-[96px] flex-col">
+      {points && (
+        <TargetPicture picture={picture ?? null} points={points} look={look} onLook={setLook} />
+      )}
+
+      <div className={clsx("relative mt-4 flex flex-col", points ? "min-h-[76px]" : "min-h-[96px]")}>
         <div
           ref={box}
           id="confirm-args"
           role="group"
-          aria-label="Tham số"
+          aria-label={t.confirm.arguments}
           tabIndex={0}
           onScroll={onScroll}
           className="min-h-0 select-text overflow-y-auto rounded-2xl bg-well px-4 py-3 text-[13px] focus-visible:-outline-offset-3"
         >
-          <dl ref={content}>
+          <dl ref={content} className={clsx(points && "flex flex-wrap gap-x-6")}>
             {Object.entries(args).map(([key, value]) => (
               <div key={key} className="py-1">
                 <dt className="flex justify-between gap-3 text-[12px] text-ink-2 [overflow-wrap:anywhere]">
                   <VisibleText text={key} />
                   {typeof value === "string" && (
-                    <span className="shrink-0">{value.length} ký tự</span>
+                    <span className="shrink-0">{t.confirm.characters(value.length)}</span>
                   )}
                 </dt>
                 {/* break-spaces: a run of spaces takes its full room, like any text. */}
@@ -125,7 +117,16 @@ function Request({
                 </dd>
               </div>
             ))}
-            {Object.keys(args).length === 0 && <div className="text-ink-2">Không có tham số.</div>}
+            {typed && <Typed title={t.confirm.typed} pieces={typed} />}
+            {typedBefore && (
+              <Typed title={t.confirm.typedBefore} pieces={typedBefore} />
+            )}
+            {typedEdited && (typed || typedBefore || name === "press_keys") && (
+              <div className="w-full py-1 text-[12px] font-medium text-amber-ink">
+                {typed || typedBefore ? t.confirm.typedEdited : t.confirm.typedUnseen}
+              </div>
+            )}
+            {Object.keys(args).length === 0 && <div className="text-ink-2">{t.confirm.noArguments}</div>}
           </dl>
         </div>
         {more && (
@@ -138,34 +139,39 @@ function Request({
             className="press absolute inset-x-0 bottom-2 mx-auto flex h-8 w-fit items-center gap-1.5 rounded-full bg-amber px-3.5 text-[13px] font-semibold text-amber-on shadow-control"
           >
             <ArrowDown className="size-3.5" strokeWidth={2.5} aria-hidden />
-            Còn nữa, cuộn xuống
+            {t.confirm.more}
           </button>
         )}
       </div>
 
       <div id="confirm-notice" role="status" className="mt-4 shrink-0">
         {decision === "countdown" ? (
-          <Countdown />
+          waits ? <Countdown click={points !== null} /> : <p className="px-1 text-[13px] text-ink-2">{t.confirm.running}</p>
         ) : (
-          <HowToAnswer voice={voice} repeat={repeat} phrase={read ? `cho phép ${code}` : null} />
+          <HowToAnswer
+            mic={mic}
+            voice={voice && mic}
+            repeat={repeat}
+            phrase={ready ? t.confirm.phrase(code) : null}
+            missing={look === "failed"}
+          />
         )}
       </div>
 
       {decision === "countdown" ? (
         <Button onClick={() => answer(id, false)} className="mt-3 shrink-0">
-          Huỷ và tắt điều khiển
+          {t.confirm.cancel}
         </Button>
       ) : (
         <>
           <div className="mt-4 grid shrink-0 grid-cols-2 gap-2.5">
-            <Button onClick={() => answer(id, false)}>Từ chối</Button>
-            <Button variant="primary" disabled={!awake || !read} onClick={() => answer(id, true)}>
-              Cho phép
+            <Button onClick={() => answer(id, false)}>{t.confirm.deny}</Button>
+            <Button variant="primary" disabled={!awake || !ready} onClick={() => answer(id, true)}>
+              {t.confirm.allow}
             </Button>
           </div>
           <p className="mt-3 shrink-0 text-balance text-center text-[12px] text-ink-2">
-            Bấm nút thì có {DELAY_S} giây để quay lại cửa sổ cần thao tác. Sau 30 giây không trả lời
-            là từ chối.
+            {waits && (points ? t.confirm.delayClick(DELAY_S) : t.confirm.delayKeys(DELAY_S))} {t.confirm.timeout}
           </p>
         </>
       )}
@@ -197,12 +203,17 @@ function useReadToEnd() {
 }
 
 interface HowToAnswerProps {
+  mic: boolean;
   voice: boolean;
   repeat: boolean;
   phrase: string | null;
+  /** The target cannot be shown, so nothing can approve. */
+  missing: boolean;
 }
 
-function HowToAnswer({ voice, repeat, phrase }: HowToAnswerProps) {
+function HowToAnswer({ mic, voice, repeat, phrase, missing }: HowToAnswerProps) {
+  const t = useText();
+  if (missing) return <p className="px-1 text-[13px] text-ink-2">{t.confirm.unseen}</p>;
   const Icon = voice ? Mic : MicOff;
   return (
     <p className="flex items-center gap-3 px-1 text-[13px] text-ink-2">
@@ -210,21 +221,38 @@ function HowToAnswer({ voice, repeat, phrase }: HowToAnswerProps) {
       {voice ? (
         <span>
           <strong className="block text-[17px] font-semibold tracking-[-.01em] text-ink">
-            {phrase ? `Nói “${phrase}”` : "Xem hết để hiện câu nói"}
+            {phrase ? t.confirm.say(phrase) : t.confirm.readFirst}
           </strong>
-          {repeat
-            ? "Chưa nhận câu vừa rồi vì skyhand đang nói. Đợi skyhand nói xong rồi nói lại, hoặc bấm nút."
-            : "Nói xong thì im lặng một chút. Nói “không” để từ chối."}
+          {repeat ? t.confirm.repeat : t.confirm.quiet}
         </span>
+      ) : mic ? (
+        t.confirm.voiceOff
       ) : (
-        "Không duyệt bằng giọng nói được nữa. Chỉ nút bên dưới mới cho phép được."
+        t.confirm.micOff
       )}
     </p>
   );
 }
 
+function Typed({ title, pieces }: { title: string; pieces: string[] }) {
+  return (
+    <div className="w-full py-1">
+      <dt className="text-[12px] text-ink-2">{title}</dt>
+      {pieces.map((text, i) => (
+        <dd
+          key={i}
+          className="mt-0.5 whitespace-break-spaces font-mono leading-[1.55] text-ink [overflow-wrap:anywhere]"
+        >
+          <Value value={text} />
+        </dd>
+      ))}
+    </div>
+  );
+}
+
 function Value({ value }: { value: unknown }) {
-  if (value === "") return <span className="text-ink-2">(trống)</span>;
+  const t = useText();
+  if (value === "") return <span className="text-ink-2">{t.confirm.empty}</span>;
   if (typeof value === "string") return <VisibleText text={value} />;
   if (Array.isArray(value) && value.length > 0 && value.every((item) => typeof item === "string")) {
     return (
@@ -243,7 +271,8 @@ function Value({ value }: { value: unknown }) {
   return <VisibleText text={JSON.stringify(value)} />;
 }
 
-function Countdown() {
+function Countdown({ click }: { click: boolean }) {
+  const t = useText();
   const [left, setLeft] = useState(DELAY_S);
   useEffect(() => {
     const timer = setInterval(() => setLeft((n) => Math.max(0, n - 1)), 1000);
@@ -261,8 +290,10 @@ function Countdown() {
         {left}
       </m.span>
       <p className="text-pretty text-[13px]">
-        <strong className="block text-[15px] font-semibold">Bấm vào cửa sổ cần thao tác</strong>
-        {left > 0 ? "Phím sẽ được gửi tới cửa sổ đang chọn khi đếm xong." : "Đang thực hiện…"}
+        <strong className="block text-[15px] font-semibold">
+          {click ? t.confirm.uncover : t.confirm.clickWindow}
+        </strong>
+        {left === 0 ? t.confirm.running : click ? t.confirm.uncoverText : t.confirm.keysText}
       </p>
     </div>
   );

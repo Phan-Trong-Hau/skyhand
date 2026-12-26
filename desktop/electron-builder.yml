@@ -1,0 +1,68 @@
+# `make package` builds the page, the server and the icons first.
+appId: io.github.phan_trong_hau.skyhand
+directories:
+  output: ../dist/packages
+npmRebuild: false # no native modules
+files:
+  - dist/*.js
+  - package.json
+  - from: ../assets/logo
+    to: logo
+    filter: ["skyhand-512.png", "skyhand-mono-*-64.png"]
+extraResources:
+  - from: ../dist/sidecar/skyhand
+    to: sidecar
+extraFiles:
+  - from: ../LICENSE
+    to: LICENSE.txt
+  - from: ../dist/THIRD_PARTY_NOTICES.txt # by packaging/skyhand.spec
+    to: THIRD_PARTY_NOTICES.txt
+afterPack: ./appimage-tools.cjs # keeps libraries under the GPL out of the AppImage
+electronLanguages: [vi, en-US]
+# Without these the packaged app could be turned into a plain Node.js or opened to a debugger.
+electronFuses:
+  runAsNode: false
+  enableNodeOptionsEnvironmentVariable: false
+  enableNodeCliInspectArguments: false
+  onlyLoadAppFromAsar: true
+  grantFileProtocolExtraPrivileges: false
+toolsets:
+  appimage: 1.0.3 # its runtime needs no libfuse2, which Ubuntu 24.04 lacks
+linux:
+  target: [deb, AppImage]
+  category: Utility
+  icon: ../dist/icons
+  syncDesktopName: true # the portal looks for the file named in package.json
+  synopsis: Voice control of the Linux desktop
+  desktop:
+    entry:
+      Name: Skyhand # productName, in lower case, also names the folder and the program
+      Comment[vi]: Điều khiển máy tính bằng giọng nói
+  maintainer: Phan-Trong-Hau <Phan-Trong-Hau@users.noreply.github.com>
+deb:
+  afterInstall: ../packaging/after-install.sh
+  afterRemove: ../packaging/after-remove.sh
+  fpm:
+    - ../packaging/60-skyhand-uinput.rules=/usr/lib/udev/rules.d/60-skyhand-uinput.rules
+    - ../LICENSE=/usr/share/doc/skyhand/copyright
+  # Electron's, with those that electron-builder leaves out, then the server's.
+  depends:
+    - libasound2t64 | libasound2
+    - libatspi2.0-0
+    - libcups2
+    - libgbm1
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libpipewire-0.3-0
+    - libsecret-1-0
+    - libuuid1
+    - libxkbcommon0
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - wl-clipboard
+    - libgcc-s1
+    - libstdc++6
+    - zlib1g
+  recommends: [xdg-desktop-portal]

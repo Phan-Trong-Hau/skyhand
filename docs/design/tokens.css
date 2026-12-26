@@ -1,0 +1,58 @@
+/*
+ * skyhand's colours. web/ and site/ import this file; the orb (web/src/lib/orb.ts) is
+ * checked against it by site/test/tokens.test.ts, together with the contrast. What each one is for: DESIGN.md.
+ */
+:root {
+  color-scheme: light dark;
+  /* The logo's three colours, the same in both themes. */
+  --paper: #f7f7f6;
+  --navy: #0b2033;
+  --sea: #1c7fb3;
+  /* Near-black without a colour: what is dark in both themes. */
+  --graphite: #17181a;
+  /* The orb: deep, middle and light. */
+  --orb-idle: #5f646a #a9adb2 #eeeff0;
+  --orb-connecting: #4a8794 #9ccfd6 #e6f6f5;
+  --orb-listening: #0a4c7a #2189c0 #b3e2f7;
+  --orb-speaking: #0b2033 #3a6080 #d6e6f1;
+  --orb-acting: #04594f #0f9d8a #bdeee4;
+  --orb-waiting: #a85c00 #eba417 #ffe7a6;
+  --orb-error: #4a0410 #9d0a22 #ee9a9a;
+}
+/* Set again on the site's scene that is always dark, to follow its colour scheme. */
+:root,
+.scene-night {
+  --canvas: light-dark(#f7f7f6, #121314);
+  --canvas-glow: light-dark(#ffffff, #1a1b1d);
+  --canvas-tint: light-dark(#eeeeed, #171819);
+  --ink: light-dark(#17181a, #f0f0ee);
+  --ink-2: light-dark(#55575b, #b1b3b6);
+  --ink-3: light-dark(#7e8084, #7b7e83);
+  --primary: light-dark(#10608f, #8fcdee);
+  --primary-on: light-dark(#ffffff, #0a1f31);
+  --accent: light-dark(#1c7fb3, #3d9fd2);
+  --accent-ink: light-dark(#0f5f8c, #7fc8ec);
+  --teal: light-dark(#0f9d8a, #2fc2ad);
+  --amber: light-dark(#eba417, #f0ae2b);
+  --amber-on: #2a1a00;
+  --amber-ink: light-dark(#6d4600, #f7c966);
+  --amber-soft: light-dark(#fbe7ba, #3d2d0f);
+  --stop: light-dark(#b00020, #c8102e);
+  --stop-on: #ffffff;
+  --stop-ink: light-dark(#9a001c, #ff929a);
+  --stop-soft: light-dark(#f7d9d8, #4a1a1f);
+  --ok: light-dark(#3c8a5c, #6fbf8b);
+  --ok-ink: light-dark(#1f6440, #8fd3a6);
+  --glass: light-dark(rgb(255 255 255 / 0.7), rgb(48 50 54 / 0.55));
+  --sheet: light-dark(rgb(252 252 251 / 0.95), rgb(29 30 33 / 0.95));
+  --glass-edge: light-dark(rgb(255 255 255 / 0.85), rgb(255 255 255 / 0.1));
+  --hairline: light-dark(rgb(23 24 26 / 0.15), rgb(255 255 255 / 0.14));
+  --outline: light-dark(rgb(23 24 26 / 0.12), rgb(0 0 0 / 0.6));
+  --well: light-dark(rgb(23 24 26 / 0.055), rgb(255 255 255 / 0.075));
+  --track: light-dark(rgb(23 24 26 / 0.14), rgb(255 255 255 / 0.14));
+  --control: light-dark(#ffffff, #2c2e31);
+  --control-hover: light-dark(#f1f1f0, #383a3e);
+  --raised: light-dark(#ffffff, #46494e);
+  --bubble: light-dark(#ebebea, #27292c);
+  --scrim: light-dark(rgb(18 19 20 / 0.32), rgb(0 0 0 / 0.5));
+}

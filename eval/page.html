@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Skyhand: success rate</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fff; color: #111;
+    font: 20px system-ui, sans-serif; user-select: none; }
+  #setup { max-width: 44rem; margin: 10vh auto; padding: 0 1rem; line-height: 1.5; }
+  #setup button { font: inherit; padding: .5rem 1rem; margin: .5rem .5rem .5rem 0; }
+  #banner { position: fixed; top: 0; left: 0; right: 0; padding: 6px; text-align: center;
+    background: #eee; font-size: 16px; }
+  #check { position: fixed; inset: 0; z-index: 9;
+    background: linear-gradient(90deg, #f0f 50%, #0f0 50%); }
+  [hidden] { display: none !important; }
+  .at { position: absolute; transform: translate(-50%, -50%); }
+  button.at { min-width: 120px; min-height: 56px; font: inherit; }
+  .at.color { min-width: 72px; min-height: 72px; border: 1px solid #333; }
+  label.at { display: flex; gap: 10px; align-items: center; white-space: nowrap; }
+  label.field { flex-direction: column; align-items: stretch; gap: 4px; width: 360px; }
+  input, textarea { font: inherit; }
+  input[type=text], textarea { padding: 8px; user-select: text; }
+  input[type=checkbox], input[type=radio] { width: 26px; height: 26px; }
+  .list { width: 480px; height: 440px; overflow-y: scroll; border: 1px solid #333; }
+  .list div { height: 44px; padding: 8px 12px; border-bottom: 1px solid #ccc; }
+  .item { padding: 16px 22px; background: #fff3e0; border: 1px solid #a60; z-index: 2;
+    touch-action: none; }
+  .box { width: 240px; height: 170px; padding: 8px; border: 3px dashed #555; }
+</style>
+<main id="setup">
+  <h1>Measure the success rate</h1>
+  <p>While it runs, Skyhand controls the <b>real mouse and keyboard</b> in this page, sends pictures of the
+    screen to Gemini and overwrites the clipboard. Press <b>any key</b> or click the mouse to stop.</p>
+  <p>Turn on <b>Do Not Disturb</b> first: a notification that pops up at the wrong moment may get a click.</p>
+  <button id="share">1. Share the whole screen</button>
+  <button id="start" disabled>2. Go full screen and start</button>
+  <p id="message" role="status"></p>
+</main>
+<div id="stage" hidden></div>
+<div id="banner" hidden>Measuring. Press any key to stop.</div>
+<div id="check" hidden></div>
+<script src="/page.js"></script>
+</html>

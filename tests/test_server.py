@@ -4,21 +4,27 @@ import logging
 import os
 import signal
 import socket
+import time
 from contextlib import asynccontextmanager, contextmanager
 
 import pytest
 import uvicorn
 from evdev.uinput import UInputError
+from fakes import FakeWindows
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 from test_live import FakeConnect, FakeSession, calls
+from test_screen import FakeScreen
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from skyhand import __main__ as entry
 from skyhand import protocol, server
-from skyhand.config import Settings
+from skyhand.config import ApiKey, Idle, Settings
+from skyhand.frames import SIZE
+from skyhand.language import Language
 from skyhand.live import LiveBridge
+from skyhand.lock import until_locked
 from skyhand.safety import Guard
 
 TOKEN = "s3cret-token"
@@ -33,10 +39,19 @@ MIB = 1 << 20
 class FakeBridge:
     def __init__(self, emit):
         self.emit = emit
-        self.chunks, self.frames, self.confirms = [], [], []
+        self.chunks, self.frames, self.confirms, self.texts = [], [], [], []
+        self.mic_allowed = self.raise_allowed = True
+        self.acting = False
+        self.guard: Guard | None = None  # set by Rig
+        self.sends_pictures = False
+        self.overviews = []  # with the number of frames before each
         self.closed = self.running = False
         self.outbound: list = []  # emitted when an audio chunk b"go" arrives
         self.done = asyncio.Event()
+        self.handed_over = 0
+
+    def hand_over(self):
+        self.handed_over += 1
 
     async def run(self):
         self.running = True
@@ -48,11 +63,29 @@ class FakeBridge:
             for item in self.outbound:
                 await self.emit(item)
 
-    async def frame(self, jpeg):
+    def may_change_mic(self):
+        return self.mic_allowed
+
+    def set_level(self, level):
+        if not self.raise_allowed:
+            return False
+        self.guard.level = level
+        return True
+
+    def may_be_the_model(self):
+        return self.acting
+
+    def overview(self, pixels):
+        self.overviews.append((pixels, len(self.frames)))
+
+    async def frame(self, jpeg, grabbed_at=None):
         self.frames.append(jpeg)
 
     def confirm(self, id, allow):
         self.confirms.append((id, allow))
+
+    async def text(self, value):
+        self.texts.append(value)
 
     async def close(self):
         self.closed = True
@@ -60,16 +93,34 @@ class FakeBridge:
 
 
 class Rig:
-    def __init__(self, static_dir=None, port=8765, make=FakeBridge):
+    def __init__(
+        self,
+        static_dir=None,
+        port=8765,
+        make=FakeBridge,
+        settings_file=None,
+        open_screen=None,
+        language=None,
+    ):
         self.guard = Guard()
         self.bridges: list[FakeBridge] = []
         self.make = make
         settings = Settings(api_key=KEY, port=port)
-        self.app = server.create_app(settings, self.guard, self.factory, TOKEN, static_dir)
+        self.app = server.create_app(
+            settings,
+            self.guard,
+            self.factory,
+            TOKEN,
+            static_dir,
+            settings_file=settings_file,
+            open_screen=open_screen,
+            language=language,
+        )
 
     def factory(self, emit):
         self.bridges.append(self.make(emit))
-        return self.bridges[-1]
+        self.bridge.guard = self.guard
+        return self.bridge
 
     @property
     def bridge(self):
@@ -255,6 +306,14 @@ def test_tagged_binary_routed(app_rig, client):
         assert app_rig.bridge.frames == [JPEG]
 
 
+def test_overview_is_passed_on_before_its_frame(app_rig, client):
+    with ws(client) as sock:
+        sock.send_bytes(b"\x03" + bytes(SIZE))
+        sock.send_bytes(b"\x02" + JPEG)
+        sync(sock)
+        assert app_rig.bridge.overviews == [(bytes(SIZE), 0)]
+
+
 @pytest.mark.parametrize(
     "message",
     [
@@ -275,6 +334,330 @@ def test_bad_binary_ignored(app_rig, client, message):
         sock.send_bytes(message)
         sync(sock)
         assert app_rig.bridge.chunks == [] and app_rig.bridge.frames == []
+        assert app_rig.bridge.overviews == []
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("allowed", [True, False])
+def test_the_bridge_judges_the_microphone_switch(app_rig, client, on, allowed):
+    with ws(client) as sock:
+        app_rig.bridge.mic_allowed = allowed
+        sock.send_json({"type": "mic", "on": on})
+        answer = protocol.mic_answer(on, allowed)
+        assert sock.receive_json() == answer
+        assert answer == {"type": "mic_answer", "on": on, "allowed": allowed}
+
+
+@pytest.mark.parametrize("on", [True, False])
+@pytest.mark.parametrize("allowed", [True, False])
+def test_the_bridge_judges_the_speaker_switch(app_rig, client, on, allowed):
+    with ws(client) as sock:
+        app_rig.bridge.mic_allowed = allowed  # the same rule
+        sock.send_json({"type": "speaker", "on": on})
+        assert sock.receive_json() == {"type": "speaker_answer", "on": on, "allowed": allowed}
+
+
+def level(client, value=None, token=TOKEN, **extra):
+    """Ask for the permission level, or for another one."""
+    sent = {"host": HOST, **({} if token is None else {"x-skyhand-token": token}), **extra}
+    if value is None:
+        return client.get("/api/level", headers=sent)
+    return client.put("/api/level", headers=sent, json={"level": value})
+
+
+@pytest.fixture
+def saved(tmp_path):
+    return tmp_path / "skyhand" / "settings.json"
+
+
+@pytest.fixture
+def kept(saved):
+    """A server that keeps its settings, and a client of it."""
+    rig = Rig(settings_file=saved)
+    with TestClient(rig.app, base_url=BASE) as client:
+        yield rig, client
+
+
+def test_level_is_kept_for_the_next_start(kept, saved):
+    rig, client = kept
+    assert level(client).json() == {"level": "needed", "stops": 0}
+    for value in ("full", "ask", "full"):
+        assert level(client, value).json() == {"level": value, "saved": True}
+        assert level(client).json()["level"] == value and rig.guard.level == value
+    again = Rig(settings_file=saved)
+    assert again.guard.level == "full"
+    saved.write_text("{")
+    assert Rig(settings_file=saved).guard.level == "ask"
+
+
+def test_level_that_cannot_be_saved_holds_for_now(kept, saved):
+    rig, client = kept
+    saved.parent.write_text("in the way")
+    assert level(client, "full").json() == {"level": "full", "saved": False}
+    assert rig.guard.level == "full"
+
+
+@pytest.mark.parametrize(
+    "token,extra,status",
+    [
+        (None, {}, 401),
+        ("wrong", {}, 401),
+        (TOKEN, {"origin": "https://evil.example"}, 403),
+        (TOKEN, {"host": "evil.example"}, 400),
+    ],
+)
+def test_level_is_only_for_the_page(kept, token, extra, status):
+    rig, client = kept
+    assert level(client, token=token, **extra).status_code == status
+    assert level(client, "full", token=token, **extra).status_code == status
+    assert rig.guard.level == "needed"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"",
+        b"full",
+        b"[]",
+        b"{}",
+        b'{"level":"FULL"}',
+        b'{"level":["full"]}',
+        b'{"level":"full","x":1}',
+        b"[" * 9999,
+        b"\xff",
+    ],
+)
+def test_bad_level_is_refused(kept, body):
+    rig, client = kept
+    sent = {"host": HOST, "x-skyhand-token": TOKEN}
+    assert client.put("/api/level", headers=sent, content=body).status_code == 400
+    assert rig.guard.level == "needed"
+
+
+def language(client, value=None, token=TOKEN, **extra):
+    sent = {"host": HOST, **({} if token is None else {"x-skyhand-token": token}), **extra}
+    if value is None:
+        return client.get("/api/language", headers=sent)
+    return client.post("/api/language", headers=sent, json={"language": value})
+
+
+@pytest.fixture
+def chosen(tmp_path):
+    return Language(tmp_path / "skyhand" / "language")
+
+
+@pytest.fixture
+def speaking(chosen):
+    """A server that keeps the language, and a client of it."""
+    rig = Rig(language=chosen)
+    with TestClient(rig.app, base_url=BASE) as client:
+        yield rig, client
+
+
+def test_language_is_english_until_changed_and_then_kept(speaking, chosen, tmp_path):
+    client = speaking[1]
+    assert language(client).json() == {"language": "en"}
+    for value in ("vi", "en", "vi"):
+        answer = language(client, value)
+        assert answer.status_code == 200 and answer.json() == {"language": value}
+        assert language(client).json() == {"language": value}
+        assert chosen.value == Language(tmp_path / "skyhand" / "language").value == value
+
+
+@pytest.mark.parametrize(
+    "token,extra,status",
+    [
+        (None, {}, 401),
+        ("wrong", {}, 401),
+        (TOKEN, {"origin": "https://evil.example"}, 403),
+        (TOKEN, {"host": "evil.example"}, 400),
+    ],
+)
+def test_language_is_only_for_the_page(speaking, chosen, token, extra, status):
+    client = speaking[1]
+    assert language(client, token=token, **extra).status_code == status
+    assert language(client, "vi", token=token, **extra).status_code == status
+    assert chosen.value == "en"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [b"", b"vi", b"[]", b"{}", b'{"language":"fr"}', b'{"language":["vi"]}', b'{"language":"VI"}'],
+)
+def test_bad_language_is_refused(speaking, chosen, body):
+    answer = speaking[1].post("/api/language", headers=AUTH, content=body)
+    assert answer.status_code == 400 and chosen.value == "en"
+
+
+def test_language_stays_while_a_session_runs(speaking, chosen):
+    """Its words approve, so they may not change under the user, or by the model's click."""
+    rig, client = speaking
+    with ws(client):
+        assert language(client, "vi").status_code == 409
+        assert language(client).json() == {"language": "en"}
+    while not rig.bridge.closed:
+        time.sleep(0.01)
+    until_free(client)
+    assert language(client, "vi").status_code == 200
+
+
+def until_free(client):
+    deadline = time.monotonic() + 5
+    while language(client, "en").status_code == 409:
+        assert time.monotonic() < deadline
+        time.sleep(0.01)
+
+
+def test_language_that_cannot_be_saved_is_not_used(speaking, chosen, tmp_path):
+    (tmp_path / "skyhand").write_text("in the way")
+    assert language(speaking[1], "vi").status_code == 503
+    assert chosen.value == "en"
+
+
+def test_the_page_that_stands_in_is_in_the_chosen_language(speaking):
+    client = speaking[1]
+    assert "not built yet" in client.get("/").text
+    language(client, "vi")
+    assert "chưa được dựng" in client.get("/").text
+
+
+def begin(client):
+    """What the page reads when the user presses Start."""
+    return client.get("/api/level", headers={"host": HOST, "x-skyhand-token": TOKEN}).json()[
+        "stops"
+    ]
+
+
+def arm_itself(sock, stops):
+    sock.send_json({"type": "arm", "stops": stops})
+    return sock.receive_json()
+
+
+def test_full_control_turns_on_by_itself(kept):
+    client = kept[1]
+    level(client, "full")
+    with ws(client) as sock:  # its own end is no STOP
+        arm(sock)
+    stops = begin(client)
+    with ws(client) as sock:
+        assert arm_itself(sock, stops) == protocol.armed(True)
+
+
+def shortcut(client, sock):
+    client.post("/api/stop", headers={"host": HOST})
+    if sock:
+        sock.receive_json()
+
+
+@pytest.mark.parametrize("when", ["before the socket", "before the connection", "by the page"])
+def test_control_does_not_turn_on_by_itself_after_a_stop(kept, when):
+    rig, client = kept
+    level(client, "full")
+    stops = begin(client)
+    if when == "before the socket":
+        shortcut(client, None)
+    with ws(client) as sock:
+        if when == "before the connection":
+            shortcut(client, sock)
+        elif when == "by the page":
+            assert arm_itself(sock, stops) == protocol.armed(True)
+            sync(sock)
+        assert arm_itself(sock, stops) == protocol.armed(False)
+        assert not rig.guard.armed
+        arm(sock)  # the user still can
+
+
+@pytest.mark.parametrize("value", ["ask", "needed"])
+def test_control_turns_on_by_itself_only_in_full(kept, value):
+    client = kept[1]
+    level(client, value)
+    with ws(client) as sock:
+        assert arm_itself(sock, begin(client)) == protocol.armed(False)
+
+
+@pytest.mark.parametrize("stops", [None, True, "0", 0.0, [0]])
+def test_bad_automatic_arm_is_ignored(kept, stops):
+    rig, client = kept
+    level(client, "full")
+    with ws(client) as sock:
+        sock.send_json({"type": "arm", "stops": stops})
+        sync(sock)
+        assert not rig.guard.armed
+
+
+def test_the_users_new_level_starts_a_new_count_of_actions(kept, monkeypatch):
+    rig, client = kept
+    monkeypatch.setattr(server, "_QUIET", 0)
+    level(client, "full")
+    rig.guard.arm()
+    for _ in range(50):
+        assert rig.guard.check_action() is None
+    level(client, "needed")
+    assert rig.guard.check_action() is None
+
+
+def test_the_bridge_judges_the_level_in_a_session(kept, saved):
+    rig, client = kept
+    with ws(client) as sock:
+        sync(sock)
+        rig.bridge.raise_allowed = False
+        refused = level(client, "full")
+        assert (refused.status_code, refused.json()) == (409, {"ok": False})
+        assert rig.guard.level == "needed" and not saved.exists()
+        rig.bridge.raise_allowed = True
+        assert level(client, "full").status_code == 200
+        assert sock.receive_json() == {"type": "level", "level": "full"}
+    assert rig.guard.level == "full"  # and it outlives the session
+    with ws(client) as sock:
+        sync(sock)
+        assert rig.guard.level == "full"
+
+
+def test_level_cannot_rise_just_after_a_session(kept, monkeypatch):
+    """The last click of the model may have landed on the page."""
+    client = kept[1]
+    with ws(client) as sock:
+        sync(sock)
+    assert level(client, "full").status_code == 409
+    assert level(client, "ask").status_code == 200
+    monkeypatch.setattr(server, "_QUIET", 0)
+    with ws(client) as sock:
+        sync(sock)
+    assert level(client, "full").status_code == 200
+
+
+def test_level_cannot_rise_while_armed(kept):
+    rig, client = kept
+    rig.guard.arm()
+    assert level(client, "full").status_code == 409
+    assert level(client, "ask").status_code == 200
+
+
+def test_pause_and_resume(app_rig, client):
+    def told(kind):
+        sock.send_json({"type": kind})
+        return sock.receive_json()["value"]
+
+    with ws(client) as sock:
+        assert told("pause") is False and told("resume") is False  # it was off
+        arm(sock)
+        assert told("pause") is False and told("resume") is True
+        assert told("pause") is False
+        assert client.post("/api/stop", headers={"host": HOST}).json() == {"ok": True}
+        assert sock.receive_json() == protocol.armed(False)
+        assert told("resume") is False and not app_rig.guard.armed
+
+
+def test_paused_control_does_not_come_back_once_the_bridge_has_ended(app_rig, client):
+    with ws(client) as sock:
+        arm(sock)
+        sock.send_json({"type": "pause"})
+        sock.receive_json()
+        app_rig.guard.generation -= 1  # as if ending the bridge had not stopped it as well
+        client.portal.call(app_rig.bridge.done.set)
+        assert sock.receive_json() == protocol.armed(False)
+        sock.send_json({"type": "resume"})
+        assert sock.receive_json() == protocol.armed(False)
 
 
 def test_confirm_routed(app_rig, client):
@@ -283,6 +666,15 @@ def test_confirm_routed(app_rig, client):
         sock.send_text('{"type":"confirm","id":"c2","allow":false}')
         sync(sock)
         assert app_rig.bridge.confirms == [("c1", True), ("c2", False)]
+
+
+@pytest.mark.parametrize("value", ["mở", " a\n", "x" * 2000, "ở" * 2000, "\U0001f600" * 2000])
+@pytest.mark.parametrize("ascii", [True, False])
+def test_typed_message_routed(app_rig, client, value, ascii):
+    with ws(client) as sock:
+        sock.send_text(json.dumps({"type": "text", "text": value}, ensure_ascii=ascii))
+        sync(sock)
+        assert app_rig.bridge.texts == [value]
 
 
 @pytest.mark.parametrize(
@@ -308,7 +700,23 @@ def test_confirm_routed(app_rig, client):
         '{"type":"confirm","id":"c","allow":"true"}',
         '{"type":"confirm","id":"c","allow":1}',
         '{"type":"confirm","id":"c","allow":true,"x":1}',
+        '{"type":"mic"}',
+        '{"type":"mic","on":1}',
+        '{"type":"mic","on":true,"x":1}',
+        '{"type":"level","level":"full"}',
+        '{"type":"pause","x":1}',
+        '{"type":"resume","x":1}',
+        '{"type":"text"}',
+        '{"type":"text","text":""}',
+        '{"type":"text","text":" \\n"}',
+        '{"type":"text","text":1}',
+        '{"type":"text","text":null}',
+        '{"type":"text","text":["a"]}',
+        '{"type":"text","text":"a","x":1}',
+        '{"type":"text","text":"\\ud800"}',
+        json.dumps({"type": "text", "text": "x" * 2001}),
         "[" * 4000,
+        "[" * 20_000,
         "[" * 500_000,
         '{"type":"arm"}' + " " * 5000,
     ],
@@ -318,7 +726,7 @@ def test_bad_text_ignored(app_rig, client, text):
         sock.send_text(text)
         sync(sock)  # the first reply is to the stop, so nothing answered the text
         assert not app_rig.guard.armed
-        assert app_rig.bridge.confirms == []
+        assert app_rig.bridge.confirms == [] and app_rig.bridge.texts == []
 
 
 def test_arm_stop_roundtrip(app_rig, client):
@@ -773,6 +1181,8 @@ def launched(monkeypatch, tmp_path, desktop, key=KEY):
     calls = {}
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("GEMINI_API_KEY", key)
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "config"))
+    monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "data"))  # not the user's own history
     monkeypatch.setattr(entry, "open_desktop", desktop)
     monkeypatch.setattr(entry, "gemini_connect", lambda settings: "connect")
     monkeypatch.setattr(entry.uvicorn, "run", lambda app, **kw: calls.update(app=app, **kw))
@@ -793,7 +1203,7 @@ class FakeDesktop:
 def test_main(monkeypatch, tmp_path, capsys):
     desktop = FakeDesktop()
     monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: f"tok{n}")
-    with launched(monkeypatch, tmp_path, lambda: desktop) as calls:
+    with launched(monkeypatch, tmp_path, lambda _: desktop) as calls:
         entry.main()
     assert "http://127.0.0.1:8765/#tok24" in capsys.readouterr().out
     assert calls["host"] == "127.0.0.1" and calls["port"] == 8765
@@ -804,7 +1214,7 @@ def test_main(monkeypatch, tmp_path, capsys):
 
 @pytest.mark.parametrize("error", [PermissionError("no"), UInputError("no")])
 def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
-    def denied():
+    def denied(_):
         raise error
 
     with launched(monkeypatch, tmp_path, denied) as calls, pytest.raises(SystemExit) as stopped:
@@ -813,14 +1223,133 @@ def test_main_explains_uinput(monkeypatch, tmp_path, capsys, error):
     assert "60-skyhand-uinput.rules" in capsys.readouterr().err
 
 
-def test_main_without_a_key(monkeypatch, tmp_path, capsys):
-    with (
-        launched(monkeypatch, tmp_path, pytest.fail, key="") as calls,
-        pytest.raises(SystemExit) as stopped,
-    ):
+def test_main_explains_uinput_in_the_chosen_language(monkeypatch, tmp_path, capsys):
+    def denied(_):
+        raise PermissionError
+
+    Language(tmp_path / "config" / "skyhand" / "language").save("vi")
+    with launched(monkeypatch, tmp_path, denied), pytest.raises(SystemExit):
         entry.main()
-    assert stopped.value.code == 1 and calls == {}
-    assert "GEMINI_API_KEY" in capsys.readouterr().err
+    told = capsys.readouterr().err
+    assert "60-skyhand-uinput.rules" in told and "/dev/uinput" in told  # which the app looks for
+    assert "không mở được" in told
+
+
+def test_a_session_speaks_the_language_chosen_last(monkeypatch, tmp_path):
+    spoken, shown = [], []
+
+    def bridge(connect, desktop, guard, emit, language, locked, **_):
+        assert locked is until_locked
+        spoken.append(language)
+        return FakeBridge(emit)
+
+    class Button:
+        def __init__(self, path, guard, pressed, tell, language):
+            shown.append(language)
+
+        async def run(self):
+            pass
+
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
+    monkeypatch.setattr(entry, "LiveBridge", bridge)
+    monkeypatch.setattr(entry, "StopButton", Button)
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls:
+        entry.main()
+    with TestClient(calls["app"], base_url=BASE) as client:
+        for value in ("en", "vi"):
+            until_free(client)
+            assert language(client, value).status_code == 200
+            with ws(client) as sock:
+                sync(sock)
+    assert spoken == shown == ["en", "vi"]
+
+
+def test_main_starts_without_a_key_and_takes_it_from_the_page(monkeypatch, tmp_path):
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop(), key="") as calls:
+        entry.main()
+    with TestClient(calls["app"], base_url=BASE) as client:
+        assert client.get("/api/key", headers=AUTH).json()["set"] is False
+        assert put_key(client).status_code == 200
+    saved = tmp_path / "config" / "skyhand" / ".env"
+    assert saved.read_text() == f"GEMINI_API_KEY={NEW_KEY}\n"
+
+
+def test_watches_the_windows_from_start_to_end():
+    windows = FakeWindows()
+    app = server.create_app(
+        Settings(api_key=KEY), Guard(), pytest.fail, TOKEN, None, windows=windows
+    )
+    with TestClient(app, base_url=BASE):
+        assert windows.asked == ["open"]
+    assert windows.asked == ["open", "close"]
+
+
+def test_the_button_on_the_screen_stops(tmp_path, rig):
+    presses, over = [], []
+
+    class Button:
+        def __init__(self, pressed, tell):
+            presses.append(pressed)
+            tell(False)
+
+        async def run(self):
+            try:
+                await asyncio.Event().wait()
+            finally:
+                over.append(True)
+
+    guard = Guard()
+    app = server.create_app(
+        Settings(api_key=KEY),
+        guard,
+        lambda emit: LiveBridge(FakeConnect(FakeSession()), rig.desktop, guard, emit),
+        TOKEN,
+        None,
+        make_stop_button=Button,
+    )
+    with TestClient(app, base_url=BASE) as client:
+        with ws(client) as sock:
+            assert sock.receive_json() == protocol.stop_button(False)
+            sock.send_json({"type": "arm"})
+            while sock.receive_json() != protocol.armed(True):
+                pass
+            client.portal.call(presses[0])
+            assert sock.receive_json() == protocol.armed(False)
+            assert not guard.armed and guard.stops and not over
+        while not over:
+            time.sleep(0.01)
+
+
+def test_turning_control_on_hands_over(app_rig, client):
+    with ws(client) as sock:
+        for message in ({"type": "stop"}, {"type": "pause"}, {"type": "resume"}):
+            sock.send_json(message)
+            sock.receive_json()
+        assert app_rig.bridge.handed_over == 0
+        sock.send_json({"type": "arm"})
+        sock.receive_json()
+        assert app_rig.bridge.handed_over == 1
+
+
+def test_control_back_after_the_level_sheet_hands_over(app_rig, client):
+    with ws(client) as sock:
+        for message in ({"type": "resume"}, {"type": "arm"}, {"type": "pause"}, {"type": "resume"}):
+            sock.send_json(message)
+            sock.receive_json()
+        assert app_rig.guard.armed and app_rig.bridge.handed_over == 2
+
+
+def test_the_app_can_have_its_window_shown():
+    windows = FakeWindows()
+    app = server.create_app(
+        Settings(api_key=KEY), Guard(), pytest.fail, TOKEN, None, windows=windows
+    )
+    with TestClient(app, base_url=BASE) as client:
+        assert client.post("/api/show").status_code == 401
+        assert "show" not in windows.asked
+        assert client.post("/api/show", headers={"x-skyhand-token": TOKEN}).status_code == 200
+    assert windows.asked == ["open", "show", "close"]
 
 
 async def test_a_dropped_client_cannot_rearm():
@@ -964,7 +1493,7 @@ def test_service_writes_the_url_privately_and_never_prints_it(
         seen["page"] = page.read_text()
         seen["modes"] = [p.stat().st_mode & 0o777 for p in (url_file, page, page.parent)]
 
-    with launched(monkeypatch, tmp_path, FakeDesktop):
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()):
         monkeypatch.setattr(entry.uvicorn, "run", run)
         previous = os.umask(0)
         try:
@@ -991,7 +1520,7 @@ def test_sigterm_still_cleans_up(monkeypatch, tmp_path, service):
             pytest.fail("SIGTERM would kill the process here")
         signal.raise_signal(signal.SIGTERM)
 
-    with launched(monkeypatch, tmp_path, lambda: desktop):
+    with launched(monkeypatch, tmp_path, lambda _: desktop):
         monkeypatch.setattr(entry.uvicorn, "run", run)
         with pytest.raises(SystemExit) as stopped:
             entry.main()
@@ -1001,7 +1530,7 @@ def test_sigterm_still_cleans_up(monkeypatch, tmp_path, service):
 
 def test_a_failed_url_file_leaves_nothing_behind(monkeypatch, tmp_path, service):
     (service / "skyhand" / "open.html").mkdir(parents=True)  # cannot be replaced
-    with launched(monkeypatch, tmp_path, FakeDesktop) as calls, pytest.raises(OSError):
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls, pytest.raises(OSError):
         entry.main()
     assert calls == {} and not (service / "skyhand" / "url").exists()
 
@@ -1009,7 +1538,7 @@ def test_a_failed_url_file_leaves_nothing_behind(monkeypatch, tmp_path, service)
 def test_service_without_a_runtime_dir_stops(monkeypatch, tmp_path, capsys, service):
     monkeypatch.delenv("XDG_RUNTIME_DIR")
     with (
-        launched(monkeypatch, tmp_path, FakeDesktop) as calls,
+        launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls,
         pytest.raises(SystemExit) as stopped,
     ):
         entry.main()
@@ -1017,3 +1546,348 @@ def test_service_without_a_runtime_dir_stops(monkeypatch, tmp_path, capsys, serv
     assert stopped.value.code == 1 and calls == {}
     assert "XDG_RUNTIME_DIR" in captured.err
     assert "sekrit-token" not in captured.out + captured.err
+
+
+# --- pictures that the server takes ---
+
+LOOK = b"\x04"
+
+
+class Desk:
+    """An app that can capture the screen, and what it opened for that."""
+
+    def __init__(self):
+        self.screens = []
+        self.works = True
+        self.rig = Rig(open_screen=self.open)
+
+    def open(self):
+        self.screens.append(FakeScreen())
+        self.screens[-1].available = lambda: self.works
+        return self.screens[-1]
+
+    @property
+    def screen(self):
+        return self.screens[-1]
+
+
+@pytest.fixture
+def desk():
+    return Desk()
+
+
+@pytest.fixture
+def desk_client(desk):
+    with TestClient(desk.rig.app, base_url=BASE) as client:
+        yield client
+
+
+def ws_seeing(client, screen="server"):
+    return client.websocket_connect(f"/ws?token={TOKEN}&screen={screen}", headers=headers())
+
+
+def look(sock):
+    """Ask for a picture and return what the page is told, if that has changed."""
+    sock.send_bytes(LOOK)
+    return sock.receive_json()
+
+
+def wait_for(true):
+    deadline = time.monotonic() + 5
+    while not true():
+        assert time.monotonic() < deadline
+        time.sleep(0.005)
+
+
+def ask_screen(client, **sent):
+    return client.get("/api/screen", headers={"host": HOST, "x-skyhand-token": TOKEN, **sent})
+
+
+@pytest.mark.parametrize("works", [True, False])
+def test_says_whether_it_can_capture(desk, desk_client, works):
+    desk.works = works
+    answer = ask_screen(desk_client)
+    assert answer.json() == {"server": works}
+    assert answer.headers["cache-control"] == "no-store"
+    assert desk.screen.grabs == 0
+
+
+def test_cannot_capture_without_a_way_to(client):
+    assert ask_screen(client).json() == {"server": False}
+
+
+def test_only_the_page_may_ask_whether(desk, desk_client):
+    assert ask_screen(desk_client, **{"x-skyhand-token": "x"}).status_code == 401
+    assert ask_screen(desk_client, origin="http://evil.example").status_code == 403
+    assert desk.screens == []
+
+
+def test_takes_a_picture_when_the_page_asks(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        sync(sock)
+        assert desk.screen.grabs == 0
+        assert look(sock) == protocol.screen(True, False)
+        bridge = desk.rig.bridge
+        wait_for(lambda: bridge.frames)
+        assert bridge.sends_pictures
+        assert bridge.frames[0].startswith(b"\xff\xd8\xff")
+        assert [(len(pixels), before) for pixels, before in bridge.overviews] == [(SIZE, 0)]
+
+
+def test_takes_no_frames_from_a_page_that_leaves_it_to_the_server(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        sock.send_bytes(b"\x03" + bytes(SIZE))
+        sock.send_bytes(b"\x02" + JPEG)
+        sync(sock)
+        assert (desk.rig.bridge.frames, desk.rig.bridge.overviews) == ([], [])
+
+
+@pytest.mark.parametrize("query", ["", "&screen=page", "&screen=server&screen=server"])
+def test_does_not_capture_for_a_page_that_does_so_itself(desk, desk_client, query):
+    with desk_client.websocket_connect(f"/ws?token={TOKEN}{query}", headers=headers()) as sock:
+        sock.send_bytes(LOOK)
+        sock.send_bytes(b"\x02" + JPEG)
+        sync(sock)
+        assert desk.screens == []
+        assert desk.rig.bridge.frames == [JPEG]
+        assert not desk.rig.bridge.sends_pictures
+
+
+def test_stops_capturing_when_the_page_goes(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+    assert desk.screen.closed.wait(5)
+    assert desk.screen.ended.is_set()
+
+
+def test_stops_capturing_at_once_even_if_the_bridge_lingers(desk, desk_client):
+    class Slow(FakeBridge):
+        async def close(self):
+            await asyncio.to_thread(desk.screen.closed.wait, 5)
+            self.closed_after = desk.screen.closed.is_set()
+            await super().close()
+
+    desk.rig.make = Slow
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+    wait_for(lambda: desk.rig.bridge.closed)
+    assert desk.rig.bridge.closed_after
+
+
+def test_stops_capturing_when_the_model_is_given_up(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+        desk_client.portal.call(desk.rig.bridge.done.set)
+        assert desk.screen.closed.wait(5)
+        grabs = desk.screen.grabs
+        sock.send_bytes(LOOK)
+        sync(sock)
+        assert desk.screen.grabs == grabs
+
+
+def test_a_second_output_turns_control_off_and_keeps_it_off(desk, desk_client):
+    guard = desk.rig.guard
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+        arm(sock)
+        desk.screen.outputs = 2
+        assert look(sock) == protocol.screen(True, True)
+        assert sock.receive_json() == protocol.armed(False)
+        guard.level = "full"
+        for message in ('{"type":"arm"}', json.dumps({"type": "arm", "stops": guard.stops})):
+            sock.send_text(message)
+            assert sock.receive_json() == protocol.armed(False)
+        desk.screen.outputs = 1
+        assert look(sock) == protocol.screen(True, False)
+        assert not guard.armed
+        arm(sock)
+
+
+def test_a_second_output_ends_a_pause(desk, desk_client):
+    with ws_seeing(desk_client) as sock:
+        look(sock)
+        arm(sock)
+        sock.send_text('{"type":"pause"}')
+        assert sock.receive_json() == protocol.armed(False)
+        desk.screen.outputs = 2
+        look(sock)
+        assert sock.receive_json() == protocol.armed(False)
+        sock.send_text('{"type":"resume"}')
+        assert sock.receive_json() == protocol.armed(False)
+
+
+# --- the API key ---
+
+NEW_KEY = "AIzaFake-key_for.tests0123456789"
+
+
+class KeyRig(Rig):
+    def __init__(self, path, value=""):
+        super().__init__()
+        self.path = path
+        self.key = ApiKey(value, path)
+        self.app = server.create_app(
+            Settings(api_key=value), self.guard, self.factory, TOKEN, None, api_key=self.key
+        )
+
+
+@pytest.fixture
+def key_rig(tmp_path):
+    return KeyRig(tmp_path / ".env")
+
+
+@pytest.fixture
+def key_client(key_rig):
+    with TestClient(key_rig.app, base_url=BASE) as client:
+        yield client
+
+
+AUTH = {"x-skyhand-token": TOKEN}
+
+
+def put_key(client, key=NEW_KEY):
+    return client.put("/api/key", headers=AUTH, json={"key": key})
+
+
+def test_a_key_is_set_and_replaced_but_never_given_back(key_rig, key_client, caplog):
+    caplog.set_level("DEBUG")
+    assert key_client.get("/api/key", headers=AUTH).json() == {"set": False, "locked": False}
+    for key in (NEW_KEY, NEW_KEY + "2"):
+        answers = [put_key(key_client, key), key_client.get("/api/key", headers=AUTH)]
+        assert [a.json() for a in answers] == [{"set": True}, {"set": True, "locked": False}]
+        assert all(NEW_KEY not in a.text + str(a.headers) for a in answers)
+        assert key_rig.key.value == key and key in key_rig.path.read_text()
+    assert NEW_KEY not in caplog.text
+
+
+def test_the_key_needs_the_token_and_our_origin(key_rig, key_client):
+    assert key_client.get("/api/key").status_code == 401
+    assert key_client.put("/api/key", json={"key": NEW_KEY}).status_code == 401
+    foreign = {**AUTH, "origin": "http://evil.example"}
+    assert key_client.put("/api/key", headers=foreign, json={"key": NEW_KEY}).status_code == 403
+    assert key_rig.key.value == ""
+
+
+@pytest.mark.parametrize(
+    "body", [b"", b"[]", b'{"key": 1}', b'{"key": "short"}', b'{"other": "x"}']
+)
+def test_a_bad_key_is_refused(key_rig, key_client, body):
+    assert key_client.put("/api/key", headers=AUTH, content=body).status_code == 400
+    assert key_rig.key.value == ""
+
+
+def test_no_key_is_taken_during_a_session_nor_just_after(key_rig, key_client, monkeypatch):
+    """Control on or off: the model may have typed it, in this page or in a second one."""
+    with ws(key_client) as sock:
+        sock.send_json({"type": "stop"})
+        sock.receive_json()
+        assert key_client.get("/api/key", headers=AUTH).json()["locked"] is True
+        assert put_key(key_client).status_code == 409
+    while not key_rig.bridge.closed:
+        time.sleep(0.01)
+    assert put_key(key_client).status_code == 409
+    assert key_rig.key.value == "" and not key_rig.path.exists()
+    now = time.monotonic()
+    monkeypatch.setattr(server.time, "monotonic", lambda: now + 60)
+    assert put_key(key_client).status_code == 200
+
+
+def test_a_key_that_cannot_be_saved_is_not_used(key_rig, key_client, monkeypatch):
+    def fail(*_):
+        raise PermissionError(NEW_KEY)
+
+    monkeypatch.setattr("skyhand.config.replace_file", fail)
+    assert put_key(key_client).status_code == 503
+    assert key_rig.key.value == ""
+
+
+def put_idle(client, minutes=10):
+    return client.put("/api/idle", headers=AUTH, json={"minutes": minutes})
+
+
+@pytest.fixture
+def idle_rig(tmp_path):
+    rig = Rig()
+    rig.idle = Idle(tmp_path / "idle.json")
+    rig.app = server.create_app(
+        Settings(api_key=KEY), rig.guard, rig.factory, TOKEN, None, idle=rig.idle
+    )
+    return rig
+
+
+@pytest.fixture
+def idle_client(idle_rig):
+    with TestClient(idle_rig.app, base_url=BASE) as client:
+        yield client
+
+
+def test_the_idle_time_is_shown_and_kept(idle_rig, idle_client, tmp_path):
+    assert idle_client.get("/api/idle", headers=AUTH).json() == {"minutes": 5}
+    for minutes in (10, 0):
+        assert put_idle(idle_client, minutes).json() == {"minutes": minutes}
+        assert idle_client.get("/api/idle", headers=AUTH).json() == {"minutes": minutes}
+        assert Idle(tmp_path / "idle.json").value == minutes
+
+
+def test_the_idle_time_is_only_for_the_page(idle_rig, idle_client):
+    foreign = {**AUTH, "origin": "http://evil.example"}
+    for sent, status in (({}, 401), (foreign, 403)):
+        assert idle_client.get("/api/idle", headers=sent).status_code == status
+        answer = idle_client.put("/api/idle", headers=sent, json={"minutes": 0})
+        assert answer.status_code == status
+    assert idle_rig.idle.value == 5
+
+
+@pytest.mark.parametrize(
+    "body", [b"", b"0", b'{"minutes": "0"}', b'{"minutes": false}', b'{"minutes": 1}', b'{"m": 0}']
+)
+def test_a_bad_idle_time_is_refused(idle_rig, idle_client, body):
+    assert idle_client.put("/api/idle", headers=AUTH, content=body).status_code == 400
+    assert idle_rig.idle.value == 5
+
+
+def test_the_idle_time_stays_during_a_session_and_just_after(idle_rig, idle_client, monkeypatch):
+    """The model could turn it off in the page."""
+    with ws(idle_client) as sock:
+        sync(sock)
+        assert put_idle(idle_client, 0).status_code == 409
+    while not idle_rig.bridge.closed:
+        time.sleep(0.01)
+    assert put_idle(idle_client, 0).status_code == 409
+    assert idle_rig.idle.value == 5
+    now = time.monotonic()
+    monkeypatch.setattr(server.time, "monotonic", lambda: now + 60)
+    assert put_idle(idle_client, 0).status_code == 200
+
+
+def test_an_idle_time_that_cannot_be_saved_is_not_used(idle_rig, idle_client, monkeypatch):
+    def fail(*_):
+        raise PermissionError
+
+    monkeypatch.setattr("skyhand.config.replace_file", fail)
+    assert put_idle(idle_client, 0).status_code == 503
+    assert idle_rig.idle.value == 5
+
+
+def test_a_session_gets_the_idle_time_chosen_last(monkeypatch, tmp_path):
+    given = []
+
+    def bridge(*_, idle_minutes, **__):
+        given.append(idle_minutes)
+        return FakeBridge(_[3])
+
+    monkeypatch.setattr(entry.secrets, "token_urlsafe", lambda n: TOKEN)
+    monkeypatch.setattr(entry, "LiveBridge", bridge)
+    with launched(monkeypatch, tmp_path, lambda _: FakeDesktop()) as calls:
+        entry.main()
+    with TestClient(calls["app"], base_url=BASE) as client:
+        for minutes in (5, 30):
+            until_free(client)
+            if minutes != 5:
+                now = time.monotonic()
+                with monkeypatch.context() as later:
+                    later.setattr(server.time, "monotonic", lambda now=now: now + 60)
+                    assert put_idle(client, minutes).status_code == 200
+            with ws(client) as sock:
+                sync(sock)
+    assert given == [5, 30]

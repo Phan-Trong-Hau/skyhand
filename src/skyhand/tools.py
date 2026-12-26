@@ -1,14 +1,26 @@
 """The tools offered to the model, and the gate every call goes through."""
 
-from collections.abc import Mapping
+from collections.abc import Awaitable, Callable, Mapping
 
+from .apps import App
 from .input import Aborted, Desktop, key_code
 from .safety import Guard
+from .windows import NotSent
 
 _MAX_TEXT = 2000
 _MAX_KEYS = 4
 _MAX_SCROLL = 10
-_SETTLE = 1.0
+_MAX_NAME = 100
+# Seconds from an action until the screen shows its result.
+SETTLE = {
+    "move": 0.2,
+    "scroll": 0.35,
+    "type_text": 0.35,
+    "click": 0.6,
+    "drag": 0.6,
+    "press_keys": 0.6,
+    "open_app": 0.6,
+}
 
 _COORD = {"type": "integer", "minimum": 0, "maximum": 1000}
 _COORDS_NOTE = "Coordinates are 0-1000 across the screen, origin at the top left."
@@ -75,7 +87,10 @@ DECLARATIONS: list[dict] = [
     ),
     _declare(
         "press_keys",
-        "Press keys together, for example ['ctrl', 'c'] or ['enter'].",
+        (
+            "Press keys together, for example ['ctrl', 'c'] or ['enter']. To open an application "
+            "use open_app instead."
+        ),
         {
             "keys": {
                 "type": "array",
@@ -85,6 +100,21 @@ DECLARATIONS: list[dict] = [
             },
         },
         ["keys"],
+    ),
+    _declare(
+        "open_app",
+        (
+            "Open an installed application by its name, or switch to its window if it is open "
+            "already. Use this and never the app launcher. It takes only the name: no file, "
+            "address, command or option."
+        ),
+        {
+            "name": {
+                "type": "string",
+                "description": "as in the list of applications, for example 'Firefox'",
+            }
+        },
+        ["name"],
     ),
 ]
 
@@ -129,6 +159,18 @@ def _key_args(args: Mapping) -> dict:
     return {"keys": list(keys)}
 
 
+def _name_args(args: Mapping) -> dict:
+    name = args.get("name")
+    if (
+        not isinstance(name, str)
+        or not 0 < len(name) <= _MAX_NAME
+        or not name.isprintable()
+        or set(name) & {"/", "\\"}
+    ):
+        raise ValueError(f"name must be an application's name, of 1 to {_MAX_NAME} characters")
+    return {"name": name}
+
+
 # Tool name -> (argument validator, Desktop method).
 _TOOLS = {
     "move": (lambda a: {n: _int(a, n) for n in ("x", "y")}, "move"),
@@ -144,11 +186,35 @@ _TOOLS = {
     ),
     "type_text": (_text_args, "type_text"),
     "press_keys": (_key_args, "press"),
+    "open_app": (_name_args, "open_app"),
 }
 
 
-async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Guard) -> dict:
-    """Run one model tool call and return the response to send back."""
+def checked(name: str, args: Mapping | None) -> dict | None:
+    """The arguments as dispatch would use them, or None if it would refuse them."""
+    try:
+        return _TOOLS[name][0]({} if args is None else args)
+    except Exception:  # noqa: BLE001 - as in dispatch
+        return None
+
+
+async def dispatch(
+    name: str,
+    args: Mapping | None,
+    desktop: Desktop,
+    guard: Guard,
+    acted: Callable[[], None] = lambda: None,
+    starting: Callable[[], None] = lambda: None,
+    check: Callable[[], Awaitable[None]] | None = None,
+    app: App | None = None,
+) -> dict:
+    """Run one model tool call and return the response to send back.
+
+    `starting` is called once the call has passed every check, before any input,
+    and `acted` once the whole input has been sent, before the settle. `check` is for the
+    tools that send keys, see Desktop. `app` is what open_app opens: found and judged by the
+    caller, which never leaves it to the name here. Raises NotSent if keys could not go where they should.
+    """
     if not isinstance(name, str) or name not in _TOOLS:
         return {"error": f"unknown tool: {name!r}"}
     validate, method = _TOOLS[name]
@@ -162,6 +228,10 @@ async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Gua
                 return {"error": reason}
             for key in kwargs["keys"]:
                 key_code(key)
+        if name == "open_app":
+            if app is None:
+                raise ValueError("no such application")
+            kwargs = {"app": app}
         if reason := guard.check_action():
             return {"error": reason}
         generation = guard.generation
@@ -169,12 +239,18 @@ async def dispatch(name: str, args: Mapping | None, desktop: Desktop, guard: Gua
         def abort() -> bool:
             return guard.generation != generation or not guard.armed
 
-        await getattr(desktop, method)(**kwargs, abort=abort)
-        await desktop.sleep(_SETTLE)  # so the next frame shows the result
+        if check:
+            kwargs["check"] = check
+        starting()
+        outcome = await getattr(desktop, method)(**kwargs, abort=abort)
+        acted()
+        await desktop.sleep(SETTLE[name])  # so the next frame shows the result
         if abort():
             raise Aborted
     except Aborted:
         return {"error": "stopped"}
+    except NotSent:
+        raise
     except Exception as exc:  # noqa: BLE001 - every failure goes back to the model
         return {"error": str(exc) or type(exc).__name__}
-    return {"ok": True}
+    return {"ok": True, **(outcome or {})}

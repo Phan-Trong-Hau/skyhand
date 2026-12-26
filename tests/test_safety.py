@@ -133,3 +133,34 @@ def test_stop_wins_over_budget_and_speech():
     g.stop()
     g.user_spoke()
     assert g.check_action() == "control is off"
+
+
+def test_pause_can_be_resumed_but_not_after_a_stop():
+    g = Guard()
+    g.pause()
+    g.resume()
+    assert not g.armed  # it was off anyway
+    g.arm()
+    n = g.generation
+    g.pause()
+    assert not g.armed and g.generation == n + 1  # what is running ends
+    g.resume()
+    assert g.armed
+    g.pause()
+    g.stop()  # the user, in whatever way
+    g.resume()
+    assert not g.armed
+    g.arm()
+    g.stop()
+    g.resume()
+    assert not g.armed
+
+
+def test_full_level_has_a_higher_limit():
+    g = Guard(2)
+    g.arm()
+    g.level = "full"
+    assert [g.check_action() for _ in range(100)] == [None] * 100
+    assert g.check_action() == "action limit reached, ask the user"
+    g.level = "needed"
+    assert g.check_action() == "action limit reached, ask the user"

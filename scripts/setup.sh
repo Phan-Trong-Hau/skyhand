@@ -12,6 +12,15 @@ for tool in uv node npm; do
   fi
 done
 
+# What the page's test tools need, the strictest of all.
+version="$(node --version)"
+IFS=. read -r major minor patch <<<"${version#v}"
+if ((major < 22 || major == 23 || major == 25 || (major == 22 && minor < 22) ||
+  (major == 22 && minor == 22 && ${patch%%-*} < 2) || (major == 24 && minor < 15))); then
+  echo "setup: Node.js $version does not fit: 22.22.2+, 24.15+ or 26+ is needed (see README.md)" >&2
+  exit 1
+fi
+
 cd "$repo"
 uv sync --locked
 cd web
@@ -31,9 +40,9 @@ EOT
 
 cat <<EOT
 
-Then put GEMINI_API_KEY in "$repo/.env" and run: make doctor
+Then run: make doctor. The Gemini API key goes in the page's settings, or in "$repo/.env".
 
-Optional, to run skyhand as a user service:
+Optional, to run Skyhand as a user service:
 
   mkdir -p ~/.config/systemd/user
   sed "s|@REPO@|$repo|g" "$repo/deploy/skyhand.service" > ~/.config/systemd/user/skyhand.service

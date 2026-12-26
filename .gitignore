@@ -3,3 +3,6 @@
 __pycache__/
 web/node_modules/
 web/dist/
+/build/
+/dist/
+/eval/runs/

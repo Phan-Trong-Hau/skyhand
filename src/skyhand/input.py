@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import string
 import time
 from collections.abc import Awaitable, Callable
@@ -9,12 +10,20 @@ from contextlib import asynccontextmanager, suppress
 
 from evdev import AbsInfo, UInput, ecodes
 
+from .apps import App, launch
+from .windows import NotSent, Unknown, Windows
+
 log = logging.getLogger(__name__)
 
 _DRAG_STEPS = 20
 _PAUSE = 0.05
 _STEP_PAUSE = 0.01
+_WHEEL_PAUSE = 0.02
 _ABS_MAX = 65535
+# Seconds on the way to a target, so that the user can follow the pointer: a little more
+# for a longer way, up to the most, which is for the screen's whole width.
+_GLIDE, _GLIDE_MOST = 0.25, 0.35
+_APPEAR, _APPEAR_STEP = 8.0, 0.2  # seconds for a started application to show a window
 _WL_COPY = ("wl-copy", "--type", "text/plain;charset=utf-8")
 _BUTTONS = {"left": ecodes.BTN_LEFT, "right": ecodes.BTN_RIGHT, "middle": ecodes.BTN_MIDDLE}
 
@@ -73,6 +82,11 @@ def _key_names() -> dict[str, int]:
 
 
 KEY_NAMES = _key_names()
+MODIFIERS = {
+    getattr(ecodes, f"KEY_{side}{name}")
+    for side in ("LEFT", "RIGHT")
+    for name in ("CTRL", "SHIFT", "ALT", "META")
+}
 
 
 class Aborted(Exception):
@@ -95,6 +109,14 @@ def _never() -> bool:
     return False
 
 
+async def _allow() -> None:
+    pass
+
+
+async def _launch_nothing(_command: tuple[str, ...]) -> None:
+    raise RuntimeError("not opened: applications cannot be started here")
+
+
 class Desktop:
     """Mouse and keyboard actions, one at a time, never leaving keys held."""
 
@@ -105,36 +127,44 @@ class Desktop:
         clipboard: Callable[[str], Awaitable[None]],
         sleep=asyncio.sleep,
         wheel=None,
+        windows: Windows | None = None,
+        launch: Callable[[tuple[str, ...]], Awaitable[None]] = _launch_nothing,
     ):
         self.pointer = pointer
         self.keyboard = keyboard
         self.wheel = pointer if wheel is None else wheel
         self.clipboard = clipboard
         self.sleep = sleep
+        self.launch = launch
+        self.windows = windows or Windows(None)
         self._held: list[tuple[object, int]] = []
-        self._position: tuple[int, int] | None = None
+        self._position: tuple[int, int] | None = None  # the pointer's axes
+        # Where the next glide starts: not always where the pointer is, as Wayland does not
+        # tell and the user has a mouse too. None: go straight to the target.
+        self._start: tuple[int, int] | None = None
         # Overlapping calls could otherwise build a blocked key combination.
         self._lock = asyncio.Lock()
 
     async def move(self, x: int, y: int, abort=_never) -> None:
         async with self._action(abort):
-            await self._move(x, y, abort)
+            await self._glide(x, y, abort)
 
     async def click(
         self, x: int, y: int, button: str = "left", count: int = 1, abort=_never
     ) -> None:
         code = _BUTTONS[button]
         async with self._action(abort):
-            await self._move(x, y, abort)
-            for _ in range(count):
+            await self._glide(x, y, abort)
+            for n in range(count):
+                if n:
+                    await self._pause(abort)
                 self._down(self.pointer, code)
                 await self._pause(abort)
                 self._up(self.pointer, code)
-                await self._pause(abort)
 
     async def drag(self, x1: int, y1: int, x2: int, y2: int, abort=_never) -> None:
         async with self._action(abort):
-            await self._move(x1, y1, abort)
+            await self._glide(x1, y1, abort)
             self._down(self.pointer, ecodes.BTN_LEFT)
             await self._pause(abort)
             for step in range(1, _DRAG_STEPS + 1):
@@ -146,24 +176,61 @@ class Desktop:
     async def scroll(self, x: int, y: int, dy: int, abort=_never) -> None:
         """Scroll at a point; dy > 0 scrolls down."""
         async with self._action(abort):
-            await self._move(x, y, abort)
-            for _ in range(abs(dy)):
+            await self._glide(x, y, abort)
+            for n in range(abs(dy)):
+                if n:
+                    await self._pause(abort, _WHEEL_PAUSE)
                 # REL_WHEEL is positive when scrolling up.
                 self.wheel.write(ecodes.EV_REL, ecodes.REL_WHEEL, -1 if dy > 0 else 1)
                 self.wheel.syn()
-                await self._pause(abort)
 
-    async def type_text(self, text: str, abort=_never) -> None:
-        """Paste text with ctrl+v, which overwrites the clipboard."""
+    async def type_text(self, text: str, abort=_never, check=_allow) -> None:
+        """Paste text with ctrl+v, which overwrites the clipboard. For `check` see _may_send."""
         async with self._action(abort):
+            await self._may_send(abort, check)  # already here, to spare the clipboard
             await self.clipboard(text)
             await self._pause(abort)
-            await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort)
+            try:
+                await self._chord([ecodes.KEY_LEFTCTRL, ecodes.KEY_V], abort, check)
+            except NotSent as exc:
+                exc.copied = True
+                raise
 
-    async def press(self, keys: list[str], abort=_never) -> None:
-        codes = [key_code(key) for key in keys]
+    async def press(self, keys: list[str], abort=_never, check=_allow) -> None:
+        # Modifiers first, in whatever order they are named: a key that went down before
+        # them would act on its own, and be another than the chord that was checked.
+        codes = sorted((key_code(key) for key in keys), key=lambda code: code not in MODIFIERS)
         async with self._action(abort):
-            await self._chord(codes, abort)
+            await self._chord(codes, abort, check)
+
+    async def open_app(self, app: App, abort=_never) -> dict:
+        """Switch to the application's window, or start it if it has none.
+
+        "window" says what became of it: "active", "open" but not active, or "not seen".
+        """
+        async with self._action(abort):
+            window = await self.windows.find(app.windows)
+            if abort():
+                raise Aborted
+            if window:
+                active = await self.windows.activate(window)
+                return {"window": "active" if active else "open"}
+            await self.launch(app.command)
+            return {"window": await self._window_of(app, abort)}
+
+    async def _window_of(self, app: App, abort) -> str:
+        """Wait for the window of an application just started, and bring it to the front."""
+        for _ in range(round(_APPEAR / _APPEAR_STEP)):
+            await self._pause(abort, _APPEAR_STEP)
+            with suppress(Unknown):
+                window = await self.windows.find(app.windows)
+                # The user may have gone to skyhand's window meanwhile, which then stays.
+                there = await self.windows.user_is_there()
+                if abort():
+                    raise Aborted
+                if window:
+                    return "active" if not there and await self.windows.activate(window) else "open"
+        return "not seen"
 
     def release_all(self) -> None:
         while self._held:
@@ -195,8 +262,24 @@ class Desktop:
         if abort():
             raise Aborted
 
+    async def _glide(self, x: int, y: int, abort) -> None:
+        """Travel to the point, starting and ending slowly."""
+        end = to_abs(x), to_abs(y)
+        start = self._start or end
+        way = min(1, math.dist(start, end) / _ABS_MAX)
+        seconds = _GLIDE + (_GLIDE_MOST - _GLIDE) * way if way else 0
+        steps = round(seconds / _STEP_PAUSE)
+        for step in range(1, steps):
+            t = step / steps
+            eased = t * t * (3 - 2 * t)
+            point = tuple(round(a + (b - a) * eased) for a, b in zip(start, end, strict=True))
+            await self._place(point, abort, _STEP_PAUSE)
+        await self._place(end, abort)
+
     async def _move(self, x: int, y: int, abort, seconds: float = _PAUSE) -> None:
-        target = to_abs(x), to_abs(y)
+        await self._place((to_abs(x), to_abs(y)), abort, seconds)
+
+    async def _place(self, target: tuple[int, int], abort, seconds: float = _PAUSE) -> None:
         if target == self._position:
             # The kernel drops unchanged ABS values, which would leave the
             # cursor wherever the real mouse put it; nudge it off first.
@@ -206,10 +289,21 @@ class Desktop:
         self.pointer.write(ecodes.EV_ABS, ecodes.ABS_X, target[0])
         self.pointer.write(ecodes.EV_ABS, ecodes.ABS_Y, target[1])
         self.pointer.syn()
-        self._position = target
+        self._position = self._start = target
         await self._pause(abort, seconds)
 
-    async def _chord(self, codes: list[int], abort) -> None:
+    async def _may_send(self, abort, check) -> None:
+        """Keys go to the active window, which must not be skyhand's own.
+
+        `check` raises NotSent if it is not the one that the keys are meant for.
+        """
+        await self.windows.leave()
+        await check()
+        if abort():
+            raise Aborted
+
+    async def _chord(self, codes: list[int], abort, check) -> None:
+        await self._may_send(abort, check)
         for code in codes:
             self._down(self.keyboard, code)
         await self._pause(abort)
@@ -261,7 +355,7 @@ class _VirtualDevice(UInput):
         return None
 
 
-def open_desktop() -> Desktop:
+def open_desktop(windows: Windows | None = None) -> Desktop:
     """Create the virtual devices. Needs write access to /dev/uinput."""
     absinfo = AbsInfo(0, 0, _ABS_MAX, 0, 0, 0)
     specs = (
@@ -292,6 +386,7 @@ def open_desktop() -> Desktop:
         raise
     time.sleep(0.5)  # let the compositor pick the devices up
     pointer, keyboard, wheel = devices
-    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel)
+    desktop = Desktop(pointer, keyboard, _wl_copy, wheel=wheel, windows=windows, launch=launch)
     desktop._position = (0, 0)  # a new device's axes start at zero
+    desktop._start = (to_abs(500), to_abs(500))  # nowhere is far from there
     return desktop

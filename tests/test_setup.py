@@ -12,7 +12,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-def run_setup(tmp_path, tools=("uv", "node", "npm"), fail=None):
+def run_setup(tmp_path, tools=("uv", "node", "npm"), fail=None, node="v24.15.0"):
     """Run a copy of setup.sh with only stand-in tools; returns the result and calls."""
     repo = tmp_path / "re po"
     (repo / "scripts").mkdir(parents=True)
@@ -26,6 +26,8 @@ def run_setup(tmp_path, tools=("uv", "node", "npm"), fail=None):
         stub = bin_dir / name
         status = 3 if name == fail else 0
         stub.write_text(f'#!/bin/sh\necho "{name} $*" >> "{calls}"\nexit {status}\n')
+        if name == "node":
+            stub.write_text(f"#!/bin/sh\necho {node}\n")
         stub.chmod(0o755)
     for name in ("cat", "dirname"):
         (bin_dir / name).symlink_to(shutil.which(name))
@@ -53,6 +55,27 @@ def test_setup_names_a_missing_tool(tmp_path):
     result, calls, _ = run_setup(tmp_path, tools=("uv", "node"))
     assert result.returncode == 1 and "npm" in result.stderr
     assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("node", "fits"),
+    [
+        ("v18.19.1", False),
+        ("v22.22.1", False),
+        ("v22.22.2", True),
+        ("v22.23.0", True),
+        ("v23.11.0", False),
+        ("v24.14.9", False),
+        ("v24.15.0", True),
+        ("v25.9.0", False),
+        ("v26.0.0-nightly1", True),
+    ],
+)
+def test_setup_refuses_a_node_that_is_too_old(tmp_path, node, fits):
+    result, calls, _ = run_setup(tmp_path, node=node)
+    assert (result.returncode == 0) == fits
+    assert bool(calls) == fits
+    assert fits or node in result.stderr
 
 
 def test_setup_stops_at_the_first_failure(tmp_path):

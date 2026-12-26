@@ -40,6 +40,16 @@ describe("PcmPlayer", () => {
     expect(ctx.sources[0]!.buffer!.data).toHaveLength(2);
   });
 
+  it("goes on playing in silence while muted", () => {
+    const { ctx, player } = make();
+    player.mute(true);
+    player.push(pcm(2400));
+    expect(ctx.sources).toHaveLength(1);
+    expect(ctx.gains[0]!.gain.value).toBe(0);
+    player.mute(false);
+    expect(ctx.gains[0]!.gain.value).toBe(1);
+  });
+
   it("closes its context once and ignores later chunks", () => {
     const { ctx, player } = make();
     player.close();

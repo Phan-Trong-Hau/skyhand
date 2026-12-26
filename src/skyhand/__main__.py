@@ -6,30 +6,66 @@ import os
 import secrets
 import signal
 import sys
+from collections.abc import MutableMapping
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 from typing import NoReturn
 
 import uvicorn
 from evdev.uinput import UInputError
 
-from .config import ConfigError, Settings, load_settings
+from .apps import Apps
+from .config import ApiKey, Idle, Settings, history_path, load_settings, settings_path
+from .history import History
 from .input import open_desktop
+from .language import Language
 from .live import LiveBridge, gemini_connect
+from .lock import until_locked
 from .logging import show_events
 from .safety import Guard
-from .server import MAX_MESSAGE, create_app
-
-_STATIC_DIR = Path(__file__).resolve().parents[2] / "web" / "dist"
+from .server import MAX_MESSAGE, Emit, create_app
+from .stop_button import StopButton
+from .wayland import Screen, socket_path
+from .windows import Windows
 
 _UINPUT_HELP = """\
-skyhand cannot open /dev/uinput. Allow your login session to use it:
+{problem}
 
   echo 'KERNEL=="uinput", TAG+="uaccess", OPTIONS+="static_node=uinput"' \\
     | sudo tee /etc/udev/rules.d/60-skyhand-uinput.rules
   sudo udevadm control --reload && sudo udevadm trigger
 
-(or reboot). After this, any program in your session can synthesise input."""
+{afterwards}"""
+_UINPUT_WORDS = {
+    "en": {
+        "problem": "Skyhand cannot open /dev/uinput. Allow your login session to use it:",
+        "afterwards": "(or reboot). After this, any program in your session can synthesise input.",
+    },
+    "vi": {
+        "problem": "Skyhand không mở được /dev/uinput. Hãy cho phiên đăng nhập của bạn dùng nó:",
+        "afterwards": "(hoặc khởi động lại máy). Sau đó, mọi chương trình trong phiên của bạn đều "
+        "giả lập được chuột và bàn phím.",
+    },
+}
+
+
+def _frozen() -> bool:
+    """Whether this is the packaged server, made by PyInstaller."""
+    return getattr(sys, "frozen", False)
+
+
+def static_dir() -> Path:
+    root = Path(sys._MEIPASS) if _frozen() else Path(__file__).resolve().parents[2]
+    return root / "web" / "dist"
+
+
+def restore_library_path(env: MutableMapping[str, str]) -> None:
+    """Undo PyInstaller's LD_LIBRARY_PATH, so that wl-copy gets the system's libraries."""
+    env.pop("LD_LIBRARY_PATH", None)
+    original = env.pop("LD_LIBRARY_PATH_ORIG", None)
+    if original is not None:
+        env["LD_LIBRARY_PATH"] = original
 
 
 def configure_logging() -> None:
@@ -79,10 +115,10 @@ def write_url_files(runtime_dir: Path, url: str) -> None:
     directory.chmod(0o700)
     link = html.escape(url)
     page = (
-        '<!doctype html><meta charset="utf-8"><title>skyhand</title>'
+        '<!doctype html><meta charset="utf-8"><title>Skyhand</title>'
         '<meta name="referrer" content="no-referrer">'
         f'<meta http-equiv="refresh" content="0;url={link}">'
-        f'<a href="{link}">skyhand</a>\n'
+        f'<a href="{link}">Skyhand</a>\n'
     )
     for path, text in zip(url_files(runtime_dir), (url + "\n", page), strict=True):
         path.unlink(missing_ok=True)  # a new file, never one with looser permissions
@@ -91,11 +127,13 @@ def write_url_files(runtime_dir: Path, url: str) -> None:
 
 
 def main() -> None:
+    if _frozen():
+        restore_library_path(os.environ)
     configure_logging()
-    try:
-        settings = load_settings(os.environ, Path(".env"))
-    except ConfigError as exc:
-        _fail(str(exc))
+    settings = load_settings(os.environ, Path(".env"), need_key=False)
+    api_key = ApiKey(settings.api_key, settings_path(os.environ).with_name(".env"))
+    language = Language(settings_path(os.environ).with_name("language"))
+    idle = Idle(settings_path(os.environ).with_name("idle.json"))
     # Under systemd stdout goes to the journal, so the token must not be printed.
     service = os.environ.get("SKYHAND_SERVICE") == "1"
     runtime_dir = os.environ.get("XDG_RUNTIME_DIR")
@@ -105,19 +143,45 @@ def main() -> None:
     # process there and skip the cleanup below.
     signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
-        desktop = open_desktop()  # blocks, so it comes before the event loop
+        windows = Windows(socket_path(os.environ))
+        desktop = open_desktop(windows)  # blocks, so it comes before the event loop
     except (PermissionError, UInputError):
-        _fail(_UINPUT_HELP)
+        _fail(_UINPUT_HELP.format(**_UINPUT_WORDS[language.value]))
     guard = Guard(settings.max_actions)
+    history = History(history_path(os.environ))
     try:
-        connect = gemini_connect(settings)
+
+        def make_bridge(emit: Emit) -> LiveBridge:
+            connect = gemini_connect(replace(settings, api_key=api_key.value))
+            return LiveBridge(
+                connect,
+                desktop,
+                guard,
+                emit,
+                language=language.value,
+                idle_minutes=idle.value,
+                find_app=Apps(os.environ).find,
+                locked=until_locked,
+                model=settings.model,
+            )
+
         token = secrets.token_urlsafe(24)
         app = create_app(
             settings,
             guard,
-            lambda emit: LiveBridge(connect, desktop, guard, emit),
+            make_bridge,
             token,
-            _STATIC_DIR,
+            static_dir(),
+            history,
+            settings_path(os.environ),
+            lambda: Screen(socket_path(os.environ)),
+            windows,
+            lambda pressed, tell: StopButton(
+                socket_path(os.environ), guard, pressed, tell, language.value
+            ),
+            api_key,
+            language,
+            idle,
         )
         # In the fragment, which the browser never sends to any server.
         url = f"http://{settings.host}:{settings.port}/#{token}"
@@ -133,6 +197,7 @@ def main() -> None:
     finally:
         guard.stop()
         desktop.close()
+        history.close()
         if service:
             for path in url_files(Path(runtime_dir)):
                 with suppress(OSError):  # one failure must not keep the other
