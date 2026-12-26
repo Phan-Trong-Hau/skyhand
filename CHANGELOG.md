@@ -12,6 +12,7 @@ The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](h
 ### Fixed
 
 - Skyhand answers in the language you speak.
+- Clicks land closer to their target after the screen has changed: the model now gets the pictures in high resolution. This uses more tokens.
 
 ## [0.1.0] - 2026-12-26
 
