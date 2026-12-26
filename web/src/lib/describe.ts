@@ -40,16 +40,16 @@ const ERRORS = new Map<string, keyof Text["errors"]>([
   ],
   ["not opened: the application could not be started", "notStarted"],
   [
-    "nothing was done: another screen is shown now than the one you had seen; look at this picture, and call again if that is still right, or call switch_screen",
+    "nothing was done: this is another screen than the one you had seen. Call again if that is right, or call switch_screen",
     "otherScreen",
   ],
   [
-    "nothing was pressed: the pointer could not be kept on the screen that you see. Look at the picture and try once more, then tell the user",
-    "offScreen",
+    "nothing was pressed: the pointer did not stay on the screen that you see. Try once more, then tell the user",
+    "otherScreen",
   ],
   [
-    "nothing was sent: the active window is not on the screen that you see, so keys would go where you cannot see them. Click into a window on this screen, or call switch_screen",
-    "windowElsewhere",
+    "nothing was sent: the active window is not on the screen that you see. Click into one that is, or call switch_screen",
+    "otherScreen",
   ],
   [LIMIT_ERROR, "limit"],
 ]);

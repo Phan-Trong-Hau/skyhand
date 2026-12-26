@@ -33,7 +33,7 @@ test("a refused key says where to change it, in the app and from source", () => 
 test("known errors are translated and unknown ones kept", () => {
   expect(errorText("control is off")).toBe("Control is off");
   expect(errorText(
-    "nothing was pressed: the pointer could not be kept on the screen that you see. Look at the picture and try once more, then tell the user",
-  )).toMatch(/pointer/);
+    "nothing was pressed: the pointer did not stay on the screen that you see. Try once more, then tell the user",
+  )).toMatch(/another screen/);
   expect(errorText("toString")).toBe("toString");
 });

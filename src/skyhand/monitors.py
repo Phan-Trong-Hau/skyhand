@@ -28,8 +28,8 @@ class OffScreen(NotSent):
 
     def __init__(self):
         super().__init__(
-            "nothing was pressed: the pointer could not be kept on the screen that you see. Look "
-            "at the picture and try once more, then tell the user"
+            "nothing was pressed: the pointer did not stay on the screen that you see. Try once "
+            "more, then tell the user"
         )
 
 

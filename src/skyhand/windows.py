@@ -107,9 +107,8 @@ class OtherScreen(NotSent):
 
     def __init__(self):
         super().__init__(
-            "nothing was sent: the active window is not on the screen that you see, so keys "
-            "would go where you cannot see them. Click into a window on this screen, or call "
-            "switch_screen"
+            "nothing was sent: the active window is not on the screen that you see. Click into "
+            "one that is, or call switch_screen"
         )
 
 

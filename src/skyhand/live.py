@@ -203,8 +203,8 @@ _ELSEWHERE = {"error": str(Elsewhere())}
 _CLOSED = {"error": str(Closed())}
 # With several monitors the user may have gone to another, or a call before this one has.
 _OTHER_SCREEN = {
-    "error": "nothing was done: another screen is shown now than the one you had seen; look at "
-    "this picture, and call again if that is still right, or call switch_screen"
+    "error": "nothing was done: this is another screen than the one you had seen. Call again if "
+    "that is right, or call switch_screen"
 }
 _OTHER_UNSEEN = {
     "error": "nothing was done: another screen is shown now than the one you had seen, and there "

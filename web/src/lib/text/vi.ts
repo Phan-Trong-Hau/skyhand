@@ -422,9 +422,9 @@ export const vi: Text = {
     speakerRefused: "Chưa đổi được loa: Skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
     micRefused: "Chưa đổi được micro: Skyhand đang thao tác. Đợi vài giây rồi bấm lại.",
     manyMonitors:
-      "Không bật điều khiển: máy có nhiều màn hình mà ở đây Skyhand không phân biệt được, nên có thể bấm nhầm sang màn hình khác. Hãy chỉ để một màn hình, hoặc dùng ứng dụng trên COSMIC.",
+      "Không bật điều khiển: ở đây Skyhand không phân biệt được các màn hình, nên có thể bấm nhầm sang màn hình khác. Hãy chỉ để một màn hình.",
     monitorsChanged:
-      "Vừa cắm, rút hoặc sắp xếp lại màn hình, nên điều khiển đã tắt. Bật lại để tiếp tục.",
+      "Vừa cắm hoặc rút màn hình, nên điều khiển đã tắt.",
     noSession: "Chưa gửi: chưa có phiên nào đang chạy.",
     checkMonitor:
       "Trình duyệt không cho biết bạn đang chia sẻ gì. Hãy chắc chắn đã chọn toàn màn hình.",
@@ -467,9 +467,7 @@ export const vi: Text = {
 
   errors: {
     controlOff: "Điều khiển đang tắt",
-    otherScreen: "Chưa làm: đang xem một màn hình khác",
-    offScreen: "Chưa bấm: con trỏ không ở yên trên đúng màn hình",
-    windowElsewhere: "Chưa gõ: cửa sổ đang dùng nằm ở màn hình khác",
+    otherScreen: "Chưa làm: việc này ở màn hình khác",
     denied: "Bạn chưa cho phép",
     stopped: "Đã dừng",
     busy: "Đang bận, thao tác bị bỏ qua",
@@ -487,7 +485,7 @@ export const vi: Text = {
     switch: "bấm công tắc",
     start: "tự bật khi bắt đầu phiên",
     esc: "phím Esc trong cửa sổ Skyhand",
-    monitor: "cắm, rút hoặc sắp xếp lại màn hình",
+    monitor: "cắm hoặc rút màn hình",
     level: "đổi mức quyền",
     idle: "phiên tự kết thúc vì bạn không có ở đó",
     suspend: "máy đã ngủ",
