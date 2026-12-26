@@ -13,7 +13,7 @@ from contextlib import suppress
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
-from .wayland import Missing, Wire, read_text
+from .wayland import Missing, OutputWire, Wire, read_text
 
 log = logging.getLogger(__name__)
 
@@ -113,6 +113,7 @@ class _Toplevel:
         self.handle = 0  # at the compositor
         self.states: tuple[int, ...] = ()
         self.used = False  # active at some time since the connection began
+        self.outputs: set[int] = set()  # our objects for those that it is on
 
     @property
     def is_app(self) -> bool:
@@ -131,7 +132,7 @@ class _Toplevel:
         return _MINIMIZED in self.states
 
 
-class _Toplevels(Wire):
+class _Toplevels(OutputWire):
     # The compositor introduces the windows as soon as the list is bound.
     needed: ClassVar = {_INFO: 2, _MANAGER: 1, "wl_seat": 1, _LIST: 1}
 
@@ -146,6 +147,16 @@ class _Toplevels(Wire):
         if self._globals[_INFO][1] < 2:
             raise Missing("too old")
         self.round_trip()  # the windows; their states come when the compositor sees fit
+
+    def _on_globals(self) -> None:
+        # First: of a window that it introduces, COSMIC names only outputs bound by then.
+        for name in self.outputs:
+            self._bind_output(name)
+
+    def _on_global(self, name: int, interface: str, version: int) -> None:
+        super()._on_global(name, interface, version)
+        if interface == "wl_output" and self._bound:
+            self._bind_output(name)
 
     def ask(self, request: int, window: _Toplevel) -> None:
         body = struct.pack("=I", window.handle)
@@ -174,7 +185,11 @@ class _Toplevels(Wire):
                     window.app = read_text(body)
 
         def on_state(opcode: int, body: bytes) -> None:
-            if opcode == 8:
+            if opcode == 4:
+                window.outputs.add(*struct.unpack("=I", body))
+            elif opcode == 5:
+                window.outputs.discard(*struct.unpack("=I", body))
+            elif opcode == 8:
                 was_active = window.is_active
                 window.states = struct.unpack(f"={len(body) // 4 - 1}I", body[4:])
                 if window.is_active:
@@ -346,6 +361,19 @@ class Windows:
     async def focus(self) -> object | None:
         """What tells the active window from all others, or None if none is. Raises Unknown."""
         return next((w for w in reversed(await self._look()) if w.is_active), None)
+
+    async def is_on(self, output: str) -> bool:
+        """Whether the active window is surely on the output with that name. Raises Unknown."""
+        for last in (False, True):
+            active = [w for w in await self._look() if w.is_active]
+            if len(active) != 1:
+                return False
+            if active[0].outputs or last:
+                break
+            # It may have come to an output before we had bound that, and then nobody says so.
+            self._listener.close()
+        names = self._listener.wire.output_names if self._listener.wire else {}
+        return {names.get(number) for number in active[0].outputs} == {output}
 
     async def beside(self) -> bool:
         """Whether skyhand is in sight without being active. Raises Unknown."""

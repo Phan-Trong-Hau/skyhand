@@ -215,6 +215,7 @@ class Wire:
         self.round_trip()
         if missing := set(self.needed) - set(self._globals):
             raise Missing(f"no {min(missing)}")
+        self._on_globals()
         for interface, version in self.needed.items():
             name, offered = self._globals[interface]
             self._bound[interface] = self._bind(name, interface, min(version, offered))
@@ -232,6 +233,9 @@ class Wire:
 
     def close(self) -> None:
         self._socket.close()
+
+    def _on_globals(self) -> None:
+        """All of them are known, and none is bound yet."""
 
     def _bind(self, name: int, interface: str, version: int) -> int:
         number = self._new(functools.partial(self._on_event, interface))

@@ -559,3 +559,52 @@ async def test_windows_that_are_not_known_cannot_be_found(desk, windows):
     with pytest.raises(Unknown):
         await windows.find({"terminal"})
     assert await Windows(None).find({"terminal"}) is None
+
+
+# --- which monitor the active window is on ---
+
+
+async def test_knows_the_monitor_of_the_active_window(desk, windows):
+    desk.outputs = [10, 11]
+    desk.browser.output = 11
+    await windows.open()
+    assert await windows.is_on("HDMI-A-1") and not await windows.is_on("eDP-1")
+    desk.focus(desk.browser)
+    assert await windows.is_on("eDP-1") and not await windows.is_on("HDMI-A-1")
+    desk.move_window(desk.browser, 10)
+    assert await windows.is_on("HDMI-A-1") and not await windows.is_on("eDP-1")
+
+
+async def test_no_active_window_is_on_no_monitor(desk, windows):
+    await windows.open()
+    desk.focus(None)
+    assert not await windows.is_on("HDMI-A-1")
+
+
+async def test_a_window_on_two_monitors_is_on_neither_for_sure(desk, windows):
+    desk.outputs = [10, 11]
+    await windows.open()
+    desk._event(desk.mine.cosmic, 4, desk._bound[11].to_bytes(4, "little"))
+    assert not await windows.is_on("HDMI-A-1") and not await windows.is_on("eDP-1")
+
+
+async def test_a_window_that_was_on_a_new_monitor_first(desk, windows):
+    """COSMIC tells no client that had not bound the monitor yet, so it is asked anew."""
+    await windows.open()
+    desk.focus(desk.browser)
+    desk._event(desk.browser.cosmic, 5, desk._bound[10].to_bytes(4, "little"))
+    desk.outputs.append(11)
+    desk.browser.output = 11
+    assert await windows.is_on("eDP-1")
+    assert desk.connections == 2
+
+
+async def test_an_unknown_monitor_is_none(desk, windows):
+    desk.browser.output = 77
+    await windows.open()
+    desk.focus(desk.browser)
+    assert not await windows.is_on("HDMI-A-1")
+
+
+async def test_nothing_is_known_without_the_protocol(tmp_path):
+    assert not await Windows(None).is_on("HDMI-A-1")
