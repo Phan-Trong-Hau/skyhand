@@ -12,7 +12,7 @@ Gemini Live nghe bạn nói và nhìn màn hình; Skyhand di chuột thật và 
 > **Hãy ngồi trước máy khi bật điều khiển.** AI có thể hiểu sai, bấm nhầm, hoặc bị chữ trên màn hình lừa.
 > Ở mức Toàn quyền, nó còn xóa, gửi và thanh toán mà không hỏi. Xem [rủi ro còn lại](site/docs/vi/safety-model.md#risks).
 
-> **Chỉ Wayland, và tốt nhất là một màn hình.** Trên COSMIC, Skyhand làm việc được với nhiều màn hình, mỗi lúc một màn hình, nhưng chưa được thử trên màn hình thật. Ở nơi khác, có hơn một màn hình thì không bật điều khiển được. Đừng dùng Skyhand trên X11: ứng dụng có thể chia sẻ màn hình
+> **Chỉ Wayland.** Trên COSMIC, Skyhand làm việc được với nhiều màn hình, mỗi lúc một màn hình. Ở nơi khác, có hơn một màn hình thì không bật điều khiển được. Đừng dùng Skyhand trên X11: ứng dụng có thể chia sẻ màn hình
 > mà không hỏi bạn, và chưa tự chặn việc này.
 
 **[Tài liệu](site/docs/vi/index.md)**: [mức quyền](site/docs/vi/permissions.md) ·

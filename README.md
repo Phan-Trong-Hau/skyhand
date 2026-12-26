@@ -12,7 +12,7 @@ Gemini Live hears you and sees your screen; Skyhand moves the real mouse and pre
 > **Stay at the computer while control is on.** The AI can misunderstand you, miss, or be misled by text on the screen.
 > At the Full level it also deletes, sends and pays without asking. See the [remaining risks](site/docs/en/safety-model.md#risks).
 
-> **Wayland only, and best with one monitor.** On COSMIC Skyhand can work with several, one at a time, but that has not been tried on real monitors yet. Elsewhere control stays off with more than one. Do not use Skyhand on X11: the app may share your screen
+> **Wayland only.** On COSMIC Skyhand works with several monitors, one at a time. Elsewhere control stays off with more than one. Do not use Skyhand on X11: the app may share your screen
 > without asking, and does not prevent this itself.
 
 **[Documentation](site/docs/en/index.md)**: [permission levels](site/docs/en/permissions.md) ·
