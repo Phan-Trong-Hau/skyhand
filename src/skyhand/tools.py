@@ -79,9 +79,8 @@ DECLARATIONS: list[dict] = [
     _declare(
         "type_text",
         (
-            "Type text into the focused field by pasting it with ctrl+v. What the user had copied "
-            "is put back on the clipboard once the text has been pasted, so never paste it a "
-            "second time. Only terminals need ctrl+shift+v afterwards, sent with press_keys."
+            "Type text into the focused field by pasting it with ctrl+v; this overwrites the "
+            "clipboard. Terminals need ctrl+shift+v afterwards, sent with press_keys."
         ),
         {"text": {"type": "string", "description": f"at most {_MAX_TEXT} characters"}},
         ["text"],

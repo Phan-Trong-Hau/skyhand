@@ -299,14 +299,11 @@ class Wire:
             message = message[sent:]
         self._socket.sendall(message)
 
-    def _read_some(self, flags: int) -> bytes:
-        return self._socket.recv(65536, flags)
-
     def _receive(self, flags: int = 0) -> None:
         """Wait for events, unless the flags say otherwise, and handle them."""
         self._socket.settimeout(0 if flags else self._left())
         try:
-            data = self._read_some(flags)
+            data = self._socket.recv(65536, flags)
         except BlockingIOError:
             return
         if not data:

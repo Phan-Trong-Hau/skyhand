@@ -24,7 +24,6 @@ order: 7
 | `tools.py` | Các công cụ, tham số của chúng, và cổng mà mọi lệnh gọi phải qua |
 | `safety.py` | STOP, mức quyền, phím bị chặn, giới hạn thao tác |
 | `input.py` | Chuột và bàn phím ảo |
-| `clipboard.py` | Dán chữ rồi trả lại clipboard của bạn |
 | `apps.py` | Tìm và mở ứng dụng đã cài |
 | `server.py`, `protocol.py` | HTTP và WebSocket |
 | `frames.py` | So sánh hình |

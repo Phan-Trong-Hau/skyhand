@@ -1,7 +1,6 @@
 import asyncio
 import itertools
 import logging
-import subprocess
 
 import evdev
 import evdev.uinput
@@ -276,51 +275,6 @@ async def test_type_text_pastes(rig):
     await rig.desktop.type_text("xin chào")
     assert rig.clip == ["xin chào"]
     assert names(rig.kbd.events) == ["KEY_LEFTCTRL:1", "KEY_V:1", "KEY_V:0", "KEY_LEFTCTRL:0"]
-
-
-class FakeKeeper:
-    """Notes what had been sent when it was told whether the paste goes out."""
-
-    def __init__(self, rig):
-        self.rig, self.told, self.closed = rig, [], 0
-
-    def pasting(self, sent):
-        self.told.append((sent, names(self.rig.kbd.events)))
-
-    def close(self):
-        self.closed += 1
-
-
-async def test_the_clipboard_hears_of_the_paste_right_before_the_keys(rig):
-    keeper = rig.desktop.keeper = FakeKeeper(rig)
-    await rig.desktop.type_text("x")
-    assert keeper.told == [(True, [])]
-    await rig.desktop.press(["ctrl", "v"])
-    assert len(keeper.told) == 1
-    rig.desktop.close()
-    assert keeper.closed == 1
-
-
-@pytest.mark.parametrize("why", ["stop", "skyhand has the focus", "cancelled"])
-async def test_the_clipboard_hears_that_no_paste_comes(rig, why):
-    keeper = rig.desktop.keeper = FakeKeeper(rig)
-
-    def hook():
-        if why == "cancelled":
-            raise asyncio.CancelledError
-        rig.windows.has_focus = rig.windows.stuck = why != "stop"
-
-    rig.hook = hook
-    with pytest.raises((Aborted, HasFocus, asyncio.CancelledError)):
-        await rig.desktop.type_text("x", abort=lambda: why == "stop" and bool(rig.clip))
-    assert keeper.told == [(False, [])] and rig.kbd.events == []
-
-
-async def test_a_paste_cut_short_after_the_keys_may_still_land(rig):
-    keeper = rig.desktop.keeper = FakeKeeper(rig)
-    with pytest.raises(Aborted):
-        await rig.desktop.type_text("x", abort=lambda: bool(rig.kbd.events))
-    assert keeper.told == [(True, [])]
 
 
 @pytest.mark.parametrize(("method", "value"), [("type_text", "fb.com"), ("press", ["enter"])])
@@ -617,26 +571,6 @@ async def test_wl_copy_is_killed_on_cancel(monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     assert process.killed
-
-
-@pytest.mark.parametrize("problem", [None, "missing", "slow", "status"])
-def test_wl_copy_at_exit(monkeypatch, caplog, problem):
-    ran = []
-
-    def run(argv, **options):
-        ran.append((argv, options))
-        if problem == "missing":
-            raise FileNotFoundError("secret")
-        if problem == "slow":
-            raise subprocess.TimeoutExpired(argv, 2, output=b"secret")
-        if problem:
-            raise subprocess.CalledProcessError(1, argv, output=b"secret")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    skyinput._wl_copy_at_exit("secret")
-    ((argv, options),) = ran
-    assert "secret" not in argv and options["input"] == b"secret" and options["timeout"]
-    assert ("not given back" in caplog.text) is bool(problem) and "secret" not in caplog.text
 
 
 async def test_release_all_during_an_action(rig):
