@@ -208,6 +208,7 @@ class FakeCompositor:
             + struct.pack("=i", 0),
         )
         self._event(number, 1, struct.pack("=Iiii", 1, *output.mode, 60000))
+        self._event(number, 1, struct.pack("=Iiii", 2, 640, 480, 60000))  # it has this one too
         if version >= 4:
             self._event(number, 4, _string(output.name))
         if version >= 2:
