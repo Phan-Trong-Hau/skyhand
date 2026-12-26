@@ -12,6 +12,12 @@ files:
 extraResources:
   - from: ../dist/sidecar/skyhand
     to: sidecar
+extraFiles:
+  - from: ../LICENSE
+    to: LICENSE.txt
+  - from: ../dist/THIRD_PARTY_NOTICES.txt # by packaging/skyhand.spec
+    to: THIRD_PARTY_NOTICES.txt
+afterPack: ./appimage-tools.cjs # keeps libraries under the GPL out of the AppImage
 electronLanguages: [vi, en-US]
 # Without these the packaged app could be turned into a plain Node.js or opened to a debugger.
 electronFuses:
@@ -36,7 +42,9 @@ linux:
 deb:
   afterInstall: ../packaging/after-install.sh
   afterRemove: ../packaging/after-remove.sh
-  fpm: ["../packaging/60-skyhand-uinput.rules=/usr/lib/udev/rules.d/60-skyhand-uinput.rules"]
+  fpm:
+    - ../packaging/60-skyhand-uinput.rules=/usr/lib/udev/rules.d/60-skyhand-uinput.rules
+    - ../LICENSE=/usr/share/doc/skyhand/copyright
   # Electron's, with those that electron-builder leaves out, then the server's.
   depends:
     - libasound2t64 | libasound2
@@ -54,4 +62,7 @@ deb:
     - libxtst6
     - xdg-utils
     - wl-clipboard
+    - libgcc-s1
+    - libstdc++6
+    - zlib1g
   recommends: [xdg-desktop-portal]

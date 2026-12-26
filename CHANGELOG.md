@@ -11,9 +11,15 @@ Nothing has been released yet: what is below will be 0.1.0.
 - Approval of risky actions, by voice with a number or with a button, enforced by the program and not by the model.
 - Three permission levels: Ask for everything, When needed (the default) and Full.
 - STOP in the window, on the screen (COSMIC), in the tray, with `Esc`, by saying "stop" or "dừng", and with `skyhand --stop`.
+- `open_app`: Skyhand starts an installed application by its name, without a shell, and asks first unless the application is known to be harmless.
+  When the desktop's launcher closes before it has typed there, the model is led to this instead.
+- A session ends by itself after 5 minutes without you and without an action (or 2, 10, 30 or never), after the computer has been asleep, and on COSMIC
+  when the screen locks.
+- Short waits: after an action only as long as the screen needs to settle.
 - A history of past sessions as text, kept only on the computer.
 - A trace of each session for 30 days, kept only on the computer: what the model was told, what it called, what it got back, and how long each step took.
-  `SKYHAND_TRACE=0` keeps none.
+  `SKYHAND_TRACE=0` keeps none. **Numbers**, in the history, sums them up.
 - English and Vietnamese, chosen in Settings.
 - A desktop app as a `.deb` and an AppImage for x86-64, and running from source in a browser.
 - `skyhand --doctor`, which checks that the computer is ready.
+- The licences of everything in the packages, in `THIRD_PARTY_NOTICES.txt` next to the program.

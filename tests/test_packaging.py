@@ -156,32 +156,78 @@ def test_leaks_are_found_and_never_printed(tmp_path, name, content):
     path = tmp_path / name
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(content)
-    found = check.leaks(tmp_path, ["my-odd-secret"])
+    found = check.leaks(tmp_path, ["my-odd-secret"], [])
     assert len(found) == 1 and name in found[0]
     assert KEY not in found[0] and "my-odd-secret" not in found[0]
 
 
 def test_a_leak_across_two_reads_is_found(tmp_path):
     (tmp_path / "big").write_bytes(b"\0" * (check.CHUNK - 10) + KEY.encode() + b"\0" * 10)
-    assert len(check.leaks(tmp_path, [])) == 1
+    assert len(check.leaks(tmp_path, [], [])) == 1
 
 
 def test_a_clean_package_passes(tmp_path):
     (tmp_path / "app.asar").write_bytes(b"GEMINI_API_KEY AIza")
     (tmp_path / "gone").symlink_to("nowhere")
-    assert check.leaks(tmp_path, ["my-odd-secret", ""]) == []
+    assert check.leaks(tmp_path, ["my-odd-secret", ""], ["/home/me"]) == []
 
 
 def test_leaks_inside_compressed_files_are_found(tmp_path):
     with zipfile.ZipFile(tmp_path / "base_library.zip", "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("module.pyc", b"\0" * 5000 + KEY.encode())
     (tmp_path / "changelog.gz").write_bytes(gzip.compress(b"\0" * 5000 + KEY.encode()))
-    assert len(check.leaks(tmp_path, [])) == 2
+    assert len(check.leaks(tmp_path, [], [])) == 2
+
+
+@pytest.mark.parametrize(
+    "path", ["a-1.dist-info/direct_url.json", "a-1.dist-info/uv_cache.json", "app.asar"]
+)
+def test_a_folder_of_the_build_machine_is_found_and_not_printed(tmp_path, path):
+    (tmp_path / path).parent.mkdir(exist_ok=True)
+    (tmp_path / path).write_text('{"url":"file:///home/me/skyhand"}')
+    found = check.leaks(tmp_path, [], ["/home/me"])
+    assert len(found) == 1 and path in found[0] and "/home/me" not in found[0]
+
+
+def test_a_folder_in_a_module_is_found():
+    code = compile("prefix = '/home/me/python'", "module", "exec")
+    assert check.module_leaks({"a": code}, [], ["/home/me"]) == [
+        "module a: holds a folder of the machine that built it"
+    ]
+
+
+def test_the_folders_searched_for_are_only_those_of_this_machine():
+    assert check.own_folders(Path("/home/me")) == [str(ROOT), "/home/me"]
+    assert check.own_folders(Path("/root")) == [str(ROOT)]  # also in other people's builds
+
+
+def fit_app(app):
+    for name in ("LICENSE.txt", "LICENSE.electron.txt", "LICENSES.chromium.html"):
+        (app / name).write_text("text")
+    (app / "THIRD_PARTY_NOTICES.txt").write_text(
+        "CPython OpenSSL google-genai certifi react libfuse SIL OPEN"
+    )
+    return app
+
+
+def test_licences_must_be_in_the_package(tmp_path):
+    assert len(check.license_problems(tmp_path, {})) == 10
+    assert check.license_problems(fit_app(tmp_path), {}) == []
+
+
+@pytest.mark.parametrize(
+    "name", ["libindicator3.so.7", "libappindicator3.so.1", "libstdc++.so.6", "_dbm.cpython-314.so"]
+)
+def test_what_is_under_a_copyleft_licence_may_not_be_shipped(tmp_path, name):
+    (fit_app(tmp_path) / "usr/lib").mkdir(parents=True)
+    (tmp_path / "usr/lib" / name).touch()
+    assert check.license_problems(tmp_path, {}) == [f"usr/lib/{name} may not be shipped"]
+    assert len(check.license_problems(tmp_path, {"_dbm": None})) == 2
 
 
 def test_module_constants_are_searched():
     code = compile(f"def f():\n    return {KEY!r}", "module", "exec")
-    assert check.module_leaks({"a": code, "b": compile("x = 1", "b", "exec")}, []) == [
+    assert check.module_leaks({"a": code, "b": compile("x = 1", "b", "exec")}, [], []) == [
         "module a: holds a key"
     ]
 

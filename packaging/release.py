@@ -3,7 +3,8 @@
     python packaging/release.py v0.1.0 dist/packages
 
 Checks that the tag, the versions in the files and the packages agree, writes
-SHA256SUMS next to the packages, and prints the notes from CHANGELOG.md.
+SHA256SUMS next to the packages, and prints the notes from CHANGELOG.md. With --rehearse for the
+tag it takes the version in the files, and the notes may still be those of "Unreleased".
 """
 
 import hashlib
@@ -14,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+REHEARSE = "--rehearse"
 
 
 class Mismatch(Exception):
@@ -29,11 +31,16 @@ def versions(root: Path = ROOT) -> dict[str, str]:
     }
 
 
-def notes(version: str, root: Path = ROOT) -> str:
+def notes(version: str, root: Path = ROOT, rehearsal: bool = False) -> str:
     """The version's part of CHANGELOG.md, without its heading, which must have a date."""
     changelog = (root / "CHANGELOG.md").read_text()
     heading = rf"^## \[{re.escape(version)}\] - \d{{4}}-\d\d-\d\d\n"
-    if not (found := re.search(rf"{heading}(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL)):
+    headings = [heading, r"^## \[Unreleased\]\n"] if rehearsal else [heading]
+    parts = (
+        re.search(rf"{each}(.*?)(?=^## |\Z)", changelog, re.MULTILINE | re.DOTALL)
+        for each in headings
+    )
+    if not (found := next(filter(None, parts), None)) or not found[1].strip():
         raise Mismatch(f"CHANGELOG.md has no dated heading for {version}")
     return found[1].strip() + "\n"
 
@@ -65,9 +72,10 @@ def check(tag: str, root: Path = ROOT) -> str:
 
 
 def main(tag: str, packages: Path | None) -> int:
+    rehearsal = tag == REHEARSE
     try:
-        version = check(tag)
-        text = notes(version)
+        version = check(f"v{versions()['pyproject.toml']}" if rehearsal else tag)
+        text = notes(version, rehearsal=rehearsal)
         if packages:
             write_sums(packages, version)
     except Mismatch as problem:

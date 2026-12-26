@@ -43,6 +43,21 @@ def test_the_notes_are_the_versions_own_part(repo):
             release.notes(missing, repo)
 
 
+def test_a_rehearsal_needs_no_date_but_still_notes(repo):
+    assert release.notes("1.2.4", repo, rehearsal=True) == "- later\n"
+    assert release.notes("1.2.3", repo, rehearsal=True) == "- new\n"
+    (repo / "CHANGELOG.md").write_text(
+        "# Changelog\n\n## [Unreleased]\n\n## [1.2.2] - 2027-01-01\n"
+    )
+    with pytest.raises(release.Mismatch, match="CHANGELOG"):
+        release.notes("1.2.4", repo, rehearsal=True)
+
+
+def test_the_repository_passes_a_rehearsal(capsys):
+    assert release.main(release.REHEARSE, None) == 0
+    assert "### Added" in capsys.readouterr().out
+
+
 def test_sha256sum_accepts_the_sums(tmp_path):
     with pytest.raises(release.Mismatch, match="was not built"):
         release.write_sums(tmp_path, "1.2.3")
@@ -88,3 +103,9 @@ def test_the_release_stays_a_draft():
     text = (ROOT / ".github/workflows/release.yml").read_text()
     assert text.count("gh release") == 1 and "--draft" in text
     assert text.count(": write") == 1
+    draft = text[text.index("\n  draft:") :]
+    assert ": write" in draft and "gh release" in draft
+    assert "if: github.event_name == 'push'" in draft  # never in a rehearsal
+    assert "needs: [build, try]" in draft
+    # The only push that starts it is that of a tag.
+    assert re.search(r"  push:\n    tags: .*\n  \w", text)
