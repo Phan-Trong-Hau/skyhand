@@ -344,6 +344,16 @@ class OutputWire(Wire):
             self._handlers[number] = functools.partial(self._on_output, number)
         return self._output_objects[name]
 
+    def _find_output(self, wanted: str) -> int:
+        """Its name in the registry; it is bound then."""
+        numbers = [self._bind_output(name) for name in self.outputs]
+        if any(number not in self.output_names for number in numbers):
+            self.round_trip()
+        for name, number in self._output_objects.items():
+            if self.output_names.get(number) == wanted:
+                return name
+        raise CaptureError("no such output")
+
     def _on_output(self, number: int, opcode: int, body: bytes) -> None:
         if opcode == 4:
             self.output_names[number] = read_text(body)
@@ -411,7 +421,7 @@ class _Capture(OutputWire):
             self.round_trip()  # one may have been plugged in
         if not self.outputs:
             raise CaptureError("no output")
-        source = self._source(self._find(output) if output else next(iter(self.outputs)))
+        source = self._source(self._find_output(output) if output else next(iter(self.outputs)))
         session = _Session()
         number = self._new(session.on_session)
         body = struct.pack("=III", number, source, 0)
@@ -422,15 +432,6 @@ class _Capture(OutputWire):
                 raise _Retry
             self._receive()
         return session, number
-
-    def _find(self, wanted: str) -> int:
-        numbers = [self._bind_output(name) for name in self.outputs]
-        if any(number not in self.output_names for number in numbers):
-            self.round_trip()
-        for name, number in self._output_objects.items():
-            if self.output_names.get(number) == wanted:
-                return name
-        raise CaptureError("no such output")
 
     def _source(self, name: int) -> int:
         if name not in self._sources:

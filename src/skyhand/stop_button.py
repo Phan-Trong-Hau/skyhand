@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from .language import DEFAULT_LANGUAGE
 from .safety import Guard
-from .wayland import Wire, pack_text
+from .wayland import OutputWire, pack_text
 from .windows import Listener
 
 log = logging.getLogger(__name__)
@@ -68,11 +68,14 @@ def _make_u_horn_grave(image: Image.Image, start: float, end: float, top: int) -
     image.paste(WHITE, mask=marks.resize(image.size, Image.Resampling.LANCZOS))
 
 
-class _Button(Wire):
+class _Button(OutputWire):
     needed: ClassVar = {"wl_compositor": 4, "wl_shm": 1, "wl_seat": 1, _LAYERS: 1}
 
-    def __init__(self, deadline: float, pressed: Callable[[], None], language: str):
+    def __init__(
+        self, deadline: float, pressed: Callable[[], None], language: str, monitor: str | None
+    ):
         super().__init__(deadline)
+        self.monitor = monitor
         self._pressed = pressed
         self._image = draw(
             language
@@ -81,11 +84,13 @@ class _Button(Wire):
 
     def begin(self) -> None:
         super().begin()
+        # 0: the compositor chooses.
+        output = self._output_objects[self._find_output(self.monitor)] if self.monitor else 0
         self._send(self._bound["wl_seat"], 0, struct.pack("=I", self._new(self._on_pointer)))
         self._surface = self._new()
         self._send(self._bound["wl_compositor"], 0, struct.pack("=I", self._surface))
         self._layer = self._new(self._on_layer)
-        body = struct.pack("=IIII", self._layer, self._surface, 0, _OVERLAY)
+        body = struct.pack("=IIII", self._layer, self._surface, output, _OVERLAY)
         self._send(self._bound[_LAYERS], 0, body + pack_text("skyhand-stop"))
         self._send(self._layer, 0, struct.pack("=II", WIDTH, HEIGHT))
         self._send(self._layer, 1, struct.pack("=I", _BOTTOM_RIGHT))
@@ -141,11 +146,15 @@ class StopButton:
         stop: Callable[[], None],
         tell: Callable[[bool], None] = lambda shown: None,
         language: str = DEFAULT_LANGUAGE,
+        where: Callable[[], str | None] = lambda: None,
     ):
-        """`tell` hears that the button cannot be shown, and when that is over."""
+        """`tell` hears that the button cannot be shown, and when that is over. `where` names
+        the monitor that it has to be on, if there are several.
+        """
+        self._where = where
         self._guard = guard
         self._tell = tell
-        self._listener = Listener(path, lambda deadline: _Button(deadline, stop, language))
+        self._listener = Listener(path, lambda deadline: _Button(deadline, stop, language, where()))
         self._missing = False  # as last told
 
     async def run(self) -> None:
@@ -170,8 +179,11 @@ class StopButton:
             if await self._listener.open() and await self._shown():
                 self._report(missing=False)
                 retry = _RETRY
-                while self._guard.armed and self._is_there():
+                while self._guard.armed and self._is_there() and self._is_in_place():
                     await asyncio.sleep(_POLL)
+                if self._guard.armed and self._is_there():
+                    self._listener.close()  # and at once again, on the other monitor
+                    continue
             self._listener.close()
             if self._listener.absent or not self._guard.armed:
                 return
@@ -190,6 +202,9 @@ class StopButton:
     def _is_there(self) -> bool:
         wire = self._listener.wire
         return wire is not None and not wire.gone
+
+    def _is_in_place(self) -> bool:
+        return self._listener.wire.monitor == self._where()
 
     async def _pause(self, seconds: float) -> None:
         end = time.monotonic() + seconds

@@ -148,3 +148,45 @@ def test_is_drawn(language):
     assert image.size == (stop_button.WIDTH * 2, stop_button.HEIGHT * 2)
     assert image.getpixel((0, 0))[3] == 0  # round
     assert len(set(image.convert("RGB").tobytes())) > 5
+
+
+@pytest.fixture
+async def moving(tmp_path, desk):
+    """A button that is to be on the monitor `moving.on`."""
+    desk.outputs = [10, 11]
+    guard = Guard()
+    guard.on, guard.told = "HDMI-A-1", []
+    button = StopButton(
+        tmp_path / "wayland", guard, guard.stop, guard.told.append, where=lambda: guard.on
+    )
+    task = asyncio.create_task(button.run())
+    yield guard
+    task.cancel()
+    await asyncio.wait([task])
+
+
+async def test_is_on_the_monitor_worked_on(desk, moving):
+    moving.arm()
+    await until(lambda: desk.layer.get("shown"))
+    assert desk.layer["output"] == 10
+    moving.on = "eDP-1"
+    await until(lambda: desk.layer.get("output") == 11 and desk.layer.get("shown"))
+    assert moving.told == []  # it is not missing
+    desk.press_button()
+    await until(lambda: not moving.armed)
+
+
+async def test_says_so_if_it_cannot_be_on_that_monitor(desk, moving, monkeypatch):
+    monkeypatch.setattr(stop_button, "_RETRY", 0.01)
+    moving.on = "DP-9"
+    moving.arm()
+    await until(lambda: moving.told == [False])
+    moving.on = "eDP-1"
+    await until(lambda: moving.told == [False, True])
+    assert desk.layer["output"] == 11
+
+
+async def test_leaves_the_choice_to_the_compositor_with_one_monitor(desk, guard):
+    guard.arm()
+    await until(lambda: desk.layer.get("shown"))
+    assert desk.layer["output"] is None
