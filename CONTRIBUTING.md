@@ -48,18 +48,28 @@ make package                                 # the .deb and the AppImage, in dis
 make package CHECK_FLAGS=--without-input     # where /dev/uinput is missing or not writable
 ```
 
-The last step runs the packaged server for a moment on port 8765, so quit Skyhand first.
+The last step runs the packaged server for a moment on port 8765, so quit Skyhand first. It also fails on private data, such as a folder
+of your computer, and on parts whose licence does not allow them in the package.
+
+```sh
+packaging/try-packages.sh dist/packages      # install, upgrade, run and remove them on a clean Ubuntu 24.04; needs docker
+```
+
+What Skyhand ships from others is in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). A dependency under a licence that is not in
+`ALLOWED` in `packaging/notices.py` stops the build: read the licence before you add it there.
 
 ## Release
 
-For the maintainer. A tag starts [release.yml](.github/workflows/release.yml), which tests, builds and leaves a **draft** release that
-only people with write access to the repository can see.
+For the maintainer. A tag starts [release.yml](.github/workflows/release.yml), which tests, builds, tries the packages on a clean Ubuntu and
+leaves a **draft** release that only people with write access to the repository can see. A pull request that touches the packaging runs the
+same without the draft. So does **Run workflow** on the Actions page, once the file is on `main`: rehearse there before you tag.
 
 1. Set the version in `pyproject.toml`, `desktop/package.json` (`npm version --no-git-tag-version` in `desktop/` also changes its lock file)
    and the file names in both READMEs, then run `uv lock`.
 2. In `CHANGELOG.md`, rename `Unreleased` to the version with a date, such as `## [0.1.0] - 2027-01-31`. This part becomes the release notes.
 3. Check it: `python3 packaging/release.py v0.1.0` prints the notes, or says what does not agree.
 4. Merge to `main`, then tag that commit: `git tag v0.1.0 && git push origin v0.1.0`.
-5. Try both packages from the draft on a real COSMIC desktop, then publish the draft on GitHub.
+5. Try both packages from the draft on a real COSMIC desktop, then publish the draft on GitHub. Tick
+   **Set as a pre-release** for an alpha.
 6. Only now set `RELEASE` in `site/src/release.ts` to the version, and take the "No release yet" notes out of both READMEs and the changelog. The site's
    install section and docs then offer the downloads. A test fails if the site and the READMEs disagree.
