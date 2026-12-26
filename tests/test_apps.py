@@ -199,10 +199,14 @@ def test_a_plain_application_needs_no_question(disk, kinds):
         {"Exec": "env X=1 run"},
         {"Exec": "python3 run"},
         {"Exec": "pkexec run"},
+        {"Exec": "setsid run"},
+        {"Exec": "nohup run"},
+        {"Exec": "timeout 5 run"},
+        {"Exec": "run --command=bash org.x.App"},
     ],
 )
 def test_powerful_and_unknown_applications_need_a_question(disk, keys):
-    for name in ("xterm", "sh", "env", "python3", "pkexec"):
+    for name in ("xterm", "sh", "env", "python3", "pkexec", "setsid", "nohup", "timeout"):
         disk.program(name)
     disk.add("org.x.App", **keys)
     assert disk.apps.find("org.x.App").powerful

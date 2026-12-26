@@ -55,7 +55,11 @@ _POWERFUL_NAMES = re.compile(
     r"term|konsole|console|kitty|alacritty|ghostty|\bfoot\b|tilix|guake|yakuake|tilda|shell"
 )
 # Their arguments decide what runs, and nobody has judged those.
-_RUNNERS = re.compile(r"env|\w*sh|python[\d.]*|perl|ruby|node|java|pkexec|sudo|systemctl|xdg-open")
+_RUNNERS = re.compile(
+    r"env|\w*sh|python[\d.]*|perl|ruby|node|java|pkexec|sudo|systemctl|xdg-open"
+    # Wrappers: the program that really runs is among their arguments.
+    r"|setsid|nohup|timeout|nice|ionice|stdbuf|busybox|systemd-run|script|flatpak-spawn|unshare|xargs"
+)
 # A unit of its own: the application outlives skyhand, and gets the session's environment
 # instead of ours, which may hold the API key, and none of the limits of our service.
 _LAUNCH = (
@@ -180,6 +184,8 @@ class Apps:
             and not kinds & _POWERFUL
             and not _POWERFUL_NAMES.search(known)
             and not _RUNNERS.fullmatch(Path(program).name)
+            # flatpak run --command=bash starts that, not the application it names.
+            and not any(argument.startswith("--command") for argument in command[1:])
             and self._protected(str(path))
             and self._protected(program)
         )
