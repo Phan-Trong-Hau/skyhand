@@ -14,7 +14,7 @@ from itertools import combinations
 from pathlib import Path
 from typing import ClassVar, NamedTuple
 
-from .wayland import COPY, SOURCES, OutputWire
+from .wayland import COPY, SOURCES, Missing, OutputWire
 from .windows import Listener, NotSent
 
 _XDG_OUTPUTS = "zxdg_output_manager_v1"
@@ -137,6 +137,11 @@ class _Output:
         self.known: dict[str, tuple[int, int]] = {}  # the same, once all of it has come
 
 
+# Only COSMIC moves an absolute pointer within one output. Elsewhere it may span them all, and
+# being on the right monitor would not mean being at the right point of it.
+_COSMIC = "zcosmic_toplevel_info_v1"
+
+
 class _Desk(OutputWire):
     needed: ClassVar = {COPY: 1, SOURCES: 1, "wl_seat": 1, _XDG_OUTPUTS: 3}
 
@@ -148,6 +153,8 @@ class _Desk(OutputWire):
 
     def begin(self) -> None:
         super().begin()
+        if _COSMIC not in self._globals:
+            raise Missing(f"no {_COSMIC}")
         self._pointer = self._new()
         self._send(self._bound["wl_seat"], 0, struct.pack("=I", self._pointer))
         for name in list(self.outputs):

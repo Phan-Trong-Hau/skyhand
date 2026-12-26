@@ -56,4 +56,5 @@ The log has one line per event, without speech, typed text, keys or pictures.
 - **Voices are not recognised.** Anyone in the room can approve. What may be echo from the speakers does not reset the action limit, but echo that comes unusually late can.
 - **Other programs that run as you** are out of scope, and so is a command that you let the model run in a terminal. Either can edit the settings.
 - **The number of monitors** comes from Chromium and, on COSMIC, the server. A browser that does not report it gives no protection.
+- **Empty monitor.** With several monitors, keys are refused while no window on the one worked on is active, `Super` included.
 - **Several monitors** have been tried only in tests with a pretended desktop. Run `scripts/try_monitors.py` before you rely on them.

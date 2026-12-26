@@ -5921,6 +5921,7 @@ def test_one_spoken_language_is_the_only_one_listened_for():
     chosen = build_config(None, "full", hearing="vi")
     assert chosen.input_audio_transcription.language_codes == ["vi-VN"]
     assert "The user speaks only Vietnamese." in chosen.system_instruction
+    assert '"stop" and "dừng" still mean stop' in chosen.system_instruction
     free = build_config(None, "full")
     assert free.input_audio_transcription.language_codes is None
     assert "speaks only" not in free.system_instruction

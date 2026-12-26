@@ -56,4 +56,5 @@ Log có một dòng cho mỗi sự kiện, không có lời nói, chữ đã gõ
 - **Giọng nói không được nhận diện.** Ai trong phòng cũng duyệt được. Lời có thể là tiếng vọng từ loa thì không đặt lại giới hạn thao tác, nhưng tiếng vọng tới muộn bất thường thì có thể.
 - **Chương trình khác chạy dưới tài khoản của bạn** nằm ngoài phạm vi, và cả lệnh mà bạn để model chạy trong terminal. Cả hai đều sửa được cài đặt.
 - **Số màn hình** do Chromium báo và, trên COSMIC, cả máy chủ. Trình duyệt không báo số này thì không được bảo vệ.
+- **Màn hình trống.** Khi có nhiều màn hình, phím bị từ chối nếu không có cửa sổ nào đang hoạt động trên màn đang làm việc, kể cả `Super`.
 - **Nhiều màn hình** mới chỉ được thử trong test với desktop giả lập. Hãy chạy `scripts/try_monitors.py` trước khi tin dùng.

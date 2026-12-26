@@ -118,7 +118,7 @@ async def test_one_monitor_is_none_to_choose(desk, monitors):
     assert (monitors.current, monitors.place, monitors.words) == (None, None, [])
 
 
-@pytest.mark.parametrize("missing", [MANAGER, XDG_OUTPUTS, "wl_seat"])
+@pytest.mark.parametrize("missing", [MANAGER, XDG_OUTPUTS, "wl_seat", "zcosmic_toplevel_info_v1"])
 async def test_a_desktop_that_does_not_tell(desk, monitors, missing):
     desk.globals = {k: v for k, v in desk.globals.items() if v != missing}
     await monitors.open()

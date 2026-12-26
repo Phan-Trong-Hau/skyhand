@@ -307,7 +307,8 @@ def heard_note(hearing: str) -> str:
         return ""
     return (
         f" The user speaks only {VOICES[hearing].name}. Anything that sounds like another "
-        "language is noise or someone else: do not answer it and do not act on it."
+        "language is noise or someone else: do not answer it and do not act on it. "
+        '"stop" and "dừng" still mean stop, in any language.'
     )
 
 
