@@ -299,6 +299,12 @@ def test_the_model_is_led_away_from_the_launcher():
     assert "open_app" in tools["press_keys"] and "launcher" in tools["open_app"]
 
 
+def test_the_model_gets_the_screen_in_high_resolution():
+    """At the default, clicks go wide as soon as the screen is not the first it was shown."""
+    config = build_config(None, "needed")
+    assert config.media_resolution == types.MediaResolution.MEDIA_RESOLUTION_HIGH
+
+
 def test_config_has_compression_resumption_tools_minimal_thinking():
     config = build_config("h1", "ask")
     assert config.response_modalities == ["AUDIO"]

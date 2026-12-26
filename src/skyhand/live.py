@@ -307,6 +307,9 @@ def build_config(
         system_instruction=f"{system_instruction(voice)} {_NOTE}{mode_note(level, voice)}{heard_note(hearing)}",
         tools=[{"function_declarations": DECLARATIONS}],
         thinking_config=types.ThinkingConfig(thinking_level="MINIMAL"),
+        # At the default only the first screen is seen sharply. On made-up screens, clicks after
+        # it had changed hit 2 of 24, and 15 of 24 with this. It costs 280 tokens a frame, not 66.
+        media_resolution=types.MediaResolution.MEDIA_RESOLUTION_HIGH,
         input_audio_transcription=types.AudioTranscriptionConfig(
             language_codes=list(HEARD[hearing]) or None
         ),
