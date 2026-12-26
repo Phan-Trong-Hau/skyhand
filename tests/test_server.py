@@ -1900,3 +1900,12 @@ def test_the_spoken_language_is_any_until_chosen(speaking):
     assert client.get("/api/hearing", headers=AUTH).json() == {"hearing": "vi"}
     assert client.put("/api/hearing", headers=AUTH, json={"hearing": "xx"}).status_code == 400
     assert client.get("/api/hearing").status_code == 401
+
+
+def test_neither_language_changes_just_after_a_session(speaking):
+    """The keys the model sent may still be arriving in the page."""
+    client = speaking[1]
+    with ws(client) as sock:
+        sync(sock)
+    assert client.put("/api/hearing", headers=AUTH, json={"hearing": "vi"}).status_code == 409
+    assert client.post("/api/language", headers=AUTH, json={"language": "vi"}).status_code == 409

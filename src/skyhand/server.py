@@ -719,7 +719,7 @@ def create_app(
         given = _parse_text(await request.body(), "hearing")
         if given not in HEARD:
             return _reply({"ok": False}, 400)
-        if current is not None:
+        if locked():
             return _reply({"ok": False}, 409)
         try:
             hearing.save(given)
@@ -740,7 +740,7 @@ def create_app(
         given = _parse_text(await request.body(), "language")
         if given not in VOICES:
             return _reply({"ok": False}, 400)
-        if current is not None:
+        if locked():
             return _reply({"ok": False}, 409)
         try:
             language.save(given)
