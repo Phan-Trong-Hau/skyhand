@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager, suppress
 from evdev import AbsInfo, UInput, ecodes
 
 from .apps import App, launch
-from .monitors import Monitors, OffScreen, OtherScreen
+from .monitors import Monitors, OffScreen
 from .windows import NotSent, Unknown, Windows
 
 log = logging.getLogger(__name__)
@@ -388,9 +388,7 @@ class Desktop:
 
         `check` raises NotSent if it is not the one that the keys are meant for.
         """
-        await self.windows.leave()
-        if (goal := self.monitors.current) and not await self.windows.is_on(goal):
-            raise OtherScreen
+        await self.windows.leave(self.monitors.current)  # nothing to wait for before check()
         await check()
         if abort():
             raise Aborted

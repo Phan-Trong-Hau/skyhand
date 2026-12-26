@@ -8,7 +8,15 @@ from contextlib import nullcontext
 import pytest
 from fake_compositor import ACTIVE, INFO, MINIMISED, TOPLEVELS, FakeCompositor, FakeWindow
 
-from skyhand.windows import APP_ID, HasFocus, Moved, Unknown, UserIsThere, Windows
+from skyhand.windows import (
+    APP_ID,
+    HasFocus,
+    Moved,
+    OtherScreen,
+    Unknown,
+    UserIsThere,
+    Windows,
+)
 
 
 @pytest.fixture
@@ -568,6 +576,7 @@ async def test_knows_the_monitor_of_the_active_window(desk, windows):
     desk.outputs = [10, 11]
     desk.browser.output = 11
     await windows.open()
+    desk.focus(desk.terminal)
     assert await windows.is_on("HDMI-A-1") and not await windows.is_on("eDP-1")
     desk.focus(desk.browser)
     assert await windows.is_on("eDP-1") and not await windows.is_on("HDMI-A-1")
@@ -584,7 +593,8 @@ async def test_no_active_window_is_on_no_monitor(desk, windows):
 async def test_a_window_on_two_monitors_is_on_neither_for_sure(desk, windows):
     desk.outputs = [10, 11]
     await windows.open()
-    desk._event(desk.mine.cosmic, 4, desk._bound[11].to_bytes(4, "little"))
+    desk.focus(desk.terminal)
+    desk._event(desk.terminal.cosmic, 4, desk._bound[11].to_bytes(4, "little"))
     assert not await windows.is_on("HDMI-A-1") and not await windows.is_on("eDP-1")
 
 
@@ -608,3 +618,58 @@ async def test_an_unknown_monitor_is_none(desk, windows):
 
 async def test_nothing_is_known_without_the_protocol(tmp_path):
     assert not await Windows(None).is_on("HDMI-A-1")
+
+
+async def test_skyhands_own_window_is_on_no_monitor_for_keys(desk, windows):
+    await windows.open()  # it is the active one
+    assert not await windows.is_on("HDMI-A-1")
+    desk.focus(desk.browser)
+    assert await windows.is_on("HDMI-A-1")
+
+
+async def test_leave_checks_the_monitor_too(desk, windows):
+    desk.outputs = [10, 11]
+    await windows.open()
+    desk.focus(desk.browser)
+    await windows.leave("HDMI-A-1")
+    with pytest.raises(OtherScreen):
+        await windows.leave("eDP-1")
+
+
+async def test_leave_steps_aside_before_it_asks_for_the_monitor(desk, windows):
+    await windows.open()
+    with pytest.raises(Moved):
+        await windows.leave("HDMI-A-1")
+
+
+async def test_leave_decides_focus_and_monitor_from_one_look(desk, windows, monkeypatch):
+    """Skyhand's window could come back between two looks, and get the keys."""
+    await windows.open()
+    desk.focus(desk.browser)
+    await until_active(windows, "brave-browser")
+    looks, look = [], windows._look
+
+    async def counted():
+        looks.append(1)
+        return await look()
+
+    monkeypatch.setattr(windows, "_look", counted)
+    await windows.leave("HDMI-A-1")
+    assert len(looks) == 1
+
+
+async def test_leave_looks_at_the_focus_again_after_a_new_connection(desk, windows):
+    await windows.open()
+    desk.focus(desk.browser)
+    desk.move_window(desk.browser, 77)
+    close = windows._listener.close
+
+    def closing():
+        close()
+        desk.browser.states.discard(ACTIVE)
+        desk.mine.states.add(ACTIVE)
+
+    windows._listener.close = closing
+    with pytest.raises(UserIsThere):
+        await windows.leave("HDMI-A-1")
+    windows._listener.close = close

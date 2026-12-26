@@ -10,8 +10,8 @@ from fake_compositor import ACTIVE, FakeCompositor, FakeOutput, FakeWindow
 from fakes import FakeDevice
 
 from skyhand.input import Aborted, Desktop
-from skyhand.monitors import Monitors, OffScreen, OtherScreen
-from skyhand.windows import Windows
+from skyhand.monitors import Monitors, OffScreen
+from skyhand.windows import OtherScreen, Windows
 
 TOP, BOTTOM = 10, 11
 
@@ -319,6 +319,30 @@ async def test_keys_stop_when_the_window_is_moved_away_after_the_copy(apps, seat
     with pytest.raises(OtherScreen) as refusal:
         await seat.desktop.type_text("hello")
     assert refusal.value.copied and seat.keyboard.events == []
+
+
+async def test_nothing_comes_between_leaving_our_window_and_the_last_check(seat):
+    """Any wait there would let skyhand's window get the focus back, and then the keys."""
+    await seat.begin()
+    order, windows = [], seat.windows
+
+    def note(name):
+        real = getattr(windows, name)
+
+        def noting(*args):
+            order.append(name)
+            return real(*args)
+
+        setattr(windows, name, noting)
+
+    for name in ("leave", "is_on", "_look"):
+        note(name)
+
+    async def check():
+        order.append("check")
+
+    await seat.desktop.press(["a"], check=check)
+    assert order == ["leave", "_look", "check"]
 
 
 async def test_one_monitor_is_as_before(desk, apps, seat):

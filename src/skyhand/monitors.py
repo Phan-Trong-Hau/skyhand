@@ -33,17 +33,6 @@ class OffScreen(NotSent):
         )
 
 
-class OtherScreen(NotSent):
-    """The active window is on a monitor that the model does not see, or that cannot be told."""
-
-    def __init__(self):
-        super().__init__(
-            "nothing was sent: the active window is not on the screen that you see, so keys "
-            "would go where you cannot see them. Click into a window on this screen, or call "
-            "switch_screen"
-        )
-
-
 class Monitor(NamedTuple):
     """An output, in the space that the compositor lays them all out in."""
 
@@ -336,10 +325,12 @@ class Monitors:
             self._look_anew = True
 
     def _compare(self) -> None:
-        """Take in how the monitors lie, and tell if that has changed and there are several."""
-        if not (wire := self._listener.wire):
-            return
-        before, now = self._layout, wire.layout
+        if wire := self._listener.wire:
+            self._take_in(wire.layout, len(wire.outputs))
+
+    def _take_in(self, now: tuple[Monitor, ...] | None, count: int) -> None:
+        """Note how the monitors lie, and tell if that has changed and there are several."""
+        before = self._layout
         if now == before:
             return
         self._layout = now
@@ -348,5 +339,5 @@ class Monitors:
             if self.current not in self._places:
                 self.current = next(iter(self._places), None)
                 self._pointer_on = None
-        if before is not None and max(len(before), len(wire.outputs)) > 1:
+        if before is not None and max(len(before), count) > 1:
             self.on_change()
