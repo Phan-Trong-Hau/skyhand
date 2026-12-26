@@ -10,6 +10,13 @@
     overflow: hidden;
     align-items: center;
     height: clamp(680px, 100svh, 1300px);
+    /* Room for the ring under the words. */
+    @media (width < 64rem) {
+      min-height: 790px;
+    }
+    @media (40rem <= width < 64rem) {
+      min-height: 880px;
+    }
     background: linear-gradient(var(--canvas-glow), var(--canvas-tint));
     & canvas,
     & .hero-still {
@@ -22,8 +29,14 @@
     & .hero-still {
       object-fit: cover;
       object-position: 73% 60%;
+      /* As tall as the hero, so that the ring is where the 3D scene has it; the sides run out into the sky. */
       @media (width < 64rem) {
-        object-position: 50% 100%;
+        left: 50%;
+        width: auto;
+        max-width: none;
+        translate: -50%;
+        aspect-ratio: 780 / 1688;
+        mask-image: linear-gradient(90deg, transparent, #000 14% 86%, transparent);
       }
     }
     & canvas {

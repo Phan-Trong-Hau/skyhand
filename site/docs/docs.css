@@ -85,6 +85,7 @@ main:focus {
   gap: 14px;
   border-bottom: 1px solid var(--hairline);
   background: var(--canvas);
+  white-space: nowrap;
   padding-inline: clamp(12px, 2vw, 24px);
   font-size: 14px;
 }
@@ -172,6 +173,7 @@ search[hidden] + .tools {
   margin-left: auto;
 }
 #results {
+  white-space: normal;
   position: absolute;
   top: 40px;
   right: 0;
@@ -325,10 +327,15 @@ article,
     padding: 36px 20px 20px 0;
   }
 }
+@media (width < 60rem) {
+  /* It is in the menu too. */
+  .tools > a {
+    display: none;
+  }
+}
 @media (width < 45rem) {
   .version,
-  .docs-link,
-  .tools > a {
+  .docs-link {
     display: none;
   }
   .bar {
