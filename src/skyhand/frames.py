@@ -44,6 +44,11 @@ def changed(old: bytes, new: bytes) -> bool:
     return differing > _MAX_CHANGED_ANYWHERE
 
 
+def same(old: bytes, new: bytes) -> bool:
+    """Whether not even one pixel differs: then the new picture tells the model nothing."""
+    return old == new or all(abs(a - b) < _MIN_DIFFERENCE for a, b in zip(old, new, strict=True))
+
+
 def covered_at(old: bytes, new: bytes, x: int, y: int) -> bool:
     """Whether a point now shows something else altogether."""
     column, row = x * (WIDTH - 1) // 1000, y * (HEIGHT - 1) // 1000
