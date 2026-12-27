@@ -20,7 +20,7 @@ server (src/skyhand/)  <-->  Gemini Live
 
 ## The path of one action {#action}
 
-1. The page sends sound in chunks of about 40 ms. Gemini gets at most one picture a second.
+1. The page sends sound in chunks of about 40 ms. Gemini gets a picture only when the screen has changed, at most one a second; the current one also when you begin to speak or send a message.
 2. Gemini calls a [tool](#tools). Calls run one at a time.
 3. `live.py` decides whether the call needs approval (`_is_risky`) and asks the page.
 4. Skyhand's own window goes out of the way. A click needs a current picture; an approved one also needs an unchanged target.

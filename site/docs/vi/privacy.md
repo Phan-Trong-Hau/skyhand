@@ -11,7 +11,7 @@ was: privacy
 ## Những gì gửi tới Gemini {#sent}
 
 - giọng nói của bạn, khi micro bật trong phiên;
-- hình toàn màn hình trong phiên, tối đa một hình mỗi giây và thêm một hình ngay sau mỗi thao tác;
+- hình toàn màn hình trong phiên: khi màn hình đã đổi, tối đa một hình mỗi giây, và thêm một hình ngay sau mỗi thao tác và khi bạn bắt đầu nói hoặc gửi tin nhắn;
 - tin nhắn bạn gõ;
 - trên COSMIC, tên và tiêu đề cửa sổ đang dùng, sau mỗi thao tác;
 - tên của tối đa 8 ứng dụng đã cài, khi tên mà nó muốn mở khớp nhiều ứng dụng.

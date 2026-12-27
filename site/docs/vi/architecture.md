@@ -20,7 +20,7 @@ server (src/skyhand/)  <-->  Gemini Live
 
 ## Đường đi của một thao tác {#action}
 
-1. Trang gửi tiếng thành từng đoạn khoảng 40 ms. Gemini nhận tối đa một hình mỗi giây.
+1. Trang gửi tiếng thành từng đoạn khoảng 40 ms. Gemini chỉ nhận hình khi màn hình đã đổi, tối đa một hình mỗi giây; và cả hình hiện tại khi bạn bắt đầu nói hoặc gửi tin nhắn.
 2. Gemini gọi một [công cụ](#tools). Các lệnh gọi chạy lần lượt.
 3. `live.py` quyết định lệnh gọi có cần duyệt không (`_is_risky`) và hỏi qua trang.
 4. Cửa sổ của Skyhand tránh ra. Cú bấm cần một hình hiện tại; cú bấm đã duyệt còn cần đích không đổi.

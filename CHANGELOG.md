@@ -3,6 +3,13 @@
 The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 0.1.0 is an alpha.
 
+## [Unreleased]
+
+### Changed
+
+- A picture of the screen goes to Gemini only when it has changed, when you begin to speak or send a message, and after each action. This saves tokens
+  while the screen stands still. The trace of a session counts the pictures sent and skipped in each turn.
+
 ## [0.1.0] - 2026-12-27
 
 ### Added

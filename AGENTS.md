@@ -72,6 +72,9 @@ uv run python scripts/eval_report.py compare --base RUN... --new RUN...  # exits
   dialog: only while a session runs, only when the page asks for a picture (so a hung page blinds the model), and the page says
   "Watching the screen". Then the page must never call `getDisplayMedia`, not even when the server fails. In a browser, or without
   `ext-image-copy-capture-v1`, the page captures.
+- The model is sent a frame only if it tells it something new (`_is_news` in `live.py`): against the last one *sent*, one pixel of the overview is enough. Whatever the
+  user begins to say or writes, any note of ours, an action and the going of our window send the current one, changed or not. A skipped frame is noted in `link.sent` as the sent
+  picture once more, so that `seen.after` goes on. The checks before a click or a key read the newest captured frame, never the last sent one.
 - No frames leave the page without a session, also while the app keeps the screen shared.
 - More than one output: no control. The page checks, and so does the server when it captures.
 - The language is in `~/.config/skyhand/language`, set with `POST /api/language` and never during a session. Only its own words approve

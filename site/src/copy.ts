@@ -79,7 +79,7 @@ const vi = {
   what: {
     title: "Dùng máy như bạn vẫn dùng",
     cards: [
-      ["Nhìn", "Mỗi giây tối đa một hình màn hình, và thêm một hình sau mỗi thao tác."],
+      ["Nhìn", "Hình màn hình khi nó thay đổi, tối đa một hình mỗi giây, và thêm một hình khi bạn hỏi và sau mỗi thao tác."],
       ["Dùng chuột", "Di chuột, bấm, bấm đúp, kéo thả và cuộn."],
       ["Dùng bàn phím", "Gõ cả câu tiếng Việt có dấu và nhấn phím tắt."],
     ],
@@ -297,7 +297,7 @@ const en: Copy = {
   what: {
     title: "It uses the computer the way you do",
     cards: [
-      ["Sees", "At most one picture of the screen a second, and one more after each action."],
+      ["Sees", "A picture of the screen when it changes, at most one a second, and one more when you ask and after each action."],
       ["Uses the mouse", "Moves, clicks, double-clicks, drags and scrolls."],
       ["Uses the keyboard", "Types whole sentences, accents included, and presses shortcuts."],
     ],
