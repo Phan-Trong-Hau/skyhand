@@ -120,6 +120,7 @@ _RESULT_WAIT = 1.2
 # How old the picture in a frame may be when the page grabs it: it captures at
 # 10 fps, and ages up to 106 ms were measured.
 _CAPTURE_LAG = 0.15
+_MAX_SENT = 8  # frames remembered, one a second: what is older counts as forgotten
 _THINKING = 1.0  # a turn's first output is based on frames at least this old
 # Of the latest frame, to check a click against. While armed the page sends one every
 # 120 ms or so; just after arming it may still be older, and the model tries again.
@@ -512,6 +513,11 @@ class _Past:
     at: float
 
 
+# What the model has seen: every picture that it may be acting on, as it is not always known
+# which one it was. An action must fit them all. Empty: nothing that is known.
+type _Seen = tuple[Shot, ...]
+
+
 class _GoAway(Exception):
     """The server announced that it is about to close the connection."""
 
@@ -527,7 +533,8 @@ class _Link:
         self.frame: Shot | None = None
         self.media_ready = asyncio.Event()
         self.forced = False  # the next frame goes out though it may show nothing new
-        self.forced_gone = asyncio.Event()  # it has, or has failed to
+        self.shows_user = False  # and that is for what the user says, or a text
+        self.forced_gone = asyncio.Event()  # no frame waits to be sent; for a text
         self.texting = asyncio.Lock()  # keeps texts in order while one waits for its picture
         # After an action, the next frame sent must show the screen later than this,
         # and `fresh` gets that frame once it has gone.
@@ -536,13 +543,18 @@ class _Link:
         # What the model has been shown: the latest frames sent, with the times, where one
         # that was skipped stands as the same picture once more, and the one it bases its actions on. Within a turn that one changes only
         # with a picture in a tool response, as the model does not look at the video.
-        self.sent: deque[tuple[float, Shot]] = deque(maxlen=8)
-        self.seen: Shot | None = None
+        self.sent: deque[tuple[float, Shot]] = deque()  # see note_sent
+        self.seen: _Seen = ()
+        # Of those sent, the ones that went out because the user spoke, or before a text.
+        self.for_user: deque[tuple[float, Shot]] = deque(maxlen=4)
+        # When the latest text went out right after its picture, until a turn has begun.
+        self.texted: tuple[float, Shot] | None = None
+        self.spoken = False  # the user has, since the last turn began
         # When the last picture went out with a tool response, until it counts as seen.
         self.answered: tuple[float, Shot] | None = None
         self.in_turn = False
         # (call, guard.generation when it arrived, what the model had seen then)
-        self.calls: deque[tuple[types.FunctionCall, int, Shot | None]] = deque()
+        self.calls: deque[tuple[types.FunctionCall, int, _Seen]] = deque()
         self.calls_ready = asyncio.Event()
         # The call being dispatched, and the one the model awaits the result of:
         # the same, its re-issue under a new id, or None once withdrawn.
@@ -587,21 +599,40 @@ class _Link:
             if not spare_running:
                 self._cancel_running()
 
+    def note_sent(self, now: float, shot: Shot, for_user: bool = False) -> None:
+        """Keep the latest; those for the user come on top, or a slow answer would lose its own."""
+        self.sent.append((now, shot))
+        if for_user:
+            self.for_user.append(self.sent[-1])
+        while len(self.sent) - sum(sent in self.for_user for sent in self.sent) > _MAX_SENT:
+            self.sent.popleft()
+
     def turn_goes_on(self, now: float, asked: float) -> None:
         """The model says or does something: note what it can have seen by now.
 
         It begins a turn from what it had when the user's input ended, at `asked`,
         be it a frame or the picture in a tool response. During a turn such a
         picture counts at once, but for calls that were on their way before it.
+
+        A picture that went out right before a text is what the turn is about that the text
+        begins. One sent as the user was heard may have come in time or not: both it and
+        the one before count, as they do if a turn may be too early to answer the text.
         """
         if not self.in_turn:
             self.in_turn = True
             pictures = [*self.sent, *([self.answered] if self.answered else [])]
-            old = [sent for sent in pictures if sent[0] <= min(now - _THINKING, asked)]
-            self.seen = max(old, key=lambda sent: sent[0])[1] if old else None
+            texted, self.texted = self.texted, None
+            spoken, self.spoken = self.spoken, False
+            if texted and not spoken and texted[0] <= now - _THINKING:
+                self.seen = (texted[1],)
+            else:
+                known = min(now - _THINKING, asked)
+                old = [sent for sent in pictures if sent[0] <= known]
+                perhaps = [shot for at, shot in self.for_user if at > known]
+                self.seen = (max(old, key=lambda sent: sent[0])[1], *perhaps) if old else ()
             self.answered = None  # too late for this turn, if it did not count
         elif self.answered and self.answered[0] <= now - _REACTION:
-            self.seen, self.answered = self.answered[1], None
+            self.seen, self.answered = (self.answered[1],), None
 
     def _cancel_running(self) -> None:
         if not self.running[1].cancelling():  # once: it may be cleaning up
@@ -698,6 +729,8 @@ class LiveBridge:
         # stands for one not known. And where its latest keys went.
         self._selected_in: set[object | None] = set()
         self._keys_went_to: object | None = None
+        # The user's messages that wait to be sent, each with the guard's `stops` before it.
+        self._messages: deque[tuple[int, str]] = deque()
         self._message_at = float("-inf")  # when the user last typed a message
         # When the user's latest input ended, or a note of ours: not later than that.
         self._asked_at = float("-inf")
@@ -884,7 +917,7 @@ class LiveBridge:
 
         Then the next one is sent instead.
         """
-        link.forced = True
+        link.forced = link.shows_user = True
         # After an action only a frame from since then will do, and that one is forced anyway.
         if link.after is not None or not self._newest:
             return False
@@ -935,13 +968,31 @@ class LiveBridge:
             return
         self._user_spoke()
         self.hand_over()
-        self._message_at = self._asked_at = self._clock()
         self._refuse_request()
-        link.spawn(self._send_text(link, value))
+        message = self._guard.stops, value
+        self._messages.append(message)
+        self._deliver(link, message)
         # A line of its own, apart from any speech around it.
         await self._emit(protocol.turn_complete())
         await self._emit(protocol.transcript("user", value, typed=True))
         await self._emit(protocol.turn_complete())
+
+    def _deliver(self, link: _Link, message: tuple[int, str]) -> None:
+        self._message_at = self._asked_at = self._clock()
+        current = self._newest
+
+        async def goes() -> bool:
+            self._messages.remove(message)  # from here on it may have arrived: never twice
+            return True
+
+        link.spawn(self._send_text(link, message[1], goes, current))
+
+    def _deliver_waiting(self, link: _Link) -> None:
+        """Send what the last connection ended too soon for, but nothing from before STOP."""
+        stops = self._guard.stops
+        self._messages = deque(message for message in self._messages if message[0] == stops)
+        for message in self._messages:
+            self._deliver(link, message)
 
     def _is_echo(self, message: str) -> bool:
         since = self._clock() - _SHORT_ECHO
@@ -1083,6 +1134,7 @@ class LiveBridge:
                     link.spawn(self._run_calls(link)),
                     link.spawn(self._leave(link)),
                 ]
+                self._deliver_waiting(link)
                 await self._emit(protocol.status("connected"))
                 if self._past:
                     link.spawn(self._tell_resumed(link))
@@ -1129,7 +1181,9 @@ class LiveBridge:
         # It is free to do these now, so next time they may be no longer true.
         self._past = [call for call in self._past if call.outcome != "undone"]
         self._asked_at = self._clock()
-        await self._send_text(link, " ".join([_RESUMED, *parts, _GO_ON]), generation)
+        await self._send_text(
+            link, " ".join([_RESUMED, *parts, _GO_ON]), self._unless_stopped_since(generation)
+        )
 
     async def _receive(self, link: _Link) -> None:
         while True:
@@ -1185,11 +1239,12 @@ class LiveBridge:
                 if link.frame is not None:
                     shot, link.frame, fresh = link.frame, None, link.fresh
                     forced, link.forced = link.forced, False
+                    shows_user, link.shows_user = link.shows_user, False
                     # Only here is it certain what was sent last.
                     if not forced and not self._is_news(link, shot):
                         last = link.sent[-1][1]
                         # An entry of its own: a turn asked for before now has not seen it.
-                        link.sent.append((self._clock(), last._replace(after=shot.after)))
+                        link.note_sent(self._clock(), last._replace(after=shot.after))
                         self.tracer.frame_skipped()
                         continue
                     media = {"video": types.Blob(data=shot.jpeg, mime_type="image/jpeg")}
@@ -1205,15 +1260,17 @@ class LiveBridge:
                     log.debug("media send failed: %s", type(exc).__name__)
                     if shot and forced:
                         link.forced = True
+                        link.shows_user |= shows_user
                 else:
                     if shot:
-                        link.sent.append((self._clock(), shot))
+                        link.note_sent(self._clock(), shot, shows_user)
                         self.tracer.frame(shot.jpeg)
                     else:
                         self.tracer.audio_in(media["audio"].data)
                     if fresh and not fresh.done():
                         fresh.set_result(shot)
-                if shot and forced:
+                # Not if the one that a text waits for is still to come.
+                if shot and link.frame is None:
                     link.forced_gone.set()
 
     async def _handle_message(self, link: _Link, message: types.LiveServerMessage) -> None:
@@ -1409,6 +1466,7 @@ class LiveBridge:
         self.tracer.input_ended(ago=_SILENCE_MS / 1000)
         if not self._phrase:  # the user begins to speak
             self._show_current(link)
+        link.spoken = True
         self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
         # delta and the joined utterance are matched: either may stop. Only a
@@ -1612,7 +1670,7 @@ class LiveBridge:
         return self._guard.armed and self._guard.generation == generation
 
     def _refuse_blind_click(
-        self, call: types.FunctionCall, asked: bool, seen: Shot | None, shown: Shot | None = None
+        self, call: types.FunctionCall, asked: bool, seen: _Seen, shown: Shot | None = None
     ) -> dict | None:
         """Why a button may not go down there now.
 
@@ -1637,9 +1695,9 @@ class LiveBridge:
             or self._newest_after < self._acted_at + _CAPTURE_LAG  # it may not show the result
         ):
             refusal = _NO_FRAME
-        elif not (seen and seen.overview) or any(
+        elif not _comparable(seen) or any(
             changed_at(old.overview, newest.overview, *point)
-            for old in (seen, shown)
+            for old in (*seen, shown)
             if old
             for point in points
         ):
@@ -1651,7 +1709,7 @@ class LiveBridge:
         return self._refused(refusal)
 
     async def _refuse_covered_click(
-        self, call: types.FunctionCall, generation: int, seen: Shot | None
+        self, call: types.FunctionCall, generation: int, seen: _Seen
     ) -> dict | None:
         """For a click nobody approves: refuse it once if its target has gone or is covered.
 
@@ -1665,9 +1723,11 @@ class LiveBridge:
 
         def look() -> dict | None:
             now = self._newest
-            if not (seen and seen.overview and now and now.overview):
+            if not (_comparable(seen) and now and now.overview):
                 return _NO_FRAME
-            covered = any(covered_at(seen.overview, now.overview, *point) for point in points)
+            covered = any(
+                covered_at(old.overview, now.overview, *point) for old in seen for point in points
+            )
             return _CHANGED if covered else None
 
         if not points or not (refusal := look()):  # without points dispatch refuses it
@@ -1701,7 +1761,7 @@ class LiveBridge:
         link: _Link,
         call: types.FunctionCall,
         generation: int,
-        seen: Shot | None,
+        seen: _Seen,
         app: App | dict | None,
     ) -> dict:
         try:
@@ -1732,7 +1792,7 @@ class LiveBridge:
         link: _Link,
         call: types.FunctionCall,
         generation: int,
-        seen: Shot | None,
+        seen: _Seen,
         app: App | None,
     ) -> dict:
         shown, asked, check = None, link.unapproved, None
@@ -1881,14 +1941,22 @@ class LiveBridge:
 
     async def _tell_when_left(self, link: _Link, generation: int) -> None:
         handed_over = self._handed_over
-        await self._user_leaves()
-        # What the user has written instead is with the model already.
-        if self._handed_over == handed_over and self._still_allowed(generation):
+
+        async def is_true() -> bool:
+            # What the user has written instead is with the model already.
+            wanted = self._handed_over == handed_over and self._still_allowed(generation)
+            return wanted and not await self._desktop.windows.user_is_there()
+
+        while True:
+            await self._user_leaves()
+            if self._handed_over != handed_over or not self._still_allowed(generation):
+                return
             self._asked_at = self._clock()
-            await self._send_text(link, _LEFT, generation)
+            if await self._send_text(link, _LEFT, is_true):
+                return
 
     def _refuse_unseen_keys(
-        self, call: types.FunctionCall, generation: int, seen: Shot | None
+        self, call: types.FunctionCall, generation: int, seen: _Seen
     ) -> dict | None:
         """No keys into a window that got the focus from skyhand after the model last looked.
 
@@ -1899,10 +1967,11 @@ class LiveBridge:
         left_at = self._desktop.windows.left_at
         if not self._still_allowed(generation) or left_at == float("-inf"):
             return None
-        return None if seen and seen.after >= left_at else self._refused(_MOVED)
+        since = seen and all(shot.after >= left_at for shot in seen)
+        return None if since else self._refused(_MOVED)
 
     def _refuse_other_screen(
-        self, call: types.FunctionCall, generation: int, seen: Shot | None
+        self, call: types.FunctionCall, generation: int, seen: _Seen
     ) -> dict | None:
         """In every level: with several monitors, only on the one that the model has seen."""
         screen = self._desktop.monitors.current
@@ -1910,7 +1979,8 @@ class LiveBridge:
             return None
         if not self._still_allowed(generation) or checked(call.name, call.args) is None:
             return None
-        return None if seen and seen.screen == screen else self._refused(_OTHER_SCREEN)
+        here = seen and all(shot.screen == screen for shot in seen)
+        return None if here else self._refused(_OTHER_SCREEN)
 
     async def _step_aside(self, call: types.FunctionCall, generation: int) -> None:
         """Get skyhand's window off the screen before the call."""
@@ -1936,7 +2006,7 @@ class LiveBridge:
         windows = self._desktop.windows
         return windows.times_away, windows.times_focused
 
-    def _refuse_click_behind(self, call: types.FunctionCall, seen: Shot | None) -> dict | None:
+    def _refuse_click_behind(self, call: types.FunctionCall, seen: _Seen) -> dict | None:
         """In every level: a click must not hit what skyhand's window hid from the model.
 
         Unless the model has seen the screen since that window went, the place must look as
@@ -1947,10 +2017,10 @@ class LiveBridge:
         now = self._newest
         if now is None or now.after < self._clear_from:
             return self._refused(_NO_FRAME)
-        if seen and seen.after >= self._clear_from:
+        if seen and all(shot.after >= self._clear_from for shot in seen):
             return None
-        if not (seen and seen.overview and now.overview) or any(
-            changed_at(seen.overview, now.overview, *point) for point in points
+        if not (_comparable(seen) and now.overview) or any(
+            changed_at(old.overview, now.overview, *point) for old in seen for point in points
         ):
             return self._refused(_CHANGED)  # with the new picture, which it then has seen
         return None
@@ -2145,25 +2215,47 @@ class LiveBridge:
         else:
             text = f"{_NOTE} The {name} call you cancelled {outcome}"
         self._asked_at = self._clock()
-        await self._send_text(link, text, generation)
+        await self._send_text(link, text, self._unless_stopped_since(generation))
 
-    async def _send_text(self, link: _Link, text: str, generation: int | None = None) -> None:
-        """Send it after a picture of the screen; with a generation, not if STOP came meanwhile."""
+    def _unless_stopped_since(self, generation: int) -> Callable[[], Awaitable[bool]]:
+        async def allowed() -> bool:
+            return self._still_allowed(generation)
+
+        return allowed
+
+    async def _send_text(
+        self,
+        link: _Link,
+        text: str,
+        ready: Callable[[], Awaitable[bool]] | None = None,
+        about: Shot | None = None,
+    ) -> bool:
+        """Send it right after a picture of the screen.
+
+        ready is asked just before it goes, after that wait; if it says no, nothing is sent
+        and the answer is False. about is the screen as the text was written, if not now: a
+        newer picture that goes instead is not surely what the text or the model means.
+        """
         async with link.texting:
-            if self._show_current(link):  # first, as the text starts the model's turn
+            about = about or self._newest
+            if shown := self._show_current(link):  # first, as the text starts the model's turn
                 with suppress(TimeoutError):
                     await asyncio.wait_for(link.forced_gone.wait(), _TEXT_WAIT)
-            if generation is not None and not self._still_allowed(generation):
-                return
+            if ready and not await ready():
+                return False
+            # Not if it has failed, is still on its way, or a newer one went instead.
+            picture = about if shown and link.sent and link.sent[-1][1] is about else None
             try:
                 await link.session.send_realtime_input(text=text)
             except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
                 log.warning("text not sent: %s", type(exc).__name__)
-                return
+                return True
+            link.texted = (self._clock(), picture) if picture and not link.spoken else None
         if text.startswith(_NOTE):  # nothing of the user's does: text() refuses that
             self.tracer.note(text)
         else:
             self.tracer.input_ended()
+        return True
 
 
 def _time_for_last_call(left: str | None) -> float:
@@ -2192,6 +2284,10 @@ def _args_with(app: App | None, call: types.FunctionCall) -> dict:
         return dict(call.args or {})
     name = call.args["name"]
     return {"name": name, "app": app.name, "command": shlex.join(app.command)}
+
+
+def _comparable(seen: _Seen) -> bool:
+    return bool(seen) and all(shot.overview for shot in seen)
 
 
 async def _first_of(*awaitables) -> None:

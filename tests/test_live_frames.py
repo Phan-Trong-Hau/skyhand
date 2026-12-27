@@ -51,6 +51,14 @@ async def seen(bench):  # noqa: F811
     await b.start()
     await show_screen(b, b"first", grey())
     assert videos(session) == [b"first"]
+    send = session.send_realtime_input
+
+    async def takes_time(**media):
+        await send(**media)
+        if "video" in media:
+            b.now += 0.02
+
+    session.send_realtime_input = takes_time
     return b, session
 
 
@@ -285,7 +293,7 @@ async def test_a_turn_has_not_seen_what_was_skipped_after_it_was_asked_for(seen)
     await later(b, b"same", grey(), 0.1)
     session.say(calls(move("a")))
     await answer(session)
-    assert b.bridge._link.seen.after <= asked
+    assert all(shot.after <= asked for shot in b.bridge._link.seen)
 
 
 async def test_a_skipped_picture_confirms_the_one_that_was_sent(seen):
@@ -351,7 +359,11 @@ async def test_stop_while_a_note_waits_for_its_picture_keeps_it_back(seen):
     """Such a note tells the model to go on."""
     b, session = seen
     link, session.send_gate = b.bridge._link, asyncio.Event()
-    link.spawn(b.bridge._send_text(link, "[skyhand] go on", b.guard.generation))
+    link.spawn(
+        b.bridge._send_text(
+            link, "[skyhand] go on", b.bridge._unless_stopped_since(b.guard.generation)
+        )
+    )
     await asyncio.sleep(0.001)
     b.guard.stop()
     b.guard.arm()
@@ -372,3 +384,216 @@ async def test_texts_keep_their_order_while_the_first_waits(seen):
     session.send_gate.set()
     await until(lambda: len(session.texts) == 2)
     assert session.texts == ["one", "two"]
+
+
+# --- what a turn is taken to have seen
+
+
+async def menu_opens(b):
+    await later(b, b"menu", grey(200), 0.5)  # too soon to go out by itself
+    b.now += 0.05
+
+
+async def test_a_click_is_checked_against_the_picture_sent_with_the_message(seen, rig):
+    """The menu that the user wrote about has closed: what was under it must not be clicked."""
+    b, session = seen
+    await menu_opens(b)
+    await b.bridge.text("click that")
+    await until(lambda: session.texts)
+    assert videos(session) == [b"first", b"menu"]
+    await later(b, b"closed", grey(), 1.2)
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert button_presses(rig) == 0
+
+
+async def test_a_click_on_what_the_message_was_about_goes_through_at_once(seen, rig):
+    b, session = seen
+    await menu_opens(b)
+    await b.bridge.text("click that")
+    await until(lambda: session.texts)
+    await later(b, b"menu", grey(200), 1.2)
+    session.say(calls(click("a")))
+    assert (await answer(session)).response == SENT and button_presses(rig) == 1
+
+
+@pytest.mark.parametrize("now_shown", [100, 200], ids=["closed", "open"])
+@pytest.mark.parametrize("how", ["spoken", "spoken after a message", "answered in no time"])
+async def test_a_click_must_fit_every_picture_that_the_model_may_have_used(
+    seen, rig, how, now_shown
+):
+    b, session = seen
+    if how == "spoken after a message":
+        await b.bridge.text("wait")
+        await until(lambda: session.texts)
+    await menu_opens(b)
+    if how == "answered in no time":
+        await b.bridge.text("click that")
+        await until(lambda: session.texts)
+    else:
+        session.say(heard("click that"))
+        await until(lambda: videos(session)[-1] == b"menu")
+    await later(b, b"now", grey(now_shown), 0.6)
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+    assert button_presses(rig) == 0
+
+
+async def test_a_message_whose_picture_failed_does_not_count_as_shown(seen, rig, monkeypatch):
+    b, session = seen
+    await menu_opens(b)
+    send = session.send_realtime_input
+
+    async def no_video(**media):
+        if "video" in media:
+            raise RuntimeError("gone")
+        await send(**media)
+
+    session.send_realtime_input = no_video
+    await b.bridge.text("click that")
+    await until(lambda: session.texts)
+    b.now += 1.2
+    await show_screen(b, b"menu", grey(200))
+    session.say(calls(click("a")))
+    assert "screen changed" in (await answer(session)).response["error"]
+
+
+@pytest.mark.parametrize("spoken", [False, True])
+@pytest.mark.parametrize("think", [5.5, 6.5, 7.5])
+async def test_a_slow_answer_still_knows_what_it_had_seen(seen, rig, think, spoken):
+    b, session = seen
+    for _ in range(9):
+        await later(b, b"same", grey(), 1.05)
+    b.now += 0.5
+    count = len(session.video)
+    if spoken:
+        session.say(heard("click"))
+    else:
+        await b.bridge.text("click")
+    await until(lambda: len(session.video) > count)
+    until_then = b.now + think
+    while b.now + 1.05 <= until_then:
+        await later(b, b"same", grey(), 1.05)
+    session.say(calls(click("a")))
+    assert (await answer(session)).response == SENT and button_presses(rig) == 1
+
+
+# --- a message and the connection
+
+
+def hold_video(session):
+    """Video is stuck from now on, but for one picture each time the gate is released."""
+    gate, send = asyncio.Semaphore(0), session.send_realtime_input
+
+    async def held(**media):
+        if "video" in media:
+            await gate.acquire()
+        await send(**media)
+
+    session.send_realtime_input = held
+    return gate
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+async def test_a_message_waiting_for_its_picture_goes_to_the_next_connection(
+    bench,  # noqa: F811
+    stopped,
+):
+    """Unless STOP came after it: then nothing old may set the model going."""
+    first, second = FakeSession(), FakeSession()
+    b = bench(first, second)
+    await b.start()
+    await show_screen(b, b"one", grey())
+    hold_video(first)
+    await b.bridge.text("hello")
+    await asyncio.sleep(0.001)
+    assert not first.texts
+    if stopped:
+        b.guard.stop()
+    first.say(GOAWAY)
+    await until(lambda: b.states().count("connected") == 2)
+    await asyncio.sleep(0.01)
+    assert second.texts == ([] if stopped else ["hello"])
+    assert videos(second)[:1] == ([] if stopped else [b"one"])
+    assert not b.bridge._messages
+
+
+async def test_a_message_that_was_sent_is_not_sent_again(bench):  # noqa: F811
+    first, second = FakeSession(), FakeSession()
+    b = bench(first, second)
+    await b.start()
+    await b.bridge.text("hello")
+    await until(lambda: first.texts)
+    first.say(GOAWAY)
+    await until(lambda: b.states().count("connected") == 2)
+    await asyncio.sleep(0.01)
+    assert first.texts == ["hello"] and not second.texts
+
+
+async def test_a_picture_that_was_due_is_still_due_after_a_failure(seen):
+    b, session = seen
+    session.send_error = RuntimeError("gone")
+    session.say(heard("what is this"))
+    await until(lambda: b.of("transcript"))
+    await asyncio.sleep(0.001)
+    session.send_error = None
+    await later(b, b"same", grey())
+    assert videos(session) == [b"first", b"same"]
+
+
+async def test_a_message_waits_for_its_own_picture_not_for_any(seen):
+    b, session = seen
+    gate = hold_video(session)
+    await later(b, b"changed", grey(200))  # under way
+    await later(b, b"now", grey(210), 0.5)
+    await b.bridge.text("what is this")
+    gate.release()
+    await until(lambda: videos(session) == [b"first", b"changed"])
+    await asyncio.sleep(0.01)
+    assert not session.texts
+    gate.release()
+    await until(lambda: session.texts)
+    assert videos(session) == [b"first", b"changed", b"now"]
+
+
+@pytest.mark.parametrize("before", ["message", "speech"])
+async def test_a_message_does_not_take_an_earlier_picture_for_its_own(seen, before):
+    b, session = seen
+    if before == "message":
+        await b.bridge.text("one")
+        await until(lambda: session.texts)
+        gate = hold_video(session)
+    else:
+        gate = hold_video(session)
+        session.say(heard("hm"))
+        await until(lambda: b.of("transcript"))
+        await asyncio.sleep(0.001)
+    count = len(session.texts)
+    await later(b, b"now", grey(103), 0.5)
+    await b.bridge.text("two")
+    await asyncio.sleep(0.01)
+    if before == "speech":
+        gate.release()
+        await asyncio.sleep(0.01)
+    assert len(session.texts) == count
+    gate.release()
+    await until(lambda: len(session.texts) > count)
+    assert videos(session)[-1] == b"now"
+
+
+async def test_the_user_is_back_while_the_note_that_they_left_waits(seen, rig, monkeypatch):
+    b, session = seen
+    monkeypatch.setattr(live, "_USER_POLL", 0.001)
+    gate, link = hold_video(session), b.bridge._link
+    b.bridge._leave_to_user(link, b.guard.generation)
+    await asyncio.sleep(0.01)
+    rig.windows.taken = True
+    b.bridge._leave_to_user(link, b.guard.generation)
+    gate.release()
+    await asyncio.sleep(0.01)
+    assert not session.texts
+    gate.release()
+    rig.windows.taken = False
+    await until(lambda: session.texts)
+    await asyncio.sleep(0.01)
+    assert len(session.texts) == 1
