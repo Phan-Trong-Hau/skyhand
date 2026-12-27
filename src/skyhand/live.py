@@ -547,9 +547,6 @@ class _Link:
         self.seen: _Seen = ()
         # Of those sent, the ones that went out because the user spoke, or before a text.
         self.for_user: deque[tuple[float, Shot]] = deque(maxlen=4)
-        # When the latest text went out right after its picture, until a turn has begun.
-        self.texted: tuple[float, Shot] | None = None
-        self.spoken = False  # the user has, since the last turn began
         # When the last picture went out with a tool response, until it counts as seen.
         self.answered: tuple[float, Shot] | None = None
         self.in_turn = False
@@ -614,22 +611,16 @@ class _Link:
         be it a frame or the picture in a tool response. During a turn such a
         picture counts at once, but for calls that were on their way before it.
 
-        A picture that went out right before a text is what the turn is about that the text
-        begins. One sent as the user was heard may have come in time or not: both it and
-        the one before count, as they do if a turn may be too early to answer the text.
+        A picture sent as the user was heard, or right before a text, may have come in time
+        or not, as the API keeps no order between them: both it and the one before count.
         """
         if not self.in_turn:
             self.in_turn = True
             pictures = [*self.sent, *([self.answered] if self.answered else [])]
-            texted, self.texted = self.texted, None
-            spoken, self.spoken = self.spoken, False
-            if texted and not spoken and texted[0] <= now - _THINKING:
-                self.seen = (texted[1],)
-            else:
-                known = min(now - _THINKING, asked)
-                old = [sent for sent in pictures if sent[0] <= known]
-                perhaps = [shot for at, shot in self.for_user if at > known]
-                self.seen = (max(old, key=lambda sent: sent[0])[1], *perhaps) if old else ()
+            known = min(now - _THINKING, asked)
+            old = [sent for sent in pictures if sent[0] <= known]
+            perhaps = [shot for at, shot in self.for_user if at > known]
+            self.seen = (max(old, key=lambda sent: sent[0])[1], *perhaps) if old else ()
             self.answered = None  # too late for this turn, if it did not count
         elif self.answered and self.answered[0] <= now - _REACTION:
             self.seen, self.answered = (self.answered[1],), None
@@ -979,13 +970,12 @@ class LiveBridge:
 
     def _deliver(self, link: _Link, message: tuple[int, str]) -> None:
         self._message_at = self._asked_at = self._clock()
-        current = self._newest
 
         async def goes() -> bool:
             self._messages.remove(message)  # from here on it may have arrived: never twice
             return True
 
-        link.spawn(self._send_text(link, message[1], goes, current))
+        link.spawn(self._send_text(link, message[1], goes))
 
     def _deliver_waiting(self, link: _Link) -> None:
         """Send what the last connection ended too soon for, but nothing from before STOP."""
@@ -1246,6 +1236,8 @@ class LiveBridge:
                         # An entry of its own: a turn asked for before now has not seen it.
                         link.note_sent(self._clock(), last._replace(after=shot.after))
                         self.tracer.frame_skipped()
+                        if link.frame is None:
+                            link.forced_gone.set()
                         continue
                     media = {"video": types.Blob(data=shot.jpeg, mime_type="image/jpeg")}
                 else:
@@ -1466,7 +1458,6 @@ class LiveBridge:
         self.tracer.input_ended(ago=_SILENCE_MS / 1000)
         if not self._phrase:  # the user begins to speak
             self._show_current(link)
-        link.spoken = True
         self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
         # delta and the joined utterance are matched: either may stop. Only a
@@ -2226,33 +2217,24 @@ class LiveBridge:
         return allowed
 
     async def _send_text(
-        self,
-        link: _Link,
-        text: str,
-        ready: Callable[[], Awaitable[bool]] | None = None,
-        about: Shot | None = None,
+        self, link: _Link, text: str, ready: Callable[[], Awaitable[bool]] | None = None
     ) -> bool:
         """Send it right after a picture of the screen.
 
         ready is asked just before it goes, after that wait; if it says no, nothing is sent
-        and the answer is False. about is the screen as the text was written, if not now: a
-        newer picture that goes instead is not surely what the text or the model means.
+        and the answer is False.
         """
         async with link.texting:
-            about = about or self._newest
-            if shown := self._show_current(link):  # first, as the text starts the model's turn
+            if self._show_current(link):  # first, as the text starts the model's turn
                 with suppress(TimeoutError):
                     await asyncio.wait_for(link.forced_gone.wait(), _TEXT_WAIT)
             if ready and not await ready():
                 return False
-            # Not if it has failed, is still on its way, or a newer one went instead.
-            picture = about if shown and link.sent and link.sent[-1][1] is about else None
             try:
                 await link.session.send_realtime_input(text=text)
             except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
                 log.warning("text not sent: %s", type(exc).__name__)
                 return True
-            link.texted = (self._clock(), picture) if picture and not link.spoken else None
         if text.startswith(_NOTE):  # nothing of the user's does: text() refuses that
             self.tracer.note(text)
         else:

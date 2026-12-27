@@ -424,33 +424,40 @@ async def test_a_click_is_checked_against_the_picture_sent_with_the_message(seen
     assert button_presses(rig) == 0
 
 
-async def test_a_click_on_what_the_message_was_about_goes_through_at_once(seen, rig):
+async def test_a_click_on_what_just_opened_goes_through_the_second_time(seen, rig):
+    """The text may have overtaken its picture, so the first is refused, with the picture."""
     b, session = seen
     await menu_opens(b)
     await b.bridge.text("click that")
     await until(lambda: session.texts)
     await later(b, b"menu", grey(200), 1.2)
     session.say(calls(click("a")))
-    assert (await answer(session)).response == SENT and button_presses(rig) == 1
+    refused = await answer(session)
+    assert "screen changed" in refused.response["error"]
+    assert refused.parts[0].inline_data.data == b"menu" and button_presses(rig) == 0
+    await later(b, b"menu", grey(200), 0.5)
+    session.say(calls(click("b")))
+    assert (await answer(session, 2)).response == SENT and button_presses(rig) == 1
 
 
 @pytest.mark.parametrize("now_shown", [100, 200], ids=["closed", "open"])
-@pytest.mark.parametrize("how", ["spoken", "spoken after a message", "answered in no time"])
+@pytest.mark.parametrize("how", ["spoken", "spoken after a message", "written"])
+@pytest.mark.parametrize("after", [0.6, 1.2])
 async def test_a_click_must_fit_every_picture_that_the_model_may_have_used(
-    seen, rig, how, now_shown
+    seen, rig, how, after, now_shown
 ):
     b, session = seen
     if how == "spoken after a message":
         await b.bridge.text("wait")
         await until(lambda: session.texts)
     await menu_opens(b)
-    if how == "answered in no time":
+    if how == "written":
         await b.bridge.text("click that")
         await until(lambda: session.texts)
     else:
         session.say(heard("click that"))
         await until(lambda: videos(session)[-1] == b"menu")
-    await later(b, b"now", grey(now_shown), 0.6)
+    await later(b, b"now", grey(now_shown), after)
     session.say(calls(click("a")))
     assert "screen changed" in (await answer(session)).response["error"]
     assert button_presses(rig) == 0
@@ -614,3 +621,34 @@ async def test_the_user_is_back_while_the_note_that_they_left_waits(seen, rig, m
     await until(lambda: session.texts)
     await asyncio.sleep(0.01)
     assert len(session.texts) == 1
+
+
+async def test_the_picture_of_an_old_note_is_not_what_a_later_turn_has_seen(seen, rig):
+    """The note asked for no reply; the turn answers speech that is not transcribed yet."""
+    b, session = seen
+    b.guard.level = b.bridge._link.level = "full"
+    assert b.bridge.set_level("needed")
+    await until(lambda: session.texts)
+    for _ in range(18):
+        await later(b, b"same", grey(), 1.05)
+    for _ in range(3):
+        await later(b, b"menu", grey(200), 1.05)
+    await later(b, b"closed", grey(), 0.4)
+    session.say(calls(click("a")))
+    assert "error" in (await answer(session)).response
+    assert button_presses(rig) == 0
+
+
+async def test_a_message_goes_as_soon_as_its_picture_has_though_another_is_skipped(
+    seen, monkeypatch
+):
+    b, session = seen
+    monkeypatch.setattr(live, "_TEXT_WAIT", 60)
+    gate = hold_video(session)
+    b.now += 0.95
+    await b.bridge.text("what is this")
+    await asyncio.sleep(0.001)
+    await later(b, b"same", grey(), 0.1)  # comes while that picture is under way
+    gate.release()
+    await until(lambda: session.texts)
+    assert len(session.video) == 2
