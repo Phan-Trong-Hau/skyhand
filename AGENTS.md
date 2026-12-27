@@ -50,8 +50,10 @@ uv run python scripts/eval_report.py compare --base RUN... --new RUN...  # exits
 - Only the user raises the level: control must be off, and 2 s past the last action. The model can click in Skyhand's
   own window, so every new control there needs the same thought. Typed text never approves anything.
 - The second look (`aim.py`) moves a click before the user is asked and before every check of its place, never after. It takes a second or more, so what was
-  made sure of before it is made sure of again (`_refuse_moved_on`), and in every level the place must look as in the picture looked at. What the model calls its
-  target is not shown to the user: only the picture is.
+  made sure of before it is made sure of again (`_refuse_moved_on`), and where it gave a point the place must look, in every level, as in the picture looked at.
+  A look that failed adds no such check: the click is as without one. A look that disagrees (not there, too far, too large) refuses the click, twice for one
+  target and place; then it goes as the model chose it. A repeat after "the screen changed" is looked at again, may change during that look, and never goes
+  back to a point that the look had moved it from. What the model calls its target is not shown to the user: only the picture is.
 - What the approval picture shows is exactly what is compared before the click (`CUT_WIDTH`, `CUT_HEIGHT` in
   `frames.py`, `SHARE` in `TargetPicture.tsx`).
 - With several monitors, nothing is pressed or typed unless it is certain that the pointer, or the active window, is on the

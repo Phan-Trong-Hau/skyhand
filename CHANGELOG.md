@@ -7,9 +7,20 @@ The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](h
 
 ### Fixed
 
-- Clicks hit small buttons that show only an icon far more often. Before a click a second, small Gemini model looks at the place enlarged and
-  moves the point onto what was meant: on made-up screens 43 of 55 clicks hit, before 26 of 55. It takes about 1.3 s more for each click (at most 3 s)
-  and about 2,400 tokens of that model. The free tier allows about 1,000 such looks a day; after that, clicks go where they went before.
+- Small buttons that show only an icon are hit more often. Before most clicks a second, small Gemini model is shown the screen and the place
+  around the point enlarged, and moves the point onto what was meant, by at most an eighth of the screen across and a fourteenth down. No look
+  is taken at a control that Skyhand's model calls large and labelled.
+- If that model does not find the target, would move the point further, or finds something too large for a button, nothing is clicked:
+  Skyhand's model gets the new picture and chooses again. The third try at the same target and place goes where it points. Without an answer
+  from the second model, the click is made and checked as before.
+- Measured with `scripts/probe_icons.py` on made-up screens, before the limits and the refusals above, so not for them: in two runs of 90
+  clicks, 70 hit against 35 without the look, and 54 against 38, the second run with many looks unanswered. The look also spoiled 12 of the
+  62 clicks that were right without it, mostly by moving onto a neighbour. A look took about 1.5 s and 2,300 tokens of that model. The
+  results themselves are not in the repository.
+
+### Changed
+
+- Where a standard keyboard shortcut does the job of a click, Skyhand is told to prefer it, under the same rules about asking.
 
 ## [0.1.0] - 2026-12-27
 
