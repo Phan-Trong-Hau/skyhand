@@ -22,7 +22,7 @@ from google.genai import errors, types
 from . import protocol
 from .apps import Ambiguous, App, NoSuchApp
 from .config import DEFAULT_IDLE, Settings
-from .frames import SIZE, Shot, changed, changed_at, covered_at
+from .frames import SIZE, Shot, changed, changed_at, covered_at, same
 from .input import KEY_NAMES, MODIFIERS, Desktop, key_code
 from .language import ANY, DEFAULT_LANGUAGE, HEARD, VOICES, Voice, words
 from .logging import event as log_event
@@ -113,7 +113,8 @@ _MAX_AUDIO_CHUNKS = 25
 _MAX_QUEUED_CALLS = 8
 _FRAME_INTERVAL = 1.0
 _FRAME_WAIT = 0.5  # at most, for a frame from after some moment
-# The same after an action, for the model. Two frames have to come: with 0.1 s to capture
+_TEXT_WAIT = 0.5  # at most, that a message waits for the picture that goes before it
+# As _FRAME_WAIT, but after an action, for the model. Two frames have to come: with 0.1 s to capture
 # one and 50 ms to send it, 0.5 s was too short four times out of five.
 _RESULT_WAIT = 1.2
 # How old the picture in a frame may be when the page grabs it: it captures at
@@ -348,7 +349,10 @@ def build_config(
         realtime_input_config=types.RealtimeInputConfig(
             automatic_activity_detection=types.AutomaticActivityDetection(
                 silence_duration_ms=_SILENCE_MS
-            )
+            ),
+            # The default of some models leaves out video from while nobody speaks: a picture
+            # that is sent only once would be lost.
+            turn_coverage=types.TurnCoverage.TURN_INCLUDES_AUDIO_ACTIVITY_AND_ALL_VIDEO,
         ),
         context_window_compression=types.ContextWindowCompressionConfig(
             sliding_window=types.SlidingWindow()
@@ -522,12 +526,15 @@ class _Link:
         self.audio: deque[bytes] = deque(maxlen=_MAX_AUDIO_CHUNKS)  # drops the oldest
         self.frame: Shot | None = None
         self.media_ready = asyncio.Event()
+        self.forced = False  # the next frame goes out though it may show nothing new
+        self.forced_gone = asyncio.Event()  # it has, or has failed to
+        self.texting = asyncio.Lock()  # keeps texts in order while one waits for its picture
         # After an action, the next frame sent must show the screen later than this,
         # and `fresh` gets that frame once it has gone.
         self.after: float | None = None
         self.fresh: asyncio.Future[Shot] | None = None
-        # What the model has been shown: the latest frames sent, with the times,
-        # and the one it bases its actions on. Within a turn that one changes only
+        # What the model has been shown: the latest frames sent, with the times, where one
+        # that was skipped stands as the same picture once more, and the one it bases its actions on. Within a turn that one changes only
         # with a picture in a tool response, as the model does not look at the video.
         self.sent: deque[tuple[float, Shot]] = deque(maxlen=8)
         self.seen: Shot | None = None
@@ -865,10 +872,39 @@ class LiveBridge:
                 return
         elif surely_after < link.after:
             return
+        else:
+            link.forced = True
         link.after = None
         self._last_frame = now
         link.frame = shot
         link.media_ready.set()
+
+    def _show_current(self, link: _Link) -> bool:
+        """Have the newest frame sent at once, changed or not; False if there is none to send.
+
+        Then the next one is sent instead.
+        """
+        link.forced = True
+        # After an action only a frame from since then will do, and that one is forced anyway.
+        if link.after is not None or not self._newest:
+            return False
+        if self._clock() - self._frame_arrived > _STALLED:  # not what the screen shows now
+            return False
+        link.frame = self._newest
+        link.forced_gone.clear()
+        link.media_ready.set()
+        return True
+
+    def _is_news(self, link: _Link, shot: Shot) -> bool:
+        """Whether a frame tells the model more than the last one it was sent."""
+        if not link.sent:
+            return True
+        last = link.sent[-1][1]
+        if shot.screen != last.screen or not (shot.overview and last.overview):
+            return True
+        # Clicks and keys ask for a picture from since skyhand's window went: a real one.
+        went = max(self._clear_from, self._desktop.windows.left_at)
+        return last.after < went <= shot.after or not same(last.overview, shot.overview)
 
     def confirm(self, id: str, allow: bool) -> None:
         """Answer a confirm_request; unknown or already closed ids are ignored."""
@@ -1093,7 +1129,7 @@ class LiveBridge:
         # It is free to do these now, so next time they may be no longer true.
         self._past = [call for call in self._past if call.outcome != "undone"]
         self._asked_at = self._clock()
-        await self._send_text(link, " ".join([_RESUMED, *parts, _GO_ON]))
+        await self._send_text(link, " ".join([_RESUMED, *parts, _GO_ON]), generation)
 
     async def _receive(self, link: _Link) -> None:
         while True:
@@ -1148,6 +1184,14 @@ class LiveBridge:
                 shot = fresh = None
                 if link.frame is not None:
                     shot, link.frame, fresh = link.frame, None, link.fresh
+                    forced, link.forced = link.forced, False
+                    # Only here is it certain what was sent last.
+                    if not forced and not self._is_news(link, shot):
+                        last = link.sent[-1][1]
+                        # An entry of its own: a turn asked for before now has not seen it.
+                        link.sent.append((self._clock(), last._replace(after=shot.after)))
+                        self.tracer.frame_skipped()
+                        continue
                     media = {"video": types.Blob(data=shot.jpeg, mime_type="image/jpeg")}
                 else:
                     media = {
@@ -1159,6 +1203,8 @@ class LiveBridge:
                     await link.session.send_realtime_input(**media)
                 except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
                     log.debug("media send failed: %s", type(exc).__name__)
+                    if shot and forced:
+                        link.forced = True
                 else:
                     if shot:
                         link.sent.append((self._clock(), shot))
@@ -1167,6 +1213,8 @@ class LiveBridge:
                         self.tracer.audio_in(media["audio"].data)
                     if fresh and not fresh.done():
                         fresh.set_result(shot)
+                if shot and forced:
+                    link.forced_gone.set()
 
     async def _handle_message(self, link: _Link, message: types.LiveServerMessage) -> None:
         update = message.session_resumption_update
@@ -1359,6 +1407,8 @@ class LiveBridge:
     async def _heard(self, link: _Link, delta: str) -> None:
         self._asked_at = self._clock() - _SILENCE_MS / 1000  # it is transcribed after that
         self.tracer.input_ended(ago=_SILENCE_MS / 1000)
+        if not self._phrase:  # the user begins to speak
+            self._show_current(link)
         self._listen_for_answer(link, delta)
         # Deltas may split words or drop the space between them, so both the
         # delta and the joined utterance are matched: either may stop. Only a
@@ -1484,11 +1534,14 @@ class LiveBridge:
                 await self._respond(link, [(awaited, told)], picture)
                 if picture:
                     link.answered = self._clock(), picture
+                    # Else the screen could go back to the last frame sent, and that be skipped.
+                    if not link.sent or link.sent[-1][1].jpeg is not picture.jpeg:
+                        link.forced = True
             # Withdrawn, but it ran: unreported, the model might do it again.
             elif (link.acted or not (child.cancelled() or link.unapproved)) and (
                 self._still_allowed(generation)
             ):
-                await self._tell(link, call, result, risky)
+                await self._tell(link, call, result, risky, generation)
             self.tracer.call_ended(call.id)
 
     def _app_for(self, call: types.FunctionCall) -> App | dict | None:
@@ -1832,7 +1885,7 @@ class LiveBridge:
         # What the user has written instead is with the model already.
         if self._handed_over == handed_over and self._still_allowed(generation):
             self._asked_at = self._clock()
-            await self._send_text(link, _LEFT)
+            await self._send_text(link, _LEFT, generation)
 
     def _refuse_unseen_keys(
         self, call: types.FunctionCall, generation: int, seen: Shot | None
@@ -2070,7 +2123,12 @@ class LiveBridge:
                 self.tracer.told(call.id, result, picture.jpeg if picture else b"")
 
     async def _tell(
-        self, link: _Link, call: types.FunctionCall, result: dict, approved: bool
+        self,
+        link: _Link,
+        call: types.FunctionCall,
+        result: dict,
+        approved: bool,
+        generation: int,
     ) -> None:
         """Report a call that ran although the model had withdrawn it."""
         # Sent as the user's text, so nothing the model wrote may be in it.
@@ -2087,14 +2145,21 @@ class LiveBridge:
         else:
             text = f"{_NOTE} The {name} call you cancelled {outcome}"
         self._asked_at = self._clock()
-        await self._send_text(link, text)
+        await self._send_text(link, text, generation)
 
-    async def _send_text(self, link: _Link, text: str) -> None:
-        try:
-            await link.session.send_realtime_input(text=text)
-        except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
-            log.warning("text not sent: %s", type(exc).__name__)
-            return
+    async def _send_text(self, link: _Link, text: str, generation: int | None = None) -> None:
+        """Send it after a picture of the screen; with a generation, not if STOP came meanwhile."""
+        async with link.texting:
+            if self._show_current(link):  # first, as the text starts the model's turn
+                with suppress(TimeoutError):
+                    await asyncio.wait_for(link.forced_gone.wait(), _TEXT_WAIT)
+            if generation is not None and not self._still_allowed(generation):
+                return
+            try:
+                await link.session.send_realtime_input(text=text)
+            except Exception as exc:  # noqa: BLE001 - the receive loop handles reconnecting
+                log.warning("text not sent: %s", type(exc).__name__)
+                return
         if text.startswith(_NOTE):  # nothing of the user's does: text() refuses that
             self.tracer.note(text)
         else:

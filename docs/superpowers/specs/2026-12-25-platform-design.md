@@ -55,7 +55,7 @@ What was said stays in `entries` and is not copied; the reader merges both by ti
 | `connected` | `ms` |
 | `lost` | `detail` (type, code and known marker, as today; never the message), `fatal` |
 | `note` | `text` of a `[skyhand]` message to the model |
-| `turn` | `n`, `first_ms`, `audio_in_ms`, `audio_out_ms`, `frames`, `frame_bytes`, `end`: `complete`, `interrupted` or `lost` |
+| `turn` | `n`, `first_ms`, `audio_in_ms`, `audio_out_ms`, `frames`, `frame_bytes`, `frames_skipped`, `end`: `complete`, `interrupted` or `lost` |
 | `call` | `id`, `turn`, `name`, `args`, `risky`, `approval` (`null`, `voice`, `button`, `refused`), `wait_ms`, `approval_ms`, `act_ms`, `look_ms`, `total_ms`, `result`, `told` (what the model got), `picture_bytes`, `withdrawn` |
 | `usage` | `turn`, `prompt`, `cached`, `response`, `tool`, `thoughts`, `total`, and `prompt_by`, `cached_by`, `response_by`, `tool_by`: `{"audio": 120}`. Numbers as reported, not added up |
 

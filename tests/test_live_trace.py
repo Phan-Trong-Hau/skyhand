@@ -141,6 +141,7 @@ async def test_a_connection_and_a_plain_click(traced):
                 "audio_out_ms": 0,
                 "frames": 0,
                 "frame_bytes": 0,
+                "frames_skipped": 0,
                 "end": "complete",
             },
         ),
@@ -183,8 +184,9 @@ async def test_a_turn_counts_what_was_heard_seen_and_said(traced):
             "first_ms": 900,  # the transcript is taken to come 500 ms after the speech
             "audio_in_ms": 100,
             "audio_out_ms": 200,
-            "frames": 1,
-            "frame_bytes": len(SECRET_JPEG),
+            "frames": 2,  # and once more as the user began to speak
+            "frame_bytes": 2 * len(SECRET_JPEG),
+            "frames_skipped": 0,
             "end": "complete",
         }
     ]
