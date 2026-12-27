@@ -1863,7 +1863,7 @@ class LiveBridge:
         """Move a click onto what the model says it clicks, if that is found: see link.aimed.
 
         The look takes a second or more. So all that was made sure of before it is made sure
-        of again, and where it gave a point the place must look as in the picture looked at.
+        of again, and the place must look as in the picture that the look was given.
         Where it says that the target is not there, the click is refused, _DOUBTS times.
         """
         if not self._aim or not (points := _ends(call)):
@@ -1898,9 +1898,6 @@ class LiveBridge:
         if self._handed_over != handed_over:
             return self._refused(_OVERTAKEN)
         aimed = link.aimed or call
-        if point is None:
-            # The checks of the place are then those of a click without a look.
-            return await self._refuse_moved_on(link, aimed, generation, seen)
         # Over a video it would go on for ever, so a repeat may change during its look.
         looked_at = None if changed else picture
         refusal = await self._refuse_moved_on(link, aimed, generation, seen, picture, looked_at)

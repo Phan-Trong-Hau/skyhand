@@ -2346,9 +2346,10 @@ def test_the_model_is_told_to_prefer_a_shortcut():
     assert "keyboard shortcut" in instruction and "same rules about asking" in instruction
 
 
+@EVERY_LEVEL
 @pytest.mark.parametrize("late", [False, True], ids=["changed", "old picture"])
-async def test_without_an_answer_the_checks_are_those_without_a_look(bench, rig, late):
-    b, session = await watching(bench, level="full")
+async def test_a_look_without_an_answer_does_not_excuse_the_wait(bench, rig, level, late):
+    b, session = await watching(bench, level=level)
     b.aiming.clear()  # and nothing is found
     session.say(calls(("a", "click", {"target": "OK", "x": 1, "y": 2})))
     await until(lambda: b.aims)
@@ -2357,8 +2358,8 @@ async def test_without_an_answer_the_checks_are_those_without_a_look(bench, rig,
     else:
         await show_screen(b, b"new", screen(255))
     b.aiming.set()
-    assert (await answer(session)).response == SENT
-    assert button_presses(rig) == 1
+    assert (await answer(session)).response["error"].startswith("not clicked: ")
+    assert not rig.log
 
 
 @EVERY_LEVEL
