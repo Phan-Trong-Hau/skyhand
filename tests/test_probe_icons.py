@@ -98,3 +98,37 @@ def test_it_does_not_run_without_consent(capsys):
     with pytest.raises(SystemExit):
         probe.main([])
     assert "--yes-use-quota" in capsys.readouterr().err
+
+
+def test_the_report_counts_clicks_that_the_second_look_spoiled():
+    base = {"kind": "row", "late": False, "first_hit": True, "look_found": True}
+    asked = [
+        base | {"step": 0, "hit": False, "dx": 30},  # spoiled
+        base | {"step": 1, "hit": True, "dx": 0},
+        base | {"step": 2, "hit": False},  # not clicked at all
+        base | {"step": 3, "hit": False, "dx": 30, "first_hit": False},
+    ]
+    report = probe.report([{"variant": "app", "seed": 1, "asked": asked}])
+    row = next(line for line in report.splitlines() if line.startswith("right, then wrong"))
+    assert row.split()[-1] == "1"
+
+
+def test_a_disagreement_of_the_second_look_is_not_one_without_answer():
+    asked = [
+        {
+            "kind": "row",
+            "step": 0,
+            "late": False,
+            "hit": False,
+            "look_found": False,
+            "look_doubt": True,
+        }
+    ]
+    lines = probe.report([{"variant": "app", "seed": 1, "asked": asked}]).splitlines()
+    cells = {line[:24].strip(): line.split()[-1] for line in lines}
+    assert cells["2nd look unanswered"] == "0" and cells["2nd look disagreed"] == "1"
+
+
+def test_one_variant_sends_the_close_up_alone_and_the_app_does_not():
+    assert probe.VARIANTS["close_up"].close_up_only and probe.VARIANTS["close_up"].second_look
+    assert not probe.VARIANTS["app"].close_up_only

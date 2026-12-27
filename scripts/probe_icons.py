@@ -34,7 +34,7 @@ from google.genai import types
 from icon_screens import HEIGHT, KINDS, WIDTH, Desktop, Target, desktop
 from PIL import Image, ImageDraw, ImageFont
 
-from skyhand.aim import gemini_aim
+from skyhand.aim import Doubt, gemini_aim
 from skyhand.config import load_settings
 from skyhand.input import Desktop as Input
 from skyhand.live import LiveBridge, gemini_connect
@@ -69,6 +69,7 @@ class Variant:
     arguments: Callable[[dict], dict] = _same  # of a click, made into those of the app
     part: Callable[[types.FunctionResponsePart], object] = _same  # the picture in an answer
     second_look: bool = False
+    close_up_only: bool = False  # the second look gets no picture of the whole screen
 
 
 def _with_click(change: Callable[[dict], object] = _same) -> Callable:
@@ -77,7 +78,7 @@ def _with_click(change: Callable[[dict], object] = _same) -> Callable:
     def config(config: types.LiveConnectConfig) -> None:
         tools = copy.deepcopy(DECLARATIONS)
         click = next(tool for tool in tools if tool["name"] == "click")["parameters"]
-        del click["properties"]["target"]
+        del click["properties"]["target"], click["properties"]["control"]
         click["required"].remove("target")
         change(click)
         click["property_ordering"] = list(click["properties"])
@@ -114,6 +115,7 @@ def _sharper(part: types.FunctionResponsePart) -> None:
 
 VARIANTS = {
     "app": Variant(second_look=True),
+    "close_up": Variant(second_look=True, close_up_only=True),
     "one_look": Variant(),  # the point of the live model, which also names the target
     "before": Variant(config=_with_click()),  # neither, as it was until this was measured
     "y_first": Variant(config=_with_click(_y_first)),
@@ -223,7 +225,7 @@ class Trial:
             aim=self._aim if self._variant.second_look else None,
         )
 
-    async def _aim(self, jpeg: bytes, x: int, y: int, target: str) -> tuple[int, int] | None:
+    async def _aim(self, jpeg: bytes, x: int, y: int, target: str):
         """The app's second look, noted."""
         began = time.monotonic()
         point = await self._real_aim(jpeg, x, y, target)
@@ -232,7 +234,8 @@ class Trial:
             self._looked = {
                 "target": target,
                 "look_seconds": round(time.monotonic() - began, 2),
-                "look_found": point is not None,
+                "look_found": isinstance(point, tuple),
+                "look_doubt": isinstance(point, Doubt),
                 "first_hit": first["hit"],
             }
         return point
@@ -345,7 +348,9 @@ class Trial:
         return {"asked": found} | ({"failed": self._failed} if self._failed is not None else {})
 
 
-async def run(connect, aim, variants: list[str], seeds: range, out: Path, at_once: int) -> bool:
+async def run(
+    connect, aim, close_aim, variants: list[str], seeds: range, out: Path, at_once: int
+) -> bool:
     """Every variant on the same screens. A session that fails ends the run."""
     turns, failed = asyncio.Semaphore(at_once), asyncio.Event()
     done = {(line["variant"], line["seed"]) for line in _read(out) if "failed" not in line}
@@ -355,7 +360,7 @@ async def run(connect, aim, variants: list[str], seeds: range, out: Path, at_onc
             if failed.is_set() or (variant, seed) in done:
                 return
             result = {"variant": variant, "seed": seed} | await Trial(
-                connect, aim, variant, seed
+                connect, close_aim if VARIANTS[variant].close_up_only else aim, variant, seed
             ).execute()
             with out.open("a") as file:
                 file.write(json.dumps(result, ensure_ascii=False) + "\n")
@@ -418,8 +423,16 @@ def report(lines: list[dict]) -> str:
     tell("no click", lambda found: sum("dx" not in asked for asked in found))
     tell("seconds to the call", median("seconds"))
     tell("seconds of a 2nd look", median("look_seconds"))
-    tell("2nd look unanswered", lambda f: sum(asked.get("look_found") is False for asked in f))
+    tell(
+        "2nd look unanswered",
+        lambda f: sum(a.get("look_found") is False and not a.get("look_doubt") for a in f),
+    )
+    tell("2nd look disagreed", lambda f: sum(a.get("look_doubt", False) for a in f))
     tell("right before it", lambda found: sum(asked.get("first_hit", False) for asked in found))
+    tell(  # a wrong press: "dx" is there only if something was clicked
+        "right, then wrong",
+        lambda f: sum(bool(a.get("first_hit")) and "dx" in a and not a["hit"] for a in f),
+    )
     tell("tokens of an answer", median("response"))
     last = SCREENS - 1
     tell("context at the end", lambda f: median("prompt")([a for a in f if a["step"] == last]))
@@ -457,7 +470,8 @@ def main(argv: list[str] | None = None) -> None:
     connect, aim = gemini_connect(settings), gemini_aim(settings)
     seeds = range(options.first, options.first + options.sessions)
     variants = options.variant or ["app"]
-    good = asyncio.run(run(connect, aim, variants, seeds, options.out, options.at_once))
+    close_aim = gemini_aim(settings, whole_screen=False)
+    good = asyncio.run(run(connect, aim, close_aim, variants, seeds, options.out, options.at_once))
     print(report(_read(options.out)))
     sys.exit(not good)
 
