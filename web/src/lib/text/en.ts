@@ -491,6 +491,7 @@ export const en = {
     blockedKeys: "This key combination is blocked",
     changed: "Not clicked: that part of the screen has just changed",
     noFrame: "Not clicked: there is no current picture of the screen",
+    doubted: "Not clicked: unsure of the target",
     noApp: "Not opened: no installed application has that name",
     manyApps: "Not opened: several applications fit that name",
     notStarted: "Not opened: the application could not be started",

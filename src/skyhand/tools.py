@@ -61,6 +61,14 @@ DECLARATIONS: list[dict] = [
                 "maximum": 2,
                 "description": "2 for a double click",
             },
+            "control": {
+                "type": "string",
+                "enum": ["large_labelled", "icon", "other"],
+                "description": (
+                    "large_labelled only for a big button with its own words on it and no other "
+                    "like it beside or in other rows; other if unsure"
+                ),
+            },
         },
         ["target", "x", "y"],
     ),

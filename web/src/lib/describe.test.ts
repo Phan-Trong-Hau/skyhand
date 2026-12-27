@@ -37,3 +37,11 @@ test("known errors are translated and unknown ones kept", () => {
   )).toMatch(/another screen/);
   expect(errorText("toString")).toBe("toString");
 });
+
+test("a click that the second look disagrees with is said so", () => {
+  for (const why of ["did not find that target near the point", "found the target only far from the point"]) {
+    expect(errorText(`not clicked: a second look ${why}; choose again`)).toBe(
+      "Not clicked: unsure of the target",
+    );
+  }
+});

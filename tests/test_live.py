@@ -13,6 +13,7 @@ from fakes import an_app
 from google.genai import errors, types
 
 from skyhand import live, protocol
+from skyhand.aim import Doubt
 from skyhand.apps import Ambiguous, NoSuchApp
 from skyhand.config import Settings
 from skyhand.frames import HEIGHT, WIDTH
@@ -2154,20 +2155,210 @@ async def test_a_place_that_changes_during_the_look_is_not_clicked(bench, rig, l
     assert "screen changed" in (await answer(session)).response["error"]
     assert pictures(session) == [[("image/jpeg", b"new")]] and not rig.log
     assert not b.of("confirm_request")
+
+
+def went_to(rig):
+    """Where the pointer was sent, in the coordinates of the model."""
+    return [round(v * 1000 / 65535) for _, code, v in rig.log if code == ecodes.ABS_X]
+
+
+async def moved_then_refused(bench, level="full"):
+    """The look moved a click, and the screen changed there meanwhile."""
+    b, session = await looking(bench, level=level)
+    await show_screen(b, b"new", screen(255))
+    b.aiming.set()
+    assert "screen changed" in (await answer(session)).response["error"]
     b.now += 0.5
-    session.say(calls(aimed_click("b")))  # now it knows, and a video would change for ever
-    assert (await answer(session, 2)).response == SENT
-    assert len(b.aims) == 1 and button_presses(rig) == 1
+    return b, session
 
 
-async def test_the_first_point_too_must_look_as_before_the_look(bench, rig):
+async def test_a_repeat_after_a_change_is_looked_at_again(bench, rig):
+    b, session = await moved_then_refused(bench)
+    b.point = (650, 700)
+    b.aiming.clear()
+    session.say(calls(aimed_click("b")))
+    await until(lambda: len(b.aims) == 2)
+    await show_screen(b, b"newer", screen())  # a video would change for ever
+    b.aiming.set()
+    assert (await answer(session, 2)).response == Sent(used={"x": 650, "y": 700})
+    assert went_to(rig) == [650]
+
+
+async def test_a_repeat_without_an_answer_goes_where_the_look_had_moved_it(bench, rig):
+    b, session = await moved_then_refused(bench)
+    b.point = None
+    session.say(calls(aimed_click("b")))
+    assert (await answer(session, 2)).response == Sent(used={"x": 1, "y": 2})
+    assert went_to(rig) == [1]
+
+
+async def test_a_repeat_for_something_else_does_not_take_the_old_point(bench, rig):
+    b, session = await moved_then_refused(bench)
+    b.point = None
+    session.say(calls(aimed_click("b", "another button")))
+    assert "second look" in (await answer(session, 2)).response["error"]
+    assert went_to(rig) == []
+
+
+async def test_a_repeat_after_a_covered_target_keeps_the_point_that_was_found(bench, rig):
+    b, session = await watching(bench, level="needed")
+    b.point = (1, 2)
+    await show_screen(b, b"covered", screen(255))
+    session.say(calls(aimed_click("a", x=3, y=2)))
+    assert "screen changed" in (await answer(session)).response["error"]
+    b.point = None
+    b.now += 0.5
+    session.say(calls(aimed_click("b", x=3, y=2)))
+    assert (await answer(session, 2)).response == Sent(used={"x": 1, "y": 2})
+    assert went_to(rig) == [1]
+
+
+async def test_a_repeat_that_names_no_target_is_not_clicked_where_it_was_made(bench, rig):
+    _, session = await moved_then_refused(bench)
+    for count, i in enumerate("bc", start=2):
+        session.say(calls(aimed_click(i, "")))
+        assert "second look" in (await answer(session, count)).response["error"]
+    assert went_to(rig) == []
+
+
+async def test_a_repeat_without_a_picture_to_look_at_is_not_clicked(bench, rig):
+    b, session = await moved_then_refused(bench)
+    b.bridge._acted_at = b.now  # as if something had just been done: no picture since
+    session.say(calls(aimed_click("b")))
+    assert "no current picture" in (await answer(session, 2)).response["error"]
+    await show_screen(b, b"after", screen(255))
+    for _ in range(2):
+        b.now += 0.3
+        await show_screen(b, b"after", screen(255))
+    session.say(calls(aimed_click("c")))  # it still knows where the look had put it
+    assert (await answer(session, 3)).response == Sent(used={"x": 1, "y": 2})
+    assert went_to(rig) == [1]
+
+
+# A look that disagrees is not a look that failed.
+
+DOUBTS = pytest.mark.parametrize("doubt", [Doubt.NOT_THERE, Doubt.IMPLAUSIBLE])
+
+
+async def refused(session, b, i, count, **more):
+    session.say(calls(aimed_click(i, **more)))
+    response = (await answer(session, count)).response["error"]
+    b.now += 0.5
+    await show_screen(b, b"latest", screen())  # as the page goes on sending them
+    return response
+
+
+@DOUBTS
+@EVERY_LEVEL
+async def test_a_click_that_the_look_disagrees_with_is_not_made(bench, rig, level, doubt):
+    b, session = await watching(bench, level=level)
+    b.point = doubt
+    await show_screen(b, b"latest", screen())
+    error = await refused(session, b, "a", 1)
+    assert error.startswith("not clicked: a second look") and "keyboard" in error
+    assert pictures(session) == [[("image/jpeg", b"latest")]]
+    assert not rig.log and not b.of("confirm_request")
+
+
+async def test_after_two_disagreements_the_third_goes_as_chosen(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.point = Doubt.NOT_THERE
+    await refused(session, b, "a", 1)
+    await refused(session, b, "b", 2)
+    session.say(calls(aimed_click("c")))
+    assert (await answer(session, 3)).response == SENT
+    assert went_to(rig) == [700] and len(b.aims) == 2
+    for _ in range(2):  # the second one surely shows what the click did
+        b.now += 2
+        await show_screen(b, b"after", screen())
+    assert "second look" in await refused(session, b, "d", 4)  # and then it looks again
+
+
+@pytest.mark.parametrize("other", [{"target": "another button"}, {"x": 500}])
+async def test_disagreements_count_for_one_target_at_one_place(bench, rig, other):
+    b, session = await watching(bench, level="full")
+    b.point = Doubt.NOT_THERE
+    await refused(session, b, "a", 1)
+    await refused(session, b, "b", 2)
+    session.say(calls(aimed_click("c", **other)))
+    assert "second look" in (await answer(session, 3)).response["error"] and not rig.log
+
+
+@pytest.mark.parametrize("later", ["much later", "after the user"])
+async def test_old_disagreements_are_forgotten(bench, rig, later):
+    b, session = await watching(bench, level="full")
+    b.point = Doubt.NOT_THERE
+    await refused(session, b, "a", 1)
+    await refused(session, b, "b", 2)
+    if later == "much later":
+        b.now += live._DOUBT_KEPT
+        await show_screen(b, b"latest", screen())
+    else:
+        await b.bridge.text("bấm lại đi")
+    assert "second look" in await refused(session, b, "c", 3)
+
+
+async def test_disagreements_count_as_actions(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.point = Doubt.NOT_THERE
+    b.guard.max_actions = 0
+    b.guard._used = 10**6
+    assert await refused(session, b, "a", 1) == "action limit reached, ask the user"
+
+
+# Only what is clearly large and labelled is clicked without a look.
+
+
+async def test_a_large_labelled_control_is_not_looked_at(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.point = (800, 300)
+    session.say(calls(aimed_click("a", control="large_labelled")))
+    assert (await answer(session)).response == SENT
+    assert not b.aims and b.of("action")[0]["args"] == {"x": 700, "y": 700}
+
+
+@pytest.mark.parametrize("control", ["icon", "other", "large", "", None, 5])
+async def test_any_other_control_is_looked_at(bench, rig, control):
+    b, session = await watching(bench, level="full")
+    b.point = (800, 300)
+    session.say(calls(aimed_click("a", control=control)))
+    assert (await answer(session)).response == Sent(used={"x": 800, "y": 300})
+    assert len(b.aims) == 1 and "control" not in b.of("action")[0]["args"]
+
+
+async def test_calling_it_large_does_not_get_past_a_disagreement(bench, rig):
+    b, session = await watching(bench, level="full")
+    b.point = Doubt.NOT_THERE
+    await refused(session, b, "a", 1)
+    assert "second look" in await refused(session, b, "b", 2, control="large_labelled")
+    assert len(b.aims) == 2 and not rig.log
+
+
+async def test_calling_it_large_does_not_drop_the_point_that_was_found(bench, rig):
+    b, session = await moved_then_refused(bench)
+    b.point = None
+    session.say(calls(aimed_click("b", control="large_labelled")))
+    assert (await answer(session, 2)).response == Sent(used={"x": 1, "y": 2})
+
+
+def test_the_model_is_told_to_prefer_a_shortcut():
+    instruction = system_instruction(VOICES["en"])
+    assert "keyboard shortcut" in instruction and "same rules about asking" in instruction
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["changed", "old picture"])
+async def test_without_an_answer_the_checks_are_those_without_a_look(bench, rig, late):
     b, session = await watching(bench, level="full")
     b.aiming.clear()  # and nothing is found
     session.say(calls(("a", "click", {"target": "OK", "x": 1, "y": 2})))
     await until(lambda: b.aims)
-    await show_screen(b, b"new", screen(255))
+    if late:
+        b.now += 1
+    else:
+        await show_screen(b, b"new", screen(255))
     b.aiming.set()
-    assert "screen changed" in (await answer(session)).response["error"] and not rig.log
+    assert (await answer(session)).response == SENT
+    assert button_presses(rig) == 1
 
 
 @EVERY_LEVEL

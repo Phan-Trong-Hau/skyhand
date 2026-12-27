@@ -14,13 +14,14 @@ from contextlib import AbstractAsyncContextManager, suppress
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 from importlib.metadata import PackageNotFoundError, version
+from typing import NamedTuple
 
 from evdev import ecodes
 from google import genai
 from google.genai import errors, types
 
 from . import protocol
-from .aim import Aim
+from .aim import Aim, Doubt
 from .apps import Ambiguous, App, NoSuchApp
 from .config import DEFAULT_IDLE, Settings
 from .frames import SIZE, Shot, changed, changed_at, covered_at
@@ -66,6 +67,8 @@ _INSTRUCTION = (
     "{ban}"
     "To open an application or switch to one, always call open_app with its name, even if the app "
     "launcher is open: when the program asks the user about Enter there, the launcher closes. "
+    "When a standard keyboard shortcut does the job of a click, such as ctrl+w to close a tab, "
+    "prefer press_keys, under the same rules about asking as for the click. "
     "Do one action, look at the result, then continue. A tool's answer only says that the input "
     "was sent, never that it worked; the picture in it is the screen afterwards. Before you say "
     "anything about the result, find in that picture what should have changed: the window, the "
@@ -127,6 +130,10 @@ _MAX_FRAME_AGE = 0.5
 # An unasked click needs no such fresh picture, but the model must not work blind.
 _STALLED = 3.0
 _EXCUSED = 10  # how long the model may repeat a click refused as covered
+# How often the second look may refuse one click, before it goes as the model chose it,
+# and for how long that is remembered.
+_DOUBTS = 2
+_DOUBT_KEPT = 60.0
 _SHEET_FADE = 0.4  # until the page has taken its approval sheet off the screen; 0.15 was seen
 _SILENCE_MS = 500  # of silence ends the user's turn
 _BACKOFF = (1, 2, 4, 8)
@@ -190,6 +197,17 @@ _CHANGED = {
     "error": "not clicked: the screen changed there since you last saw it; look at this picture"
 }
 _NO_FRAME = {"error": "not clicked: no current picture of the screen, try again"}
+# The second look disagrees. It does not say that a third try goes through.
+_DOUBTED = {
+    Doubt.NOT_THERE: {
+        "error": "not clicked: a second look did not find that target near the point; look at "
+        "this picture and choose again, or use the keyboard"
+    },
+    Doubt.IMPLAUSIBLE: {
+        "error": "not clicked: a second look found the target only far from the point, or too "
+        "large for a button; look at this picture and choose again, or use the keyboard"
+    },
+}
 # The same for the model, when there is one after all, but it had not been shown it.
 _NOT_SEEN = {
     "error": "not clicked: you had not seen the screen as it is now; look at this picture, and "
@@ -485,16 +503,24 @@ def _ends(call: types.FunctionCall) -> list[tuple[int, int]]:
     return [(args[x], args[y]) for x, y in pairs if x in args] if args else []
 
 
-def _take_target(call: types.FunctionCall) -> str:
+class _Named(NamedTuple):
+    """What the model says that it clicks."""
+
+    target: str = ""
+    large: bool = False  # it says: a large labelled control
+
+
+def _take_named(call: types.FunctionCall) -> _Named:
     """What the model says that it clicks, taken out of the arguments.
 
     The user is never shown it: they judge by the picture, and this could say anything.
     """
     if call.name != "click" or not isinstance(call.args, dict):
-        return ""
-    target = call.args.get("target")
-    call.args = {key: value for key, value in call.args.items() if key != "target"}
-    return " ".join(target.split())[:_MAX_TARGET] if isinstance(target, str) else ""
+        return _Named()
+    target, control = call.args.get("target"), call.args.get("control")
+    call.args = {k: v for k, v in call.args.items() if k not in ("target", "control")}
+    text = " ".join(target.split())[:_MAX_TARGET] if isinstance(target, str) else ""
+    return _Named(text, control == "large_labelled")
 
 
 def _is_same(again: types.FunctionCall, call: types.FunctionCall) -> bool:
@@ -510,6 +536,28 @@ def _is_same(again: types.FunctionCall, call: types.FunctionCall) -> bool:
         abs(new[key] - value) <= _SAME_POINT if key[0] in "xy" else new[key] == value
         for key, value in old.items()
     )
+
+
+@dataclass
+class _Doubted:
+    """A click that the second look has refused, `count` times by now."""
+
+    call: types.FunctionCall
+    target: str
+    generation: int
+    count: int
+    until: float
+
+
+@dataclass
+class _Changed:
+    """A click refused as the screen had changed there."""
+
+    call: types.FunctionCall  # as the model made it
+    target: str
+    generation: int
+    point: tuple[int, int] | None  # where the second look had put it
+    until: float
 
 
 @dataclass
@@ -550,7 +598,7 @@ class _Link:
         self.in_turn = False
         # (call, guard.generation when it arrived, what the model had seen then, what it
         # says that it clicks)
-        self.calls: deque[tuple[types.FunctionCall, int, Shot | None, str]] = deque()
+        self.calls: deque[tuple[types.FunctionCall, int, Shot | None, _Named]] = deque()
         self.calls_ready = asyncio.Event()
         # The call being dispatched, and the one the model awaits the result of:
         # the same, its re-issue under a new id, or None once withdrawn.
@@ -670,9 +718,9 @@ class LiveBridge:
         self._find_app = find_app
         self._locked = locked
         self._aim = aim
-        # The last click refused as its place changed during the second look, the guard's
-        # generation, and until when the same click goes without one.
-        self._skip_look: tuple[types.FunctionCall, int, float] | None = None
+        # What the second look has to know of clicks that were refused.
+        self._changed: _Changed | None = None
+        self._doubted: list[_Doubted] = []
         self._user_at = clock()  # the latest sign of the user, or the start
         self._link: _Link | None = None
         self._main: asyncio.Task | None = None
@@ -812,6 +860,7 @@ class LiveBridge:
         """What is surely the user: a new count of actions, and of idle time."""
         self._guard.user_spoke()
         self._user_at = self._clock()
+        self._doubted = []
 
     async def which_screen(self) -> str | None:
         """The monitor that the next picture has to show, None if there is one only.
@@ -1411,13 +1460,13 @@ class LiveBridge:
         rejected = []
         link.turn_goes_on(self._clock(), self._asked_at)
         for call in calls:
-            target = _take_target(call)
+            named = _take_named(call)
             if link.adopt(call):
                 self.tracer.call_repeated(call.id, link.running[0].id)
                 continue
             self.tracer.call_arrived(call.id, call.name, call.args)
             if len(link.calls) < _MAX_QUEUED_CALLS:
-                link.calls.append((call, self._guard.generation, link.seen, target))
+                link.calls.append((call, self._guard.generation, link.seen, named))
             else:
                 rejected.append(call)
         link.calls_ready.set()
@@ -1440,7 +1489,7 @@ class LiveBridge:
                 link.calls_ready.clear()
                 await link.calls_ready.wait()
             link.idle.clear()
-            call, generation, seen, target = link.calls.popleft()
+            call, generation, seen, named = link.calls.popleft()
             if generation != self._guard.generation:  # stopped while it waited
                 self.tracer.call_result(call.id, _STOPPED)
                 await self._emit_action(call, _STOPPED)
@@ -1456,7 +1505,7 @@ class LiveBridge:
             link.generation = generation
             started = self._clock()
             child = asyncio.create_task(
-                self._perform_here(link, call, generation, seen, app, target)
+                self._perform_here(link, call, generation, seen, app, named)
             )
             link.running, link.awaited = (call, child), call
             # wait() leaves the child to _drop if this worker is cancelled.
@@ -1466,6 +1515,7 @@ class LiveBridge:
             else:  # cut during the settle, the action has still happened
                 result = {"ok": True} if link.acted else link.cancelled_result()
             self.tracer.call_result(call.id, result)
+            self._remember_look(link, call, named, generation, result)
             call = link.aimed or call
             # The model should see what the action did before it hears that it ran.
             picture = None
@@ -1473,7 +1523,7 @@ class LiveBridge:
             if "ok" in result:
                 picture = await self._see_result(link)
                 self.tracer.seen(call.id)
-            elif result is _CHANGED:
+            elif result is _CHANGED or any(result is doubt for doubt in _DOUBTED.values()):
                 picture = self._newest
             elif result is _NO_FRAME:  # with it, the model's next click has something to go by
                 picture = self._current(_MAX_FRAME_AGE if risky else _STALLED)
@@ -1676,12 +1726,12 @@ class LiveBridge:
         generation: int,
         seen: Shot | None,
         app: App | dict | None,
-        target: str,
+        named: _Named,
     ) -> dict:
         try:
             if isinstance(app, dict):
                 return self._refused(app)
-            return await self._attempt(link, call, generation, seen, app, target)
+            return await self._attempt(link, call, generation, seen, app, named)
         except UserIsThere:
             return self._leave_to_user(link, generation)
         except Moved:
@@ -1708,7 +1758,7 @@ class LiveBridge:
         generation: int,
         seen: Shot | None,
         app: App | None,
-        target: str,
+        named: _Named,
     ) -> dict:
         shown, asked, check = None, link.unapproved, None
         # A risky call never reaches dispatch unasked, even if armed just now.
@@ -1726,7 +1776,7 @@ class LiveBridge:
         if refusal := self._refuse_unseen_keys(call, generation, seen):
             return refusal
         # Before the user is asked and before every check of the place: they are for this point.
-        if refusal := await self._look_again(link, call, target, generation, seen):
+        if refusal := await self._look_again(link, call, named, generation, seen):
             return refusal
         call = link.aimed or call
         if asked:
@@ -1806,39 +1856,94 @@ class LiveBridge:
         self,
         link: _Link,
         call: types.FunctionCall,
-        target: str,
+        named: _Named,
         generation: int,
         seen: Shot | None,
     ) -> dict | None:
         """Move a click onto what the model says it clicks, if that is found: see link.aimed.
 
         The look takes a second or more. So all that was made sure of before it is made sure
-        of again, and in every level the place must look as it did in the picture looked at.
+        of again, and where it gave a point the place must look as in the picture looked at.
+        Where it says that the target is not there, the click is refused, _DOUBTS times.
         """
-        if not (self._aim and target) or not (points := _ends(call)):
+        if not self._aim or not (points := _ends(call)):
             return None
-        skip, self._skip_look = self._skip_look, None
-        in_time = skip and skip[1] == generation and self._clock() < skip[2]
-        if in_time and _is_same(call, skip[0]):
-            return None
+        changed = self._changed_before(call, generation)
+        moved = bool(changed and changed.point and changed.point != points[0])
+        if not named.target:  # nothing to look for
+            return self._refused(_DOUBTED[Doubt.NOT_THERE]) if moved else None
+        doubts = self._doubts_about(call, generation)
+        if not moved:
+            if any(d.target == named.target and d.count >= _DOUBTS for d in doubts):
+                return None  # as the model chose it
+            if named.large and not doubts:
+                return None
         picture = self._current(_STALLED)
         if not picture or not self._still_allowed(generation):
-            return None
+            return self._refused(_NO_FRAME) if moved and self._guard.armed else None
+        if changed:
+            self._changed = None  # it counts for one repeat
         handed_over = self._handed_over
-        looking = asyncio.ensure_future(self._aim(picture.jpeg, *points[0], target))
+        looking = asyncio.ensure_future(self._aim(picture.jpeg, *points[0], named.target))
         await self._unless_stopped(looking, generation)
         if not self._still_allowed(generation):
             return _DENIED
-        if looking.done() and not looking.cancelled() and (point := looking.result()):
+        point = looking.result() if looking.done() and not looking.cancelled() else None
+        if point is None and moved:
+            # Never back to the point that the first look had moved it from.
+            point = changed.point if changed.target == named.target else Doubt.NOT_THERE
+        if isinstance(point, tuple):
             args = {**call.args, "x": point[0], "y": point[1]}
             link.aimed = call.model_copy(update={"args": args})
         if self._handed_over != handed_over:
             return self._refused(_OVERTAKEN)
-        refusal = await self._refuse_moved_on(link, link.aimed or call, generation, seen, picture)
-        if refusal and refusal is _CHANGED:
-            # Over a video that would go on for ever, so the same click has no second look.
-            self._skip_look = call, generation, self._clock() + _EXCUSED
-        return refusal
+        aimed = link.aimed or call
+        if point is None:
+            # The checks of the place are then those of a click without a look.
+            return await self._refuse_moved_on(link, aimed, generation, seen)
+        # Over a video it would go on for ever, so a repeat may change during its look.
+        looked_at = None if changed else picture
+        refusal = await self._refuse_moved_on(link, aimed, generation, seen, picture, looked_at)
+        if refusal or not isinstance(point, Doubt):
+            return refusal
+        self._count_doubt(call, named.target, generation)
+        return self._refused(_DOUBTED[point])
+
+    def _changed_before(self, call: types.FunctionCall, generation: int) -> _Changed | None:
+        """The refusal that this click repeats, if any."""
+        before = self._changed
+        if not before or before.generation != generation or self._clock() >= before.until:
+            return None
+        return before if _is_same(call, before.call) else None
+
+    def _doubts_about(self, call: types.FunctionCall, generation: int) -> list[_Doubted]:
+        now = self._clock()
+        self._doubted = [d for d in self._doubted if d.generation == generation and now < d.until]
+        return [d for d in self._doubted if _is_same(call, d.call)]
+
+    def _count_doubt(self, call: types.FunctionCall, target: str, generation: int) -> None:
+        until = self._clock() + _DOUBT_KEPT
+        for doubt in self._doubts_about(call, generation):
+            if doubt.target == target:
+                doubt.count, doubt.until = doubt.count + 1, until
+                return
+        self._doubted.append(_Doubted(call, target, generation, 1, until))
+
+    def _remember_look(
+        self,
+        link: _Link,
+        call: types.FunctionCall,
+        named: _Named,
+        generation: int,
+        result: dict,
+    ) -> None:
+        """What a repeat of this click, as the model made it, has to know."""
+        if "ok" in result:
+            self._doubted = [d for d in self._doubted if not _is_same(call, d.call)]
+        elif result is _CHANGED and named.target:
+            point = link.aimed and (link.aimed.args["x"], link.aimed.args["y"])
+            until = self._clock() + _EXCUSED
+            self._changed = _Changed(call, named.target, generation, point, until)
 
     async def _refuse_moved_on(
         self,
@@ -1846,9 +1951,14 @@ class LiveBridge:
         call: types.FunctionCall,
         generation: int,
         seen: Shot | None,
-        looked_at: Shot,
+        picture: Shot | None = None,
+        looked_at: Shot | None = None,
     ) -> dict | None:
-        """Why a click may not go on after the second look, during which anything may happen."""
+        """Why a click may not go on after the second look, during which anything may happen.
+
+        With `picture`, which the look was given, there must be a current one of the same
+        screen; with `looked_at` the place must look as in that one too.
+        """
         if refusal := self._refuse_other_screen(call, generation, seen):
             return refusal
         if refusal := await self._wait_for_user(link, call, generation):
@@ -1856,12 +1966,14 @@ class LiveBridge:
         await self._step_aside(call, generation)
         if not self._still_allowed(generation):
             return _DENIED
+        if not picture:
+            return None
         now = self._newest
         if not (now and now.overview) or self._clock() - self._frame_arrived > _MAX_FRAME_AGE:
             return self._refused(_NO_FRAME)
-        if now.screen != looked_at.screen:
+        if now.screen != picture.screen:
             return self._refused(_OTHER_SCREEN)
-        if changed_at(looked_at.overview, now.overview, *_ends(call)[0]):
+        if looked_at and changed_at(looked_at.overview, now.overview, *_ends(call)[0]):
             return self._refused(_CHANGED)
         return None
 
