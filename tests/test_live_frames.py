@@ -373,6 +373,23 @@ async def test_stop_while_a_note_waits_for_its_picture_keeps_it_back(seen):
     assert not session.texts
 
 
+async def test_stop_while_the_note_that_they_left_asks_where_they_are(seen, rig, monkeypatch):
+    b, session = seen
+    link, asked = b.bridge._link, []
+
+    async def there():
+        asked.append(True)
+        if len(asked) == 2:  # the question right before the note goes out
+            b.guard.stop()
+        return False
+
+    monkeypatch.setattr(b.bridge._desktop.windows, "user_is_there", there)
+    b.bridge._leave_to_user(link, b.guard.generation)
+    await until(lambda: len(asked) >= 2)
+    await asyncio.sleep(0.01)
+    assert not session.texts
+
+
 async def test_texts_keep_their_order_while_the_first_waits(seen):
     b, session = seen
     link, session.send_gate = b.bridge._link, asyncio.Event()

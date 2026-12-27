@@ -1944,8 +1944,10 @@ class LiveBridge:
 
         async def is_true() -> bool:
             # What the user has written instead is with the model already.
-            wanted = self._handed_over == handed_over and self._still_allowed(generation)
-            return wanted and not await self._desktop.windows.user_is_there()
+            if await self._desktop.windows.user_is_there():
+                return False
+            # Last, as STOP may come while that is asked.
+            return self._handed_over == handed_over and self._still_allowed(generation)
 
         while True:
             await self._user_leaves()
