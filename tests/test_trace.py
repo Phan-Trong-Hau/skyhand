@@ -87,6 +87,7 @@ def test_a_turn(tracer, records, clock):
     tracer.audio_in(PCM_IN)
     tracer.frame(b"j" * 70)
     tracer.frame(b"j" * 30)
+    tracer.frame_skipped()
     tracer.input_ended(ago=0.5)
     clock.now += 0.4
     tracer.audio_out(PCM_OUT)
@@ -101,6 +102,7 @@ def test_a_turn(tracer, records, clock):
         "audio_out_ms": 200,
         "frames": 2,
         "frame_bytes": 100,
+        "frames_skipped": 1,
         "end": "complete",
     }
 

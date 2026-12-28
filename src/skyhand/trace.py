@@ -79,7 +79,7 @@ class Tracer:
         self._repeats: dict[str | None, str | None] = {}  # new id -> the open call's
         self._input_ended: float | None = None  # and the model has not answered since
         # Sent since the last turn ended.
-        self._in_bytes = self._frames = self._frame_bytes = 0
+        self._in_bytes = self._frames = self._frame_bytes = self._frames_skipped = 0
 
     @property
     def on(self) -> bool:
@@ -139,6 +139,11 @@ class Tracer:
     def frame(self, jpeg: bytes) -> None:
         self._frames += 1
         self._frame_bytes += len(jpeg)
+
+    @_guarded
+    def frame_skipped(self) -> None:
+        """One that was due, but shows nothing that the last one sent does not."""
+        self._frames_skipped += 1
 
     @_guarded
     def input_ended(self, ago: float = 0.0) -> None:
@@ -250,7 +255,8 @@ class Tracer:
         if not turn:
             return
         in_bytes, frames, frame_bytes = self._in_bytes, self._frames, self._frame_bytes
-        self._in_bytes = self._frames = self._frame_bytes = 0
+        skipped = self._frames_skipped
+        self._in_bytes = self._frames = self._frame_bytes = self._frames_skipped = 0
         self._write(
             "turn",
             n=turn.n,
@@ -259,6 +265,7 @@ class Tracer:
             audio_out_ms=round(turn.out_bytes / _OUT_BYTES_PER_MS),
             frames=frames,
             frame_bytes=frame_bytes,
+            frames_skipped=skipped,
             end=end,
         )
 
