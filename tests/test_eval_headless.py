@@ -1,5 +1,7 @@
 """What the fake mouse and keyboard of scripts/eval_headless.py send to the hidden browser."""
 
+import asyncio
+import json
 import sys
 from pathlib import Path
 
@@ -87,3 +89,59 @@ async def test_a_key_already_down_does_not_go_down_again():  # as the kernel has
     await d.press(["tab", "tab", "tab"])
     keys = [p["type"] for m, p in sent if m == "Input.dispatchKeyEvent"]
     assert keys == ["rawKeyDown", "keyUp"]
+
+
+async def test_the_browser_is_driven_over_a_pipe_that_no_other_process_can_open():
+    assert "--remote-debugging-pipe" in headless.FLAGS
+    assert not [flag for flag in headless.FLAGS if flag.startswith("--remote-debugging-port")]
+    reader, sent = asyncio.StreamReader(), bytearray()
+    protocol = headless.Protocol(reader, sent.extend)
+    protocol.session = "S1"
+    asked = asyncio.create_task(protocol.call("Page.enable"))
+    await asyncio.sleep(0)
+    assert sent.endswith(b"\0") and json.loads(sent[:-1]) == {
+        "id": 1,
+        "method": "Page.enable",
+        "params": {},
+        "sessionId": "S1",
+    }
+    reader.feed_data(b'{"method": "an.event"}\0{"id": 1, "result": {"a": 2}}\0')
+    assert await asked == {"a": 2}
+    protocol.close()
+
+
+async def test_stopping_the_browser_stops_what_its_launcher_started():
+    # brave-browser is a script: ending it alone leaves the browser running
+    launcher = await asyncio.create_subprocess_exec(
+        "sh",
+        "-c",
+        "sleep 60 & echo $!; wait",
+        stdout=asyncio.subprocess.PIPE,
+        start_new_session=True,
+    )
+    child = int(await launcher.stdout.readline())
+    await headless.stop_browser(launcher)
+    for _ in range(100):
+        state = Path(f"/proc/{child}/stat")
+        if not state.exists() or state.read_text().split()[2] == "Z":
+            break
+        await asyncio.sleep(0.02)
+    else:
+        raise AssertionError("the child is still running")
+
+
+async def test_attaching_waits_for_the_browser_to_open_its_page():
+    reader = asyncio.StreamReader()
+    lists = [[], [{"type": "page", "targetId": "T"}]]
+
+    def answer(message):
+        asked = json.loads(message[:-1])
+        result = (
+            {"sessionId": "S"} if "attach" in asked["method"] else {"targetInfos": lists.pop(0)}
+        )
+        reader.feed_data(json.dumps({"id": asked["id"], "result": result}).encode() + b"\0")
+
+    protocol = headless.Protocol(reader, answer)
+    await protocol.attach()
+    assert protocol.session == "S"
+    protocol.close()

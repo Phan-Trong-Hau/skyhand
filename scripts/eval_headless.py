@@ -13,21 +13,21 @@ import argparse
 import asyncio
 import base64
 import dataclasses
+import fcntl
 import io
 import itertools
 import json
 import os
 import secrets
 import shutil
+import signal
 import sys
 import tempfile
 import time
-import urllib.request
 from collections.abc import Callable
 from contextlib import suppress
 from pathlib import Path
 
-import websockets
 from evdev import ecodes
 from PIL import Image
 
@@ -44,6 +44,15 @@ _OVERVIEW = (384, 216)  # as src/skyhand/frames.py
 _FRAME_EVERY = 0.15
 _PORT = 8767  # not the app's, which may be running
 _DOUBLE = 0.6  # seconds within which a second press in one place is a double click
+# The pipe, not a port: whoever reaches a port controls the browser, which can read the user's files.
+FLAGS = (
+    "--headless=new",
+    "--remote-debugging-pipe",
+    "--no-first-run",
+    "--disable-extensions",
+    "--disable-features=BraveBlockScreenFingerprinting",
+)
+_LARGEST = 64 * 1024 * 1024  # of one message: a screenshot
 _BROWSERS = ("brave-browser", "chromium", "chromium-browser", "google-chrome")
 
 _BUTTONS = {ecodes.BTN_LEFT: ("left", 1), ecodes.BTN_RIGHT: ("right", 2)}
@@ -201,8 +210,9 @@ class Browser:
 class Protocol:
     """The DevTools connection to the page. Input is sent in the order it was made."""
 
-    def __init__(self, socket):
-        self._socket = socket
+    def __init__(self, reader: asyncio.StreamReader, write: Callable[[bytes], object]):
+        self._reader, self._send = reader, write
+        self.session: str | None = None  # of the page, once attached to it
         self._ids = itertools.count(1)
         self._waiting: dict[int, asyncio.Future] = {}
         self._queue: asyncio.Queue = asyncio.Queue()
@@ -214,8 +224,22 @@ class Protocol:
     async def call(self, method: str, **params) -> dict:
         number = next(self._ids)
         self._waiting[number] = answer = asyncio.get_running_loop().create_future()
-        await self._socket.send(json.dumps({"id": number, "method": method, "params": params}))
+        message = {"id": number, "method": method, "params": params}
+        if self.session:
+            message["sessionId"] = self.session
+        self._send(json.dumps(message).encode() + b"\0")
         return await asyncio.wait_for(answer, 10)
+
+    async def attach(self) -> None:
+        for _ in range(100):  # a browser that just started may have none yet
+            targets = (await self.call("Target.getTargets"))["targetInfos"]
+            if page := next((t for t in targets if t["type"] == "page"), None):
+                break
+            await asyncio.sleep(0.1)
+        else:
+            raise RuntimeError("the browser opened no page")
+        answer = await self.call("Target.attachToTarget", targetId=page["targetId"], flatten=True)
+        self.session = answer["sessionId"]
 
     async def run(self, script: str) -> object:
         """Evaluate it as if the user had just clicked."""
@@ -234,8 +258,8 @@ class Protocol:
             await self.call(method, **params)
 
     async def _read(self) -> None:
-        async for raw in self._socket:
-            message = json.loads(raw)
+        while True:
+            message = json.loads((await self._reader.readuntil(b"\0"))[:-1])
             if answer := self._waiting.pop(message.get("id"), None):
                 if "error" in message:
                     answer.set_exception(RuntimeError(message["error"].get("message")))
@@ -270,20 +294,53 @@ async def _photograph(protocol: Protocol, page: HeadlessPage) -> None:
         await asyncio.sleep(_FRAME_EVERY)
 
 
-def _page_address(profile: Path) -> str:
-    port = int((profile / "DevToolsActivePort").read_text().split()[0])
-    with urllib.request.urlopen(f"http://127.0.0.1:{port}/json", timeout=2) as answer:
-        pages = json.load(answer)
-    return next(p for p in pages if p["type"] == "page")["webSocketDebuggerUrl"]
+async def _start(browser_path: str, *flags: str):
+    """The browser, and a connection to it over the file descriptors 3 and 4 that it expects."""
+    commands, to_browser = os.pipe()
+    from_browser, answers = os.pipe()
+
+    def place() -> None:  # in the child; copies first, as either end may sit at 3 or 4
+        ends = [fcntl.fcntl(end, fcntl.F_DUPFD, 10) for end in (commands, answers)]
+        for end, number in zip(ends, (3, 4), strict=True):
+            os.dup2(end, number)
+
+    try:
+        process = await asyncio.create_subprocess_exec(
+            browser_path,
+            *FLAGS,
+            *flags,
+            "about:blank",
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            pass_fds=(3, 4),
+            preexec_fn=place,
+            start_new_session=True,  # see stop_browser
+        )
+    except BaseException:
+        os.close(to_browser)
+        os.close(from_browser)
+        raise
+    finally:
+        os.close(commands)
+        os.close(answers)
+    loop = asyncio.get_running_loop()
+    reader = asyncio.StreamReader(limit=_LARGEST)
+    await loop.connect_read_pipe(
+        lambda: asyncio.StreamReaderProtocol(reader), os.fdopen(from_browser, "rb", 0)
+    )
+    writer, _ = await loop.connect_write_pipe(asyncio.Protocol, os.fdopen(to_browser, "wb", 0))
+    return process, reader, writer
 
 
-async def _target(profile: Path) -> str:
-    """The page's DevTools address, on the port that the browser chose."""
-    for _ in range(100):
-        with suppress(OSError, ValueError, StopIteration):
-            return await asyncio.to_thread(_page_address, profile)
-        await asyncio.sleep(0.1)
-    raise RuntimeError("the browser did not start")
+async def stop_browser(process: asyncio.subprocess.Process) -> None:
+    """End it and all that it started: the command is often a script around the browser."""
+    for signal_, wait in ((signal.SIGTERM, 5), (signal.SIGKILL, 1)):
+        with suppress(ProcessLookupError):
+            os.killpg(process.pid, signal_)
+        with suppress(TimeoutError):
+            await asyncio.wait_for(process.wait(), wait)
+            wait = 0
+        await asyncio.sleep(0.2)
 
 
 async def _open(protocol: Protocol, url: str, ready: asyncio.Event) -> None:
@@ -329,21 +386,12 @@ async def _run(settings, tasks: list[dict], scenes: dict, browser_path: str) -> 
     real.secrets.token_urlsafe = lambda _: token  # so that the address is known here
     process = protocol = None
     try:
-        process = await asyncio.create_subprocess_exec(
-            browser_path,
-            "--headless=new",
-            "--remote-debugging-port=0",
-            f"--user-data-dir={profile}",
-            f"--window-size={_WIDTH},{_HEIGHT}",
-            "--no-first-run",
-            "--disable-extensions",
-            "--disable-features=BraveBlockScreenFingerprinting",
-            "about:blank",
-            stdout=asyncio.subprocess.DEVNULL,
-            stderr=asyncio.subprocess.DEVNULL,
+        process, reader, writer = await _start(
+            browser_path, f"--user-data-dir={profile}", f"--window-size={_WIDTH},{_HEIGHT}"
         )
-        async with websockets.connect(await _target(profile), max_size=None) as socket:
-            protocol = Protocol(socket)
+        protocol = Protocol(reader, writer.write)
+        try:
+            await protocol.attach()
             browser = Browser(protocol.post)
             pointer, keyboard, wheel = browser.devices()
             session = real._Session(
@@ -364,15 +412,16 @@ async def _run(settings, tasks: list[dict], scenes: dict, browser_path: str) -> 
                 if not running.done():
                     session.stop.trip("the test page could not be used")
                     await running
-                protocol.close()
+        finally:
+            protocol.close()
+            writer.close()
         run = folder.save(session.evaluation.results, session.stop.reason)
         print(f"\n{real.show([run])}\n\nKept in {folder.path}")
         return int(session.stop.reason is not None)
     finally:
         listener.close()
-        if process and process.returncode is None:
-            process.terminate()
-            await process.wait()
+        if process:
+            await stop_browser(process)
         shutil.rmtree(profile, ignore_errors=True)
 
 
