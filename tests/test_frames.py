@@ -12,6 +12,7 @@ from skyhand.frames import (
     changed,
     changed_at,
     covered_at,
+    same,
 )
 
 BLANK = bytes([200]) * SIZE
@@ -102,3 +103,14 @@ def test_covered_at_the_edges(x, y):
 )
 def test_changed_anywhere(new, differs):
     assert changed(BLANK, new) is differs
+
+
+@pytest.mark.parametrize(
+    "difference,alike", [(0, True), (7, True), (8, False), (-7, True), (-8, False)]
+)
+@pytest.mark.parametrize("at", [0, SIZE // 2, SIZE - 1])
+def test_one_pixel_is_enough_for_another_picture(difference, alike, at):
+    old = bytes([100]) * SIZE
+    new = bytearray(old)
+    new[at] += difference
+    assert same(old, bytes(new)) is alike

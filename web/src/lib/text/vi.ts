@@ -474,6 +474,7 @@ export const vi: Text = {
     blockedKeys: "Tổ hợp phím bị chặn",
     changed: "Chưa bấm: chỗ đó trên màn hình vừa thay đổi",
     noFrame: "Chưa bấm: chưa có hình màn hình mới",
+    doubted: "Chưa bấm: chưa chắc đúng chỗ",
     noApp: "Chưa mở: không có ứng dụng nào tên như vậy",
     manyApps: "Chưa mở: có nhiều ứng dụng khớp tên đó",
     notStarted: "Chưa mở: không khởi động được ứng dụng",

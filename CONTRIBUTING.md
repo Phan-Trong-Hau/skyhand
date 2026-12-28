@@ -18,7 +18,7 @@ make lint test build   # must pass before a pull request; CI runs the same check
 
 The tests need no microphone, no API key and no access to the mouse or keyboard. These do act on your real desktop, so run them only
 on purpose: `make run`, `make app`, `scripts/check_pointer.py`, `scripts/try_monitors.py`, `scripts/check_grounding.py` and `scripts/eval.py`.
-`scripts/probe_approval.py` and `scripts/probe_usage.py` leave the desktop alone but use API quota.
+`scripts/probe_approval.py`, `scripts/probe_usage.py` and `scripts/probe_icons.py` leave the desktop alone but use API quota.
 
 [AGENTS.md](AGENTS.md) describes the layout of the code, the style, and the safety rules that every change must keep. In short:
 

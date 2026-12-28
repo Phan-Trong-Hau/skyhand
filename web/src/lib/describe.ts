@@ -90,7 +90,8 @@ export function coordinates({ x, y, x1, y1, x2, y2 }: Args): string | null {
 }
 
 export function errorText(error: string): string {
-  const known = ERRORS.get(error);
+  // Both ways in which the second look disagrees begin so.
+  const known = error.includes("a second look") ? "doubted" : ERRORS.get(error);
   return known ? text().errors[known] : error;
 }
 
