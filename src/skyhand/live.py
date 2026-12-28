@@ -118,6 +118,10 @@ _MAX_QUEUED_CALLS = 8
 _FRAME_INTERVAL = 1.0
 _FRAME_WAIT = 0.5  # at most, for a frame from after some moment
 _TEXT_WAIT = 0.5  # at most, that a message waits for the picture that goes before it
+# The model answers a message without a picture sent less than about half a second before it,
+# and then guesses where to click. Only the first picture of a connection can be that new
+# with no older one there.
+_FIRST_PICTURE = 0.75
 # As _FRAME_WAIT, but after an action, for the model. Two frames have to come: with 0.1 s to capture
 # one and 50 ms to send it, 0.5 s was too short four times out of five.
 _RESULT_WAIT = 1.2
@@ -606,6 +610,7 @@ class _Link:
         # that was skipped stands as the same picture once more, and the one it bases its actions on. Within a turn that one changes only
         # with a picture in a tool response, as the model does not look at the video.
         self.sent: deque[tuple[float, Shot]] = deque()  # see note_sent
+        self.first_shown: float | None = None  # when this connection's first picture went
         self.seen: _Seen = ()
         # Of those sent, the ones that went out because the user spoke, or before a text.
         self.for_user: deque[tuple[float, Shot]] = deque(maxlen=4)
@@ -1326,6 +1331,8 @@ class LiveBridge:
                 else:
                     if shot:
                         link.note_sent(self._clock(), shot, shows_user)
+                        if link.first_shown is None:
+                            link.first_shown = self._clock()
                         self.tracer.frame(shot.jpeg)
                     else:
                         self.tracer.audio_in(media["audio"].data)
@@ -2432,6 +2439,10 @@ class LiveBridge:
             if self._show_current(link):  # first, as the text starts the model's turn
                 with suppress(TimeoutError):
                     await asyncio.wait_for(link.forced_gone.wait(), _TEXT_WAIT)
+            if link.first_shown is not None:
+                wait = link.first_shown + _FIRST_PICTURE - self._clock()
+                if wait > 0:
+                    await self._sleep(wait)
             if ready and not await ready():
                 return False
             try:
