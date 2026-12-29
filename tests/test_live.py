@@ -125,7 +125,15 @@ def calls(*specs):
     return types.LiveServerMessage(
         tool_call=types.LiveServerToolCall(
             function_calls=[
-                types.FunctionCall(id=i, name=name, args=args) for i, name, args in specs
+                # The model always says what a click does; here "nothing grave" unless a test says.
+                types.FunctionCall(
+                    id=i,
+                    name=name,
+                    args={"effect": "other"} | args
+                    if name == "click" and args is not None
+                    else args,
+                )
+                for i, name, args in specs
             ]
         )
     )
@@ -1574,6 +1582,13 @@ async def test_a_click_that_sends_pays_or_deletes_waits_for_approval(bench, rig,
     b.bridge.confirm("r", False)
     await until(lambda: session.responses)
     assert not rig.log
+
+
+@pytest.mark.parametrize("effect", [None, "nonsense"])
+async def test_a_click_whose_effect_is_not_said_waits_for_approval(bench, rig, effect):
+    named = {"x": 1, "y": 2, "target": "the Save button", "effect": effect}
+    b, _ = await asked(bench, rig, ("r", "click", named))
+    assert b.of("confirm_request") and not rig.log
 
 
 async def test_full_mode_clicks_send_without_asking(bench, rig):

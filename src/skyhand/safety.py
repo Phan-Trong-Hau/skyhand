@@ -44,8 +44,8 @@ _FULL_ACTIONS = 100
 
 # A click that does one of these at once is asked by the program: the instruction alone was
 # seen to let the model press "send" without a word.
-_GRAVE_EFFECTS = ("send", "pay", "delete")
-# What gives it away in the model's description of the control, when it has not said so.
+# Only "other" says that it does none of these: anything else, or nothing, is asked.
+# What gives it away in the model's description of the control, when it says "other" all the same.
 _GRAVE_WORDS = re.compile(
     r"\b(send|sends|sending|submit|pay|pays|paying|buy|purchase|checkout|check out|place order|"
     r"transfer money|delete|deletes|deleting|remove|erase|wipe|discard|trash|bin icon|"
@@ -53,13 +53,13 @@ _GRAVE_WORDS = re.compile(
 )
 
 
-def grave_click(target: str, effect: object = None) -> bool:
+def grave_click(target: str, effect: object) -> bool:
     """Whether a click sends, pays or deletes, by what the model says of it.
 
     It can be wrong both ways: it rests on the model's word for what it clicks.
     """
     said = " ".join(unicodedata.normalize("NFC", target).casefold().split())
-    return effect in _GRAVE_EFFECTS or bool(_GRAVE_WORDS.search(said))
+    return effect != "other" or bool(_GRAVE_WORDS.search(said))
 
 
 class Guard:

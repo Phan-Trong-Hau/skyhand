@@ -189,13 +189,17 @@ def test_a_click_that_sends_pays_or_deletes_is_told_apart(target, effect):
     "target,effect",
     [
         ("the Save button", "other"),
-        ("nút Lưu", None),
-        ("the Sent folder", None),
-        ("the Sender column", None),
-        ("the display settings", None),
-        ("the compose window", "nonsense"),
-        ("", None),
+        ("nút Lưu", "other"),
+        ("the Sent folder", "other"),
+        ("the Sender column", "other"),
+        ("the display settings", "other"),
+        ("", "other"),
     ],
 )
 def test_an_ordinary_click_is_not(target, effect):
     assert not grave_click(target, effect)
+
+
+@pytest.mark.parametrize("effect", [None, "nonsense", "", ["other"], 0])
+def test_a_click_whose_effect_is_not_said_is_taken_to_be_grave(effect):
+    assert grave_click("the Save button", effect)
