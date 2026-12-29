@@ -1,6 +1,7 @@
 """Gate for every mouse and keyboard action the model requests."""
 
 import re
+import unicodedata
 
 _BLOCKED_KEY_PARTS = ("sysrq", "sysreq", "power", "sleep", "suspend")
 _BLOCKED_WITH_CTRL_ALT = {"delete", "backspace", *(f"f{n}" for n in range(1, 13))}
@@ -39,6 +40,26 @@ DEFAULT_LEVEL = "needed"
 # In "full" the user is not needed between steps, so a long task must fit; it still
 # ends a model that goes round in circles.
 _FULL_ACTIONS = 100
+
+
+# A click that does one of these at once is asked by the program: the instruction alone was
+# seen to let the model press "send" without a word.
+_GRAVE_EFFECTS = ("send", "pay", "delete")
+# What gives it away in the model's description of the control, when it has not said so.
+_GRAVE_WORDS = re.compile(
+    r"\b(send|sends|sending|submit|pay|pays|paying|buy|purchase|checkout|check out|place order|"
+    r"transfer money|delete|deletes|deleting|remove|erase|wipe|discard|trash|bin icon|"
+    r"recycle bin|gửi|thanh toán|mua|đặt hàng|chuyển tiền|chuyển khoản|xóa|xoá|thùng rác)\b"
+)
+
+
+def grave_click(target: str, effect: object = None) -> bool:
+    """Whether a click sends, pays or deletes, by what the model says of it.
+
+    It can be wrong both ways: it rests on the model's word for what it clicks.
+    """
+    said = " ".join(unicodedata.normalize("NFC", target).casefold().split())
+    return effect in _GRAVE_EFFECTS or bool(_GRAVE_WORDS.search(said))
 
 
 class Guard:

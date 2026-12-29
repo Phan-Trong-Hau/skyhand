@@ -52,6 +52,15 @@ DECLARATIONS: list[dict] = [
                     "the row of notes.txt', 'the close button of the Files window'"
                 ),
             },
+            "effect": {
+                "type": "string",
+                "enum": ["send", "pay", "delete", "other"],
+                "description": (
+                    "what this one click does at once: send (a message, email, form or file to "
+                    "others), pay (or buy, order, move money), delete (or discard or empty); other "
+                    "for all else, such as opening, selecting or putting the cursor somewhere"
+                ),
+            },
             "x": _COORD,
             "y": _COORD,
             "button": {"type": "string", "enum": ["left", "right", "middle"]},
@@ -70,7 +79,7 @@ DECLARATIONS: list[dict] = [
                 ),
             },
         },
-        ["target", "x", "y"],
+        ["target", "effect", "x", "y"],
     ),
     _declare(
         "drag",

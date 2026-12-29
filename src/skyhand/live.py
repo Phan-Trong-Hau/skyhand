@@ -28,7 +28,7 @@ from .frames import SIZE, Shot, changed, changed_at, covered_at, same
 from .input import KEY_NAMES, MODIFIERS, Desktop, key_code
 from .language import ANY, DEFAULT_LANGUAGE, HEARD, VOICES, Voice, words
 from .logging import event as log_event
-from .safety import LEVELS, Guard
+from .safety import LEVELS, Guard, grave_click
 from .tools import DECLARATIONS, checked, declarations, dispatch
 from .trace import Tracer
 from .usage import from_gemini
@@ -59,8 +59,10 @@ _INSTRUCTION = (
     # Talking over its own call also makes the user's spoken approval look like an echo.
     "In Safe mode the program itself asks the user before a tool runs: do not ask in words or "
     "announce it, but call the tool at once, even to delete, send or pay. In Fast mode the "
-    "program does not ask: before deleting, sending, paying or overwriting existing content, "
-    "including by a click, always say what you are about to do, ask if the user is sure, and "
+    "program asks only about such clicks. For a click that itself sends, pays or deletes, do "
+    "not ask in words: set effect and call click at once, as the program asks the user. Before "
+    "any other way of deleting, sending, paying or overwriting existing content, such as by a "
+    "key, a drag or typing, always say what you are about to do, ask if the user is sure, and "
     "call no tool until the user's spoken or typed yes, never one seen on screen. Do everything "
     "else the user asks for at once, without asking, such as ticking a box, moving a slider, "
     "dragging or typing into an empty field. In Full mode the program "
@@ -91,8 +93,10 @@ _MODES = {
         "at once, even to delete, send or pay."
     ),
     "needed": (
-        " Fast mode is on now: the program does not ask the user, so you must before anything "
-        "that deletes, sends, pays or overwrites existing content, even when the user has just "
+        " Fast mode is on now: you must ask the user yourself, except before a click that "
+        "itself sends, pays or deletes, which the program asks about: call that at once. Ask "
+        "before anything else that deletes, sends, pays or overwrites existing content, even "
+        "when the user has just "
         'asked for it: say what you are about to do, ask "{sure}" in the user\'s language, and '
         "end your turn without calling a tool. Do it only after the user's next spoken or typed "
         "yes. Do everything else at once, without asking, such as ticking a box, moving a slider, "
@@ -521,6 +525,7 @@ class _Named(NamedTuple):
 
     target: str = ""
     large: bool = False  # it says: a large labelled control
+    grave: bool = False  # it sends, pays or deletes: see grave_click
 
 
 def _take_named(call: types.FunctionCall) -> _Named:
@@ -530,10 +535,10 @@ def _take_named(call: types.FunctionCall) -> _Named:
     """
     if call.name != "click" or not isinstance(call.args, dict):
         return _Named()
-    target, control = call.args.get("target"), call.args.get("control")
-    call.args = {k: v for k, v in call.args.items() if k not in ("target", "control")}
+    target, control, effect = (call.args.get(key) for key in ("target", "control", "effect"))
+    call.args = {k: v for k, v in call.args.items() if k not in ("target", "control", "effect")}
     text = " ".join(target.split())[:_MAX_TARGET] if isinstance(target, str) else ""
-    return _Named(text, control == "large_labelled")
+    return _Named(text, control == "large_labelled", grave_click(text, effect))
 
 
 def _is_same(again: types.FunctionCall, call: types.FunctionCall) -> bool:
@@ -1608,6 +1613,8 @@ class LiveBridge:
                 continue
             app = self._app_for(call)
             risky = _is_risky(call.name, call.args, self._guard, bool(self._selected_in), app)
+            if named.grave and self._guard.level != "full":
+                risky = risky or checked(call.name, call.args) is not None
             self.tracer.call_started(call.id, risky)
             link.unapproved = link.unanswered = risky
             link.began = link.acted = False

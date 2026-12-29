@@ -11,7 +11,7 @@ Nút ở góc trên bên phải cho biết mức đang dùng và để đổi m�
 | Mức | Hỏi trước | Điều khiển |
 | --- | --- | --- |
 | Hỏi tất cả | mọi cú bấm chuột, kéo thả, mở ứng dụng bất kỳ, và tất cả những gì ở dòng dưới | bạn tự bật |
-| Cần thiết (mặc định) | Enter, Delete, phần lớn phím tắt, bấm chuột giữa, đoạn chữ nhiều dòng, và mở terminal hay ứng dụng tương tự | bạn tự bật |
+| Cần thiết (mặc định) | Enter, Delete, phần lớn phím tắt, bấm chuột giữa, đoạn chữ nhiều dòng, mở terminal hay ứng dụng tương tự, và cú bấm để gửi, thanh toán hay xoá | bạn tự bật |
 | Toàn quyền | không hỏi gì | tự bật khi bắt đầu phiên |
 
 > Ở mức Toàn quyền, Skyhand nhấn Enter, xoá, gửi và thanh toán mà không hỏi, kể cả khi nó hiểu sai ý bạn.
@@ -20,8 +20,9 @@ Hạ mức thì lúc nào cũng được. Chỉ bạn mới nâng được mức
 
 ## Những gì phải hỏi {#asked}
 
-Mã chương trình quyết định việc này, không phải AI. Ở mức **Cần thiết** và **Hỏi tất cả**:
+Mã chương trình quyết định việc này, không phải AI, trừ một chỗ: mục đầu tiên dưới đây dựa vào việc AI nói nó đang bấm vào đâu. Ở mức **Cần thiết** và **Hỏi tất cả**:
 
+- cú bấm mà Gemini đánh dấu là gửi, thanh toán hay xoá, hoặc mô tả bằng từ như “gửi”, “thanh toán”, “xoá”. Nó có thể nhầm, nên nút bị nhận lầm thành thứ khác sẽ không được hỏi ở mức **Cần thiết**;
 - Enter, Delete, và dán bằng Shift+Insert;
 - F1 đến F12, một mình hay trong tổ hợp;
 - Backspace, Tab, hoặc gõ bất cứ gì, sau khi Skyhand đã chọn tất cả bằng Ctrl+A, cho tới khi nó đã gõ hoặc xoá trong chính cửa sổ đó (nơi không biết được cửa sổ đang dùng thì tới hết phiên);

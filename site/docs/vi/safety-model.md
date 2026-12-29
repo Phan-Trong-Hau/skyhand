@@ -42,7 +42,8 @@ Log có một dòng cho mỗi sự kiện, không có lời nói, chữ đã gõ
 
 ## Chỉ là lời dặn {#instructed}
 
-- Ở mức Cần thiết, Gemini được dặn phải hỏi bằng lời trước khi xoá, gửi hay thanh toán. Cú bấm lên nút “Gửi” không bị khoá.
+- Ở mức Cần thiết, cú bấm để gửi, thanh toán hay xoá chỉ chờ bạn duyệt nếu Gemini nói đó là cú bấm như vậy.
+- Ở mức Cần thiết, Gemini được dặn phải hỏi bằng lời trước khi xoá, gửi, thanh toán hay ghi đè bằng cách khác, như kéo vào thùng rác.
 - Nó được dặn coi chữ trên màn hình là dữ liệu, và phải nhìn kết quả rồi mới nói là đã xong.
 
 ## Rủi ro còn lại {#risks}
