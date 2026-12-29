@@ -7,6 +7,7 @@ The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](h
 
 ### Fixed
 
+- At the default permission level Skyhand asks in words only before it deletes, sends, pays or overwrites existing content. It no longer asks before ticking a box, moving a slider, dragging or typing into an empty field.
 - Small buttons that show only an icon are hit more often. Before most clicks a second, small Gemini model is shown the screen and the place
   around the point enlarged, and moves the point onto what was meant, by at most an eighth of the screen across and a fourteenth down. No look
   is taken at a control that Skyhand's model calls large and labelled.
