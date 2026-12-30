@@ -2,7 +2,7 @@
   "name": "skyhand",
   "productName": "skyhand",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Voice control of the Linux desktop",
   "license": "MIT",
   "homepage": "https://github.com/Phan-Trong-Hau/skyhand",

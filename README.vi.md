@@ -37,7 +37,7 @@ Lệnh phải in ra tên file của bạn kèm `OK`. Các gói không có chữ 
 ### `.deb` (nên dùng)
 
 ```sh
-sudo apt install ./skyhand_0.1.0_amd64.deb
+sudo apt install ./skyhand_0.1.1_amd64.deb
 ```
 
 Sau đó mở **Skyhand** từ trình mở ứng dụng. Gói cài thêm `wl-clipboard` và luật udev cho uinput: từ đó
@@ -46,8 +46,8 @@ Sau đó mở **Skyhand** từ trình mở ứng dụng. Gói cài thêm `wl-cli
 ### AppImage
 
 ```sh
-chmod +x skyhand-0.1.0.AppImage
-./skyhand-0.1.0.AppImage
+chmod +x skyhand-0.1.1.AppImage
+./skyhand-0.1.1.AppImage
 ```
 
 Nếu thiếu `wl-clipboard` hoặc [quyền dùng uinput](#quyền-dùng-uinput), nó hiện các lệnh cần chạy. Nó không chạy trên hệ chặn user
@@ -87,7 +87,7 @@ Phiên cũng [tự kết thúc](site/docs/vi/sessions.md#idle) sau 5 phút khôn
 | Cài bằng | Lệnh |
 | --- | --- |
 | `.deb` | `skyhand --doctor` |
-| AppImage | `./skyhand-0.1.0.AppImage --doctor` |
+| AppImage | `./skyhand-0.1.1.AppImage --doctor` |
 | mã nguồn | `make doctor` |
 
 Mỗi mục in `ok` hoặc `FAIL` kèm việc cần làm, và không bao giờ in API key.

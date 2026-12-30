@@ -3,10 +3,10 @@
 export const REPO = "https://github.com/Phan-Trong-Hau/skyhand";
 
 /** The newest published release, such as "0.1.0". Null while there is none: see CONTRIBUTING.md. */
-export const RELEASE: string | null = "0.1.0";
+export const RELEASE: string | null = "0.1.1";
 
 /** What `make package` builds, as in desktop/package.json. */
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 
 const BUILD = "make package CHECK_FLAGS=--without-input";
 const SOURCE = `git clone ${REPO}.git\ncd skyhand\nmake setup`;

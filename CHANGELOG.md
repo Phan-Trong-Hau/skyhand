@@ -1,9 +1,17 @@
 # Changelog
 
 The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-0.1.0 is an alpha.
+The 0.1 versions are alphas.
 
 ## [Unreleased]
+
+## [0.1.1] - 2026-12-30
+
+Not yet tried on a real COSMIC desktop.
+
+### Added
+
+- `scripts/eval_headless.py` runs the evaluation tasks in a hidden browser, without touching your mouse or screen. It uses API quota.
 
 ### Fixed
 
