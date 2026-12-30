@@ -37,7 +37,7 @@ It must print the name of your file and `OK`. The packages are not signed.
 ### `.deb` (recommended)
 
 ```sh
-sudo apt install ./skyhand_0.1.0_amd64.deb
+sudo apt install ./skyhand_0.1.1_amd64.deb
 ```
 
 Then open **Skyhand** from the app launcher. The package also installs `wl-clipboard` and a udev rule for uinput: from then on
@@ -46,8 +46,8 @@ Then open **Skyhand** from the app launcher. The package also installs `wl-clipb
 ### AppImage
 
 ```sh
-chmod +x skyhand-0.1.0.AppImage
-./skyhand-0.1.0.AppImage
+chmod +x skyhand-0.1.1.AppImage
+./skyhand-0.1.1.AppImage
 ```
 
 If `wl-clipboard` or [access to uinput](#access-to-uinput) is missing, it shows the commands to run. It does not run where user
@@ -87,7 +87,7 @@ A session also [ends by itself](site/docs/en/sessions.md#idle) after 5 minutes w
 | Installed as | Command |
 | --- | --- |
 | `.deb` | `skyhand --doctor` |
-| AppImage | `./skyhand-0.1.0.AppImage --doctor` |
+| AppImage | `./skyhand-0.1.1.AppImage --doctor` |
 | source | `make doctor` |
 
 It prints `ok` or `FAIL` for each point, with what to do, and never the API key.
