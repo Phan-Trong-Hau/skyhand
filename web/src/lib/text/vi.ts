@@ -194,7 +194,7 @@ export const vi: Text = {
     },
     needed: {
       name: "Cần thiết",
-      text: "Tự bấm chuột, gõ chữ và mở ứng dụng thông thường. Vẫn hỏi trước Enter, Delete, phần lớn phím tắt, đoạn chữ nhiều dòng, và trước khi mở terminal hay ứng dụng tương tự.",
+      text: "Tự bấm chuột, gõ chữ và mở ứng dụng thông thường. Vẫn hỏi trước Enter, Delete, phần lớn phím tắt, đoạn chữ nhiều dòng, trước khi mở terminal hay ứng dụng tương tự, và trước cú bấm mà nó cho là gửi, thanh toán hay xoá.",
     },
     full: {
       name: "Toàn quyền",

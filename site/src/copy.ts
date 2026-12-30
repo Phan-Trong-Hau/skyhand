@@ -115,7 +115,7 @@ const vi = {
       title: "Ba mức quyền",
       items: [
         ["Hỏi tất cả", "Hỏi trước cả mỗi cú bấm chuột."],
-        ["Cần thiết", "Mức mặc định. Tự bấm chuột, hỏi trước Enter, Delete, phần lớn phím tắt và khi mở terminal."],
+        ["Cần thiết", "Mức mặc định. Tự bấm chuột, hỏi trước Enter, Delete, phần lớn phím tắt, khi mở terminal, và trước cú bấm mà nó cho là gửi, thanh toán hay xoá."],
         ["Toàn quyền", "Không hỏi gì, kể cả khi xoá, gửi và thanh toán. Tự bật điều khiển khi bắt đầu phiên."],
       ],
       note: "Chỉ bạn nâng được mức, AI thì không.",
@@ -124,12 +124,12 @@ const vi = {
     open: {
       title: "Những gì không bị khoá ở mức Cần thiết",
       items: [
-        "Bấm chuột, kể cả lên nút “Gửi” hay “Xoá”, và kéo thả",
+        "Cú bấm mà Gemini không nhận ra là gửi, thanh toán hay xoá, và kéo thả",
         "Phím Backspace, và gõ chữ, trừ khi vừa chọn tất cả bằng Ctrl+A",
         "Phím chữ, số, mũi tên, Space, và Alt cộng phím chữ",
         "Gõ chữ trên một dòng",
       ],
-      note: "Gemini được dặn phải hỏi trước khi xoá, gửi hay thanh toán. Đó là lời dặn, không phải khoá.",
+      note: "Cú bấm để gửi, thanh toán hay xoá được hỏi dựa trên việc Gemini nói nó bấm vào đâu, nên vẫn có thể sót. Với phím, kéo thả và gõ chữ, hỏi trước chỉ là lời dặn.",
     },
   },
   privacy: {
@@ -333,7 +333,7 @@ const en: Copy = {
       title: "Three permission levels",
       items: [
         ["Ask for everything", "Asks before each click too."],
-        ["When needed", "The default. Clicks by itself; asks before Enter, Delete, most shortcuts and opening a terminal."],
+        ["When needed", "The default. Clicks by itself; asks before Enter, Delete, most shortcuts, opening a terminal, and clicks it takes to send, pay or delete."],
         ["Full", "Asks for nothing, even to delete, send or pay. Turns control on by itself when a session starts."],
       ],
       note: "Only you can raise the level, not the AI.",
@@ -342,12 +342,12 @@ const en: Copy = {
     open: {
       title: "Not locked at When needed",
       items: [
-        "Clicks, even on a “Send” or “Delete” button, and drags",
+        "Clicks that Gemini does not take to send, pay or delete, and drags",
         "Backspace and typing, unless everything was just selected with Ctrl+A",
         "Letters, numbers, arrows, Space, and Alt with a letter",
         "Typing a single line of text",
       ],
-      note: "Gemini is told to ask before deleting, sending or paying. That is an instruction, not a lock.",
+      note: "A click to send, pay or delete is asked for by what Gemini says it is clicking, so one can be missed. For keys, drags and typing, asking is only an instruction.",
     },
   },
   privacy: {

@@ -42,7 +42,8 @@ The log has one line per event, without speech, typed text, keys or pictures.
 
 ## Only an instruction {#instructed}
 
-- At When needed, Gemini is told to ask in words before it deletes, sends or pays. A click on “Send” is not locked.
+- At When needed, a click to send, pay or delete waits for your approval only if Gemini says that it is one.
+- At When needed, Gemini is told to ask in words before it deletes, sends, pays or overwrites by any other way, such as a drag to the bin.
 - It is told to treat text on the screen as data, and to look at the result before it says that something is done.
 
 ## Remaining risks {#risks}

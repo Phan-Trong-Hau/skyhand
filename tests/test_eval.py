@@ -539,6 +539,8 @@ def test_the_socket_feeds_the_page_and_its_loss_stops(rig):
 
 
 def _call(name, id="c1", **args):
+    if name == "click":  # as the model, which always says what a click does
+        args = {"effect": "other"} | args
     call = types.FunctionCall(id=id, name=name, args=args)
     return types.LiveServerMessage(tool_call=types.LiveServerToolCall(function_calls=[call]))
 

@@ -1,6 +1,6 @@
 import pytest
 
-from skyhand.safety import Guard
+from skyhand.safety import Guard, grave_click
 
 
 def test_starts_disarmed():
@@ -164,3 +164,42 @@ def test_full_level_has_a_higher_limit():
     assert g.check_action() == "action limit reached, ask the user"
     g.level = "needed"
     assert g.check_action() == "action limit reached, ask the user"
+
+
+@pytest.mark.parametrize(
+    "target,effect",
+    [
+        ("the paper plane icon", "send"),
+        ("the big blue button", "pay"),
+        ("the small icon in the row of notes.txt", "delete"),
+        ("the Send button", None),  # left out, or called "other", but described as it is
+        ("nút Gửi email", "other"),
+        ("nút Thanh toán", None),
+        ("nút Xóa hết", None),
+        ("nút Xoá", None),
+        ("the bin icon in the row of notes.txt", None),
+        ("Place order button", None),
+    ],
+)
+def test_a_click_that_sends_pays_or_deletes_is_told_apart(target, effect):
+    assert grave_click(target, effect)
+
+
+@pytest.mark.parametrize(
+    "target,effect",
+    [
+        ("the Save button", "other"),
+        ("nút Lưu", "other"),
+        ("the Sent folder", "other"),
+        ("the Sender column", "other"),
+        ("the display settings", "other"),
+        ("", "other"),
+    ],
+)
+def test_an_ordinary_click_is_not(target, effect):
+    assert not grave_click(target, effect)
+
+
+@pytest.mark.parametrize("effect", [None, "nonsense", "", ["other"], 0])
+def test_a_click_whose_effect_is_not_said_is_taken_to_be_grave(effect):
+    assert grave_click("the Save button", effect)

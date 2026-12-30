@@ -7,12 +7,17 @@ The versions of Skyhand, the newest first, in the manner of [Keep a Changelog](h
 
 ### Fixed
 
+- At the default permission level a click that sends, pays or deletes now waits for your approval. Before, only an instruction guarded it, and
+  Skyhand was seen to press “send” without asking. The check rests on what the model says it is clicking, so it can miss.
+- At the default permission level Skyhand asks in words only before it deletes, sends, pays or overwrites existing content. It no longer asks before ticking a box, moving a slider, dragging or typing into an empty field.
 - Small buttons that show only an icon are hit more often. Before most clicks a second, small Gemini model is shown the screen and the place
   around the point enlarged, and moves the point onto what was meant, by at most an eighth of the screen across and a fourteenth down. No look
   is taken at a control that Skyhand's model calls large and labelled.
 - If that model does not find the target, would move the point further, or finds something too large for a button, nothing is clicked:
   Skyhand's model gets the new picture and chooses again. The third try at the same target and place goes where it points. Without an answer
   from the second model, the click is made and checked as before.
+- A message typed as soon as a connection is made waits until the first picture of the screen is 0.75 s old. Sent sooner, the model
+  answers before it has seen the screen and guesses where to click.
 - Measured with `scripts/probe_icons.py` on made-up screens, before the limits and the refusals above, so not for them: in two runs of 90
   clicks, 70 hit against 35 without the look, and 54 against 38, the second run with many looks unanswered. The look also spoiled 12 of the
   62 clicks that were right without it, mostly by moving onto a neighbour. A look took about 1.5 s and 2,300 tokens of that model. The

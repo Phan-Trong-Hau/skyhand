@@ -38,6 +38,10 @@ uv run python scripts/eval_report.py show eval/runs/A
 uv run python scripts/eval_report.py compare --base eval/runs/A eval/runs/B eval/runs/C --new eval/runs/D eval/runs/E eval/runs/F
 ```
 
+To run the same tasks while you go on working, `uv run python scripts/eval_headless.py --yes-use-quota` opens the test page in a
+hidden Chromium-based browser (Brave, Chromium or Chrome) and sends the input to that page only. It cannot show whether input and screen
+capture work on the desktop, and its runs, kept in `eval/runs/headless/`, are not to be compared with those of `eval.py`.
+
 Each run is a folder in `eval/runs/`, which git ignores: `result.json`, and `trace.db` with what the model was told and did. One run finds only
 disasters, and the report says what it cannot tell from chance. A run that was stopped cannot be compared, nor can runs of different tasks.
 

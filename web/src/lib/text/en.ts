@@ -203,7 +203,7 @@ export const en = {
     },
     needed: {
       name: "When needed",
-      text: "Clicks, types and opens ordinary apps by itself. Still asks before Enter, Delete, most shortcuts, text of several lines, and opening terminals and similar apps.",
+      text: "Clicks, types and opens ordinary apps by itself. Still asks before Enter, Delete, most shortcuts, text of several lines, opening terminals and similar apps, and clicks it takes to send, pay or delete.",
     },
     full: {
       name: "Full",

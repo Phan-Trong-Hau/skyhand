@@ -190,6 +190,39 @@ async def test_a_message_does_not_wait_for_ever_for_the_picture(seen, monkeypatc
     await until(lambda: session.texts)
 
 
+async def test_a_message_waits_until_the_first_picture_has_had_time_to_arrive(seen):
+    b, session = seen
+    b.now += 0.1  # the first picture of the connection went just before this
+    waited = []
+    sleep = b.bridge._sleep
+
+    async def noted(seconds):
+        waited.append((seconds, list(session.texts)))
+        await sleep(seconds)
+
+    b.bridge._sleep = noted
+    await b.bridge.text("click save")
+    await until(lambda: session.texts)
+    # 0.75 s from that picture, less the 0.1 above and the 0.02 that sending it again takes
+    assert (pytest.approx(live._FIRST_PICTURE - 0.12), []) in waited
+
+
+async def test_a_later_message_does_not_wait_for_the_first_picture(seen):
+    b, session = seen
+    await later(b, b"now", grey(200), live._FIRST_PICTURE)
+    waited = []
+    sleep = b.bridge._sleep
+
+    async def noted(seconds):
+        waited.append(seconds)
+        await sleep(seconds)
+
+    b.bridge._sleep = noted
+    await b.bridge.text("click save")
+    await until(lambda: session.texts)
+    assert not [s for s in waited if 0 < s <= live._FIRST_PICTURE]
+
+
 async def test_an_old_picture_is_not_sent_as_the_current_one(seen):
     b, session = seen
     await b.bridge.text("one")

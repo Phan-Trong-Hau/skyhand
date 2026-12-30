@@ -11,7 +11,7 @@ The button at the top right shows the level and changes it. It is remembered.
 | Level | Asks before | Control |
 | --- | --- | --- |
 | Ask for everything | every click and drag, opening any application, and everything below | you turn it on |
-| When needed (default) | Enter, Delete, most shortcuts, middle clicks, text of several lines, and opening terminals and similar applications | you turn it on |
+| When needed (default) | Enter, Delete, most shortcuts, middle clicks, text of several lines, opening terminals and similar applications, and clicks that send, pay or delete | you turn it on |
 | Full | nothing | turns on by itself when a session starts |
 
 > At the Full level Skyhand presses Enter, deletes, sends and pays without asking, even when it has misunderstood you.
@@ -20,8 +20,9 @@ You can lower the level at any time. Only you can raise it: control must be off,
 
 ## What is asked for {#asked}
 
-The program's code decides this, not the AI. At **When needed** and **Ask for everything**:
+The program's code decides this, not the AI, with one exception: the first item below rests on what the AI says it is clicking. At **When needed** and **Ask for everything**:
 
+- a click that Gemini marks as sending, paying or deleting, or describes with a word such as “send”, “pay” or “delete”. It can be wrong, so a button it mistakes for something else is not asked for at **When needed**;
 - Enter, Delete, and pasting with Shift+Insert;
 - F1 to F12, alone or in a shortcut;
 - Backspace, Tab, or typing anything, after Skyhand has selected everything with Ctrl+A, until it has typed or deleted in that same window (where the active window is not known, until the session ends);
